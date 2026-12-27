@@ -49,8 +49,10 @@ export function heldAs(cameraMatrix, up) {
 const SIGMA = { plane: 0.01, point: 0.025, sight: 0.02, mark: 0.0015, scale: 0.01 };
 
 /** Relative error of one reading, before the scale error all readings share. */
-function readingError(length, { kind, distance }) {
-  return Math.hypot((SIGMA.mark * distance * Math.SQRT2) / length, kind === 'sight' ? SIGMA.sight : SIGMA[kind] / distance);
+function readingError(length, { kind, distance, anchored, slid }) {
+  // Without a detected surface to go by, a short slide tells less about a far thing.
+  const sight = SIGMA.sight * (anchored || !slid ? 1 : Math.max(1, distance / slid / 4));
+  return Math.hypot((SIGMA.mark * distance * Math.SQRT2) / length, kind === 'sight' ? sight : SIGMA[kind] / distance);
 }
 
 /**

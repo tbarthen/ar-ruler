@@ -183,5 +183,29 @@ export function locate(shot, markA, markB) {
   }
   const at = (mark, t) => add(shot.position, mul(direction(mark), 1 / best.line(t)));
   if (!(best.line(0) > 0.05 && best.line(1) > 0.05)) return null;
-  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5), level: !!sight?.level, points: sight ? sight.count : front.length };
+  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5), level: !!sight?.level, anchored: !!shot.anchor, slid: shot.slid, points: sight ? sight.count : front.length };
+}
+
+/**
+ * How much the distances by sight must grow to agree with the phone's own flat surfaces, or null if they cannot say.
+ * The slide gives the shape of things well but their overall size only as well as the phone knew its movement, which
+ * is poor for far things and short slides. A detected surface sums up all tracking so far, so it is the better scale,
+ * but only if most details lie on it: a floor behind the object must not count.
+ */
+export function scaleFromPlanes(shot) {
+  const forward = [-shot.world[8], -shot.world[9], -shot.world[10]];
+  const rays = shot.sight.map(({ at, depth }) => ({ depth, ray: sub(transformPoint(shot.world, through(shot.projection, at)), shot.position) }));
+  let best = null;
+  const seen = [];
+  for (const { point, normal } of shot.planes) {
+    const height = dot(normal, sub(point, shot.position));
+    if (seen.some((s) => dot(s.normal, normal) > 0.999 && Math.abs(s.height - height) < 0.005)) continue;
+    seen.push({ normal, height });
+    const ratios = rays.map(({ ray, depth }) => height / dot(normal, ray) * dot(forward, ray) / depth).filter((r) => r > 0.88 && r < 1.14);
+    for (const middle of ratios) {
+      const near = ratios.filter((r) => Math.abs(r / middle - 1) < 0.02);
+      if (!best || near.length > best.count) best = { count: near.length, scale: median(near) };
+    }
+  }
+  return best && best.count >= 30 && best.count > 0.4 * rays.length ? best.scale : null;
 }

@@ -1,6 +1,6 @@
 // A frozen shot with two marks on it: works out the length and draws the ruler over the picture.
-import { dist } from './math.js';
-import { locate, depthAt } from './surface.js';
+import { dist, sideways } from './math.js';
+import { locate, depthAt, scaleFromPlanes } from './surface.js';
 import { tolerance } from './accuracy.js';
 import { buildRuler, rulerFrame } from './ruler.js';
 import { Renderer } from './renderer.js';
@@ -35,7 +35,9 @@ export class Still {
   async ready() {
     const shot = this.shot;
     const { points, positions, ms } = await shot.sight;
-    Object.assign(shot, { ms, sight: points, sighting: false, positions });
+    Object.assign(shot, { ms, sight: points, sighting: false, positions, slid: Math.max(0, ...positions.map((p) => sideways(shot.world, p))) });
+    shot.anchor = scaleFromPlanes(shot);
+    if (shot.anchor) for (const s of points) s.depth *= shot.anchor;
     if (shot !== this.shot) return false;
     this.update();
     return true;
@@ -125,7 +127,7 @@ export class Still {
     const round = (v) => v.map((x) => +x.toFixed(4));
     // What the distance was worked out from. Goes in the photo too, so a wrong one can be explained.
     meta.evidence = {
-      hasDepth, position: round(position), pointCount: points.length, sightCount: sight.length, ms: this.shot.ms,
+      hasDepth, position: round(position), pointCount: points.length, sightCount: sight.length, ms: this.shot.ms, anchor: this.shot.anchor,
       sight: sight.slice(0, 400).map((s) => round([...s.at, s.depth])), positions: positions.map(round),
       planes: planes.map((p) => [round(p.at), round(p.point), round(p.normal)]),
       points: points.slice(-300).map((p) => round(p.point)),

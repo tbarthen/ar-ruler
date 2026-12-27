@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLength, formatTolerance, formatDistance, INCH } from '../src/units.js';
 import { howHeld, heldAs, upFromScreen, ScaleCalibration } from '../src/accuracy.js';
-import { locate } from '../src/surface.js';
+import { locate, scaleFromPlanes } from '../src/surface.js';
 import { buildRuler } from '../src/ruler.js';
 import { cross, dot, dist, sideways } from '../src/math.js';
 
@@ -160,4 +160,14 @@ test('knows which way the phone is held, even pointing straight down', () => {
   assert.deepEqual(upFromScreen(0), [0, 1]);
   // Pointing down from the start: go by last time.
   assert.deepEqual(howHeld(camera([1, 0, 0], [0, 0, -1]), { up: [1, 0], facing: null }).up, [1, 0]);
+});
+
+test('a detected surface sets the scale only when most details lie on it', () => {
+  const details = (depth, n = 60) => Array.from({ length: n }, (_, i) => ({ at: [(i % 10) / 10 - 0.45, Math.floor(i / 10) / 10 - 0.25], depth: depth * (1 + 0.004 * ((i * 7) % 5 - 2)) }));
+  const floor = [level(0, [0, 0])]; // 2 m away
+  near(scaleFromPlanes(lookingDown({ planes: floor, sight: details(1.85) })), 2 / 1.85, 0.01);
+  // An object far in front of the floor, even with some floor showing.
+  assert.equal(scaleFromPlanes(lookingDown({ planes: floor, sight: details(1) })), null);
+  assert.equal(scaleFromPlanes(lookingDown({ planes: floor, sight: [...details(1, 80), ...details(1.95, 35)] })), null);
+  assert.equal(scaleFromPlanes(lookingDown({ sight: details(1.85) })), null);
 });
