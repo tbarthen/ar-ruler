@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrange, checkRoom, fitIn, makeItem, curtainOn, footprint, keepClear, makeRoom, overlap, troubles } from '../src/room/plan.js';
+import { arrange, checkRoom, fitIn, makeItem, curtainOn, footprint, keepClear, makeRoom, overlap, troubles, rugPlace } from '../src/room/plan.js';
 import { fitRoom, heightAbove, INCH, onLevel, onWalls, opening, steady, toRoom, toWorld } from '../src/room/measure.js';
 import { askText, choice, dress, LOOKS, readIdeas, SLOTS, surprise, writeIdea } from '../src/room/style.js';
 import { fromLink, toLink } from '../src/room/keep.js';
 import { colorName, paletteLooks, paletteOf, readPalette, tint, toLab } from '../src/room/colors.js';
+import { tipsFor } from '../src/room/tips.js';
 import { PILLOWS } from '../src/room/build.js';
 import { shopping } from '../src/room/shopping.js';
 import { lookCard, swatch } from '../src/room/swatch.js';
@@ -119,4 +120,30 @@ test('inspiration is told to the AI and survives a backup, and bad links do not'
 test('pillows lie flat or lean back, and never forward', () => {
   for (const [k, p] of Object.entries(PILLOWS)) assert.ok(p.tilt === 0 || (p.tilt > Math.PI / 2 && p.tilt < 2.4), k);
   assert.ok(PILLOWS.back.y - PILLOWS.back.h / 2 > 3.8 && PILLOWS.back.y + PILLOWS.back.h / 2 < 24, 'between the headboard and the duvet');
+});
+
+const every = (r) => [...Object.keys(SLOTS).filter((k) => !['wood', 'trim'].includes(k)).flatMap((k) => tipsFor(r, k).map((t) => [k, t])), ...r.items.flatMap((i) => tipsFor(r, 'wood', i).map((t) => [i.kind, t]))];
+test('tips come from the room, and what they offer exists', () => {
+  const things = ['nightstand', 'nightstand', 'tall', 'low', 'desk', 'chair', 'tv', 'lamp', 'plant', 'petbed'], sizes = [[141, 138, 96, 'queen'], [120, 110, 90, 'twin'], [200, 180, 108, 'king']];
+  for (const [w, d, h, bed] of sizes) for (const look of LOOKS) {
+    const r = makeRoom({ size: { w, d, h }, bed, things, openings: [{ kind: 'window', wall: 3, at: 30, width: 48, bottom: 36, top: 80 }, { kind: 'door', wall: 1, at: 5, width: 32, bottom: 0, top: 80 }], set: { floor: 'oak', wood: 'walnut', ...look.set } });
+    const all = every(r); assert.ok(all.length > 12, look.id);
+    for (const [k, t] of all) {
+      assert.ok(!/undefined|NaN|null|Infinity|-\d/.test(t.text), `${look.id} ${k}: ${t.text}`);
+      for (const [slot, id] of Object.entries(t.set ?? {})) { assert.equal(String(choice(slot, id).id), id, `${k}: ${slot} ${id}`); assert.notEqual(r.set[slot], id, `${look.id} ${k} offers what is there: ${t.text}`); }
+    }
+  }
+});
+test('tips never advise changing what stays', () => {
+  const r = makeRoom({ size: { w: 141, d: 138, h: 96 }, set: { floor: 'oak', wood: 'walnut', ...LOOKS[4].set } }); r.keep = Object.keys(SLOTS).filter((k) => k !== 'rug');
+  for (const [k, t] of every(r)) for (const slot of Object.keys(t.set ?? {})) assert.ok(!r.keep.includes(slot), `${k}: ${t.text}`);
+});
+test('the rug is a size sold in shops, fits the room and grows with it', () => {
+  const small = rugPlace(makeRoom({ size: { w: 130, d: 130, h: 96 }, things: ['nightstand', 'nightstand'] })), large = rugPlace(makeRoom({ size: { w: 220, d: 200, h: 96 }, bed: 'king', things: ['nightstand', 'nightstand'] }));
+  assert.ok(small.fits && large.fits && large.w > small.w && large.name === '9′ × 12′');
+  for (const r of [small, large]) assert.ok(r.y1 > r.foot && r.along - r.w / 2 >= 6 - 1e-6);
+});
+test('no thick rug is offered where a door could catch on it', () => {
+  const r = makeRoom({ size: { w: 141, d: 138, h: 96 }, things: ['nightstand', 'nightstand'], openings: [{ kind: 'door', wall: 1, at: 80, width: 33, bottom: 0, top: 80 }], set: { ...LOOKS[0].set, rug: 'cream', floor: 'oak', wood: 'walnut' } }), all = tipsFor(r, 'rug');
+  assert.ok(all.some((t) => /door swings/.test(t.text))); assert.ok(!all.some((t) => t.set?.rug === 'oat'));
 });

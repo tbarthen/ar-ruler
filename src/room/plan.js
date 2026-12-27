@@ -65,6 +65,33 @@ export function keepClear(room) {
   });
 }
 
+/** Free floor on one side of a piece, up to the next thing or wall: { gap, thing, where }. `side` is the wall it faces. */
+export function gapBeside(room, item, side, others = room.items.filter((i) => i !== item && !['tv', 'nightstand', 'petbed'].includes(i.kind))) {
+  const { w, d } = room.size, b = footprint(item, reach(item)), h = horizontal(side), edge = [b.y0, w - b.x1, d - b.y1, b.x0][side];
+  let gap = edge - gapAt(room, side, h ? b.x0 : b.y0, h ? b.x1 : b.y1) + 1, thing = 'wall', where = null;
+  for (const o of others) {
+    const f = footprint(o, reach(o)), across = h ? Math.min(f.x1, b.x1) - Math.max(f.x0, b.x0) : Math.min(f.y1, b.y1) - Math.max(f.y0, b.y0);
+    const g = [b.y0 - f.y1, f.x0 - b.x1, f.y0 - b.y1, b.x0 - f.x1][side];
+    if (across > 6 && g > -0.5 && g < gap) { gap = g; thing = ITEMS[o.kind].name.toLowerCase(); where = f; }
+  }
+  return { gap, thing, where };
+}
+
+const RUGS = [[60, 96, '5′ × 8′'], [72, 108, '6′ × 9′'], [96, 120, '8′ × 10′'], [108, 144, '9′ × 12′']];
+/**
+ * The rug sold in shops that suits the bed, its long side across it: as large as goes in without running under
+ * dressers or up to the walls. From y0 to y1 off the wall behind the bed, its middle `along` that wall.
+ */
+export function rugPlace(room) {
+  const bed = room.items.find((i) => i.kind === 'bed'), { w: W, d: D } = room.size;
+  if (!bed) return { w: W * 0.6, y0: D * 0.22, y1: D * 0.78, along: W / 2 };
+  const h = horizontal(bed.turn), long = wallLength(room, bed.turn), deep = h ? D : W, b = footprint(bed), from = (f) => [f.y0, W - f.x1, D - f.y1, f.x0][bed.turn], foot = from(b) + bed.d, y0 = 30, mid = h ? bed.x : bed.y;
+  const [lo, hi] = h ? [3, 1] : [0, 2], edges = [lo, hi].map((k) => (curtainOn(room, k) ? CURTAIN + 1 : 6)), room2 = long - edges[0] - edges[1], at = (w) => Math.max(edges[0] + w / 2, Math.min(long - edges[1] - w / 2, mid));
+  const stop = (w) => Math.min(deep - 10, ...room.items.filter((i) => ['tall', 'low', 'wide', 'shelf', 'desk'].includes(i.kind)).map((i) => footprint(i)).filter((f) => { const [p, q] = h ? [f.x0, f.x1] : [f.y0, f.y1]; return from(f) >= foot - 2 && p < at(w) + w / 2 && q > at(w) - w / 2; }).map((f) => from(f) - 1));
+  const ok = ([s, w]) => w <= room2 && y0 + s <= stop(w), wanted = RUGS.filter(([, w]) => (w - bed.w) / 2 <= 33), fit = wanted.filter(ok).at(-1), [s, w, name] = fit ?? RUGS[0], bigger = wanted[wanted.findIndex((r) => r[2] === name) + 1], wide = Math.min(w, room2), y1 = Math.min(y0 + s, deep - 6), along = at(wide), [x, y] = onWall(room, bed.turn, along, y0);
+  return { w: wide, y0, y1, along, foot, name, fits: !!fit, place: footprint({ x, y, turn: bed.turn, w: wide, d: y1 - y0 }), next: fit && bigger ? { name: bigger[2], why: bigger[1] > room2 ? 'reach the walls' : stop(bigger[1]) < deep - 10 ? 'run under the furniture across from the bed' : 'nearly reach the wall across from the bed' } : null };
+}
+
 /** Everything wrong with where things stand, in words, with the place on the floor. */
 export function troubles(room, items = room.items) {
   const out = [], solid = items.filter((i) => i.kind !== 'tv'), foot = new Map(solid.map((i) => [i, footprint(i, reach(i))])), name = (i) => ITEMS[i.kind].name.toLowerCase();
@@ -80,13 +107,7 @@ export function troubles(room, items = room.items) {
   if (bed) {
     const b = foot.get(bed), others = solid.filter((i) => i !== bed && i.kind !== 'nightstand' && !(i.kind === 'petbed')), walls = [0, 1, 2, 3].filter((k) => k !== bed.turn);
     for (const side of walls) {
-      const h = horizontal(side), edge = [b.y0, w - b.x1, d - b.y1, b.x0][side];
-      let gap = edge - gapAt(room, side, h ? b.x0 : b.y0, h ? b.x1 : b.y1) + 1, thing = 'wall', where = null;
-      for (const o of others) {
-        const f = foot.get(o), across = h ? Math.min(f.x1, b.x1) - Math.max(f.x0, b.x0) : Math.min(f.y1, b.y1) - Math.max(f.y0, b.y0);
-        const g = [b.y0 - f.y1, f.x0 - b.x1, f.y0 - b.y1, b.x0 - f.x1][side];
-        if (across > 6 && g > -0.5 && g < gap) { gap = g; thing = name(o); where = f; }
-      }
+      const h = horizontal(side), { gap, thing, where } = gapBeside(room, bed, side, others);
       const narrowBed = bed.w < 50 && side !== (bed.turn + 2) % 4; // a twin may stand against a wall
       if (gap < WALK && !(gap < 4 && narrowBed)) {
         const place = { ...b };

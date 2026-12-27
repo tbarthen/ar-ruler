@@ -2,7 +2,7 @@
 import { Shapes, dice, smooth } from './shapes.js';
 import { FLAG } from './light.js';
 import { choice, rgb, SLOTS, PAINTS } from './style.js';
-import { onWall, wallLength, curtainOn, horizontal } from './plan.js';
+import { onWall, wallLength, curtainOn, horizontal, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
 
 const O = Object.fromEntries(Object.entries(SLOTS).map(([k, v]) => [k, v.object]));
@@ -316,8 +316,7 @@ export function build(room) {
   if (!pick.rug.none) {
     const p = pick.rug, f = bed;
     const m = mat('rug', () => ({ colour: rgb(p.c), pattern: p.pattern ?? 'pile', scale: p.pattern === 'weave' ? 12 : 20, rough: 0.98, bump: 0.32, sheen: 0.3 }));
-    const w = f ? Math.min(f.w + 48, wallLength(room, f.turn) - 16) : W * 0.6, along = f ? (horizontal(f.turn) ? f.x : f.y) : W / 2, L = wallLength(room, f?.turn ?? 0), c = Math.max(w / 2 + 6, Math.min(L - w / 2 - 6, along));
-    const deepest = (f ? (horizontal(f.turn) ? D : W) : D), y0 = f ? 30 : D * 0.22, y1 = Math.min(deepest - 14, f ? f.d + 20 : D * 0.78);
+    const { w, y0, y1, along: c } = rugPlace(room);
     s.as({ object: O.rug, finer: 1.2 }, () => {
       const put = () => {
         if (p.round) { const R = Math.min(w, y1 - y0) / 2; s.lathe(0, (y0 + y1) / 2 + 6, [[R, 0.1], [R - 0.4, 0.7], [0, 0.7]], m, { n: 56 }); return; }

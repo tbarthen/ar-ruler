@@ -1,6 +1,6 @@
 // What a look takes to do for real, with sizes worked out from the room. Shopping words only: no shop is favoured.
 import { choice } from './style.js';
-import { BEDS, curtainOn, feet, wallLength } from './plan.js';
+import { BEDS, curtainOn, feet, rugPlace, wallLength } from './plan.js';
 
 const upTo = (list, v) => list.find((n) => n >= v) ?? list.at(-1);
 export function shopping(room) {
@@ -23,7 +23,7 @@ export function shopping(room) {
     add(`Curtains: ${cu.name}`, `${panels} panels, each 52″ wide and ${long}″ long, blackout lined. Hem to ${Math.round(size.h - 8.5)}″`, `${cu.name} blackout curtains ${long} inch`);
     if (cu.hang === 'glow') add('Hidden light and track above the curtains', `${feet(wide)} of ceiling track and warm white LED strip`, 'ceiling curtain track and warm white led strip'); else add('Curtain rod', `${feet(wide)} long, with rings`, `${Math.round(wide)} inch curtain rod with rings`);
   }
-  const r = p('rug'); if (!r.none && bed && !have.has('rug')) { const w = Math.min(bed.w + 48, wallLength(room, head) - 16), fit = w > 118 ? '9′ × 12′' : w > 92 ? '8′ × 10′' : w > 68 ? '6′ × 9′' : '5′ × 8′'; add(`Rug: ${r.name}`, r.round ? 'Round, about 7′ across' : `${fit}, two thirds under the bed`, `${r.name} rug ${r.round ? 'round 7 ft' : fit.replace(/′/g, '').replace('×', 'x')}`); }
+  const r = p('rug'); if (!r.none && bed && !have.has('rug')) { const place = rugPlace(room), fit = place.name; add(`Rug: ${r.name}`, r.round ? `Round, about ${feet(Math.min(place.w, place.y1 - place.y0))} across` : `${fit}, long side across the bed`, `${r.name} rug ${r.round ? 'round' : fit.replace(/′/g, '').replace('×', 'x')}`); }
   const b = p('bedding'); if (bed && !have.has('bedding')) add(`Bedding: ${b.name}`, `${BEDS[bed.bed].name} duvet cover and pillow covers`, `${b.name} duvet cover ${BEDS[bed.bed].name}`);
   const l = p('lamps'), stands = items.filter((i) => i.kind === 'nightstand').length; if (!l.none && stands && !have.has('lamps')) add(`Bedside lamps: ${l.name}`, `${stands}, with warm bulbs (2700K)`, `${l.name} bedside lamp`);
   const c = p('light'); if (!c.none && !have.has('light')) add(`Ceiling light: ${c.name}`, c.r ? `About ${c.r * 2}″ across` : 'About 18″ across', `${c.name} ceiling light`);

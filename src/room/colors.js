@@ -12,9 +12,9 @@ export function fromLab([L, a, b]) {
   const l = (L + 0.3963378 * a + 0.2158038 * b) ** 3, m = (L - 0.1055613 * a - 0.0638542 * b) ** 3, s = (L - 0.0894842 * a - 1.2914855 * b) ** 3;
   return `#${[4.0767417 * l - 3.3077116 * m + 0.2309699 * s, -1.2684380 * l + 2.6097574 * m - 0.3413194 * s, -0.0041961 * l - 0.7034186 * m + 1.7076147 * s].map((v) => hex2(curve(v))).join('')}`;
 }
-const chroma = (c) => Math.hypot(c[1], c[2]);
+export const chroma = (c) => Math.hypot(c[1], c[2]);
 /** Light and shade on one thing count less than a different color. */
-const apart = (p, q) => Math.hypot(0.75 * (p[0] - q[0]), p[1] - q[1], p[2] - q[2]);
+export const apart = (p, q) => Math.hypot(0.75 * (p[0] - q[0]), p[1] - q[1], p[2] - q[2]);
 
 /**
  * The colors that make up a picture, most of it first. A plain pale background, as in a shop's photo, comes last:
