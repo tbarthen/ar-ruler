@@ -31,7 +31,13 @@ export function howHeld(cameraMatrix, { up, facing }) {
   return { up, facing };
 }
 
-/** The same answer, corrected by the user: `up` is right, so this is the way they face. */
+/**
+ * The phone's own answer: how far the display was turned (screen.orientation.angle) when AR was started.
+ * AR may then show an upright-only view, so this says which side of that view is up.
+ */
+export const upFromScreen = (angle) => ({ 90: [1, 0], 180: [0, -1], 270: [-1, 0] })[angle] ?? [0, 1];
+
+/** The answer when `up` is known, from the phone or the user, so this is the way the user faces. */
 export function heldAs(cameraMatrix, up) {
   const [x, y, z] = [0, 1, 2].map((i) => up[0] * cameraMatrix[i] + up[1] * cameraMatrix[4 + i]);
   return { up, facing: Math.hypot(x, z) > 0.3 ? norm(cameraMatrix[9] > 0 ? [x, 0, z] : [-x, 0, -z]) : null };

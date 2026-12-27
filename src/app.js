@@ -8,11 +8,11 @@ const $ = (id) => document.getElementById(id);
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 const settings = {
-  system: 'imperial', reversed: false, up: [0, 1],
+  system: 'imperial', reversed: false, up: [0, 1], turns: false,
   ...JSON.parse(localStorage.getItem('settings') ?? '{}'),
   flipCamera: new URLSearchParams(location.search).has('flip'),
 };
-const persist = () => localStorage.setItem('settings', JSON.stringify({ system: settings.system, reversed: settings.reversed, up: settings.up }));
+const persist = () => localStorage.setItem('settings', JSON.stringify({ system: settings.system, reversed: settings.reversed, up: settings.up, turns: settings.turns }));
 
 let ar = null;
 let still = null;
@@ -39,7 +39,10 @@ async function checkSupport() {
 
 $('start').onclick = async () => {
   calibration = new ScaleCalibration();
-  ar = new ArCamera(settings, { onFrame, onProblem: toast, onEnd });
+  // The phone already knows how it is held if it turns this page. If it never has, rotation is locked.
+  const angle = screen.orientation?.angle ?? 0;
+  if (angle && !settings.turns) { settings.turns = true; persist(); }
+  ar = new ArCamera({ ...settings, screenAngle: settings.turns ? angle : null }, { onFrame, onProblem: toast, onEnd });
   $('start').disabled = true;
   try {
     await ar.start($('overlay'));
@@ -122,13 +125,13 @@ function refresh() {
   $('save').disabled = !m;
   // Each line has a knob below it, so the finger stays off the edge being marked.
   const [ux, uy] = still.shot.up;
+  const reach = innerWidth > innerHeight ? 75 : 120;
   still.marks.forEach(([x, y], i) => {
     const knob = $(`knob${i}`);
-    knob.style.left = `${(x + 1) / 2 * innerWidth - ux * KNOB}px`;
-    knob.style.top = `${(1 - y) / 2 * innerHeight + uy * KNOB}px`;
+    knob.style.left = `${(x + 1) / 2 * innerWidth - ux * reach}px`;
+    knob.style.top = `${(1 - y) / 2 * innerHeight + uy * reach}px`;
   });
 }
-const KNOB = 120;
 
 let drag = null;
 $('picture').onpointerdown = (e) => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLength, formatTolerance, INCH } from '../src/units.js';
-import { howHeld, heldAs, ScaleCalibration } from '../src/accuracy.js';
+import { howHeld, heldAs, upFromScreen, ScaleCalibration } from '../src/accuracy.js';
 import { locate } from '../src/surface.js';
 import { buildRuler } from '../src/ruler.js';
 import { cross, dot, dist } from '../src/math.js';
@@ -120,6 +120,11 @@ test('knows which way the phone is held, even pointing straight down', () => {
   // After the user corrects a wrong guess, the next picture gets it right.
   const flat = camera([1, 0, 0], [0, 0, -1]);
   assert.deepEqual(howHeld(flat, heldAs(flat, [-1, 0])).up, [-1, 0]);
+  // The display was turned when AR started, and the phone points straight down.
+  const start = camera([0, 0, -1], [-1, 0, 0]);
+  assert.deepEqual(howHeld(start, heldAs(start, upFromScreen(90))).up, [1, 0]);
+  assert.deepEqual(upFromScreen(270), [-1, 0]);
+  assert.deepEqual(upFromScreen(0), [0, 1]);
   // Pointing down from the start: go by last time.
   assert.deepEqual(howHeld(camera([1, 0, 0], [0, 0, -1]), { up: [1, 0], facing: null }).up, [1, 0]);
 });

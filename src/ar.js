@@ -1,7 +1,7 @@
 // The AR session: shows the live camera and freezes it into a "shot", a still picture
 // together with where the camera was and what it knew about surfaces at that moment.
 import { matMul, dist } from './math.js';
-import { howHeld } from './accuracy.js';
+import { howHeld, heldAs, upFromScreen } from './accuracy.js';
 import { through } from './surface.js';
 import { Renderer } from './renderer.js';
 
@@ -11,8 +11,10 @@ const WAIT_MS = 900; // longest wait for the phone to be still after the tap
 
 export class ArCamera {
   /** callbacks: onFrame(status), onProblem(text), onEnd() */
-  constructor({ up, flipCamera }, callbacks) {
-    this.held = { up, facing: null };
+  /** `screenAngle` is how far the phone had turned its display, or null if it never does. */
+  constructor({ up, flipCamera, screenAngle }, callbacks) {
+    this.held = { up: screenAngle === null ? up : upFromScreen(screenAngle), facing: null };
+    this.certain = screenAngle !== null;
     this.flipCamera = flipCamera;
     this.cb = callbacks;
     this.request = null;
@@ -101,7 +103,12 @@ export class ArCamera {
     }
     const world = [...view.transform.matrix];
     this.projection = [...view.projectionMatrix];
-    this.held = howHeld(world, this.held);
+    if (this.projection[5] > this.projection[0]) this.held = heldAs(world, [0, 1]); // a wide view has turned with the phone
+    else {
+      if (this.certain) this.held = heldAs(world, this.held.up);
+      this.certain = false; // from here on, follow the phone as it is turned
+      this.held = howHeld(world, this.held);
+    }
 
     // How far the picture's middle, a metre away, moved since the last frame.
     const target = [12, 13, 14].map((i) => world[i] - world[i - 4]);

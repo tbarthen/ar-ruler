@@ -44,3 +44,10 @@ footer button { padding-inline: 6px; min-height: 60px; }
 #correct { position: absolute; left: 14px; right: 14px; top: 90px; z-index: 3; display: grid; gap: 14px; padding: 20px; border-radius: 20px; background: #1b1e27; font-size: 20px; }
 #correct div { display: flex; gap: 10px; align-items: center; } #correct input, #correct button { flex: 1; min-width: 0; width: 0; }
 #correct[data-system="metric"] .imperial, #correct[data-system="imperial"] .metric { display: none; }
+/* Phones that turn the AR view itself. */
+@media (orientation: landscape) {
+  #overlay #hint { top: 76px; bottom: auto; }
+  footer { bottom: 12px; }
+  footer button { min-height: 48px; }
+  #shoot { left: auto; right: 24px; bottom: calc(50% - 50px); margin: 0; }
+}

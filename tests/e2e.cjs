@@ -226,6 +226,23 @@ function fakePhone() {
   await page.click('#exit');
   await page.waitForSelector('#gallery article');
   await shot('gallery');
+
+  // Phones that turn the AR view itself: a wide screen, with everything level and within reach.
+  const wide = await context.newPage();
+  await wide.setViewportSize({ width: 915, height: 412 });
+  await wide.addInitScript(fakePhone);
+  await wide.goto(page.url());
+  await wide.click('#start');
+  await wide.waitForTimeout(300);
+  await wide.click('#shoot');
+  await wide.waitForSelector('#overlay[data-mode="still"][data-up="top"]', { state: 'attached' });
+  await wide.screenshot({ path: path.join(out, 'wide-view.png') });
+  const reach = await wide.evaluate(() => ['knob0', 'knob1', 'retake', 'save', 'flip'].map((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    const seen = document.elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2).filter((e) => e.id !== 'picture')[0];
+    return r.top >= 0 && r.bottom <= innerHeight && seen.id === id;
+  }));
+  assert.ok(reach.every(Boolean), 'controls fit a wide screen');
   assert.deepEqual(errors, []);
   console.log('e2e passed; screenshots in', out);
   await browser.close();
