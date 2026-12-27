@@ -1,5 +1,5 @@
 // Network first so updates arrive at once; the cache is for offline use.
-const CACHE = 'ar-ruler-v4';
+const CACHE = 'ar-ruler-v5';
 const FILES = ['./', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['app', 'ar', 'accuracy', 'math', 'path', 'renderer', 'ruler', 'stereo', 'stereo-worker', 'still', 'store', 'surface', 'units'].map((n) => `src/${n}.js`)];
 self.addEventListener('install', (e) => {

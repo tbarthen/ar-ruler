@@ -8,16 +8,16 @@ const $ = (id) => document.getElementById(id);
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 const settings = {
-  system: 'imperial', reversed: false, up: [0, 1], turns: false,
+  system: 'imperial', reversed: false, up: [0, 1], turns: false, learned: false, // learned: has measured something, so knows the steps
   ...JSON.parse(localStorage.getItem('settings') ?? '{}'),
   flipCamera: new URLSearchParams(location.search).has('flip'),
 };
-const persist = () => localStorage.setItem('settings', JSON.stringify({ system: settings.system, reversed: settings.reversed, up: settings.up, turns: settings.turns }));
+const persist = () => localStorage.setItem('settings', JSON.stringify({ system: settings.system, reversed: settings.reversed, up: settings.up, turns: settings.turns, learned: settings.learned }));
 
 let ar = null;
 let still = null;
 let calibration;
-let room = null; // { id, count, notice } while photographing a room, else null
+let room = null; // { id, count, notice, taken, saving } while photographing a room, else null. `taken`: camera pose of the last wall
 let readyAt = 0; // last time there was a surface to measure
 const PLAIN = 25; // fewer details than this in a wall are too few to place it
 let toastTimer, savedTimer, hintTimer;
@@ -39,8 +39,6 @@ async function checkSupport() {
   $('support').textContent = ok ? '' : 'This needs Chrome on an Android phone that supports AR.';
 }
 
-const ROOM_SLIDE = 0.2; // walls are far away, so they need a longer slide than a thing does
-
 $('start').onclick = () => begin(null);
 $('startRoom').onclick = () => begin({ id: new Date().toISOString(), count: 0 });
 
@@ -52,13 +50,15 @@ async function begin(newRoom) {
   // The phone already knows how it is held if it turns this page. If it never has, rotation is locked.
   const angle = screen.orientation?.angle ?? 0;
   if (angle && !settings.turns) { settings.turns = true; persist(); }
-  ar = new ArCamera({ ...settings, screenAngle: settings.turns ? angle : null, slide: room ? ROOM_SLIDE : undefined }, { onFrame, onProblem: toast, onEnd });
+  ar = new ArCamera({ ...settings, screenAngle: settings.turns ? angle : null, walls: !!room }, { onFrame, onProblem: toast, onEnd });
   $('start').disabled = $('startRoom').disabled = true;
   try {
     await ar.start($('overlay'));
     readyAt = performance.now();
     show('live');
     document.body.classList.add('in-ar');
+    if (room) showStep('wall');
+    else if (!settings.learned) showStep('thing');
   } catch (e) {
     console.error(e);
     onEnd();
@@ -77,6 +77,7 @@ $('done').onclick = () => ar.stop();
 function onEnd() {
   ar = null;
   document.body.classList.remove('in-ar');
+  $('step').hidden = true;
   $('toast').hidden = true;
   $('start').disabled = $('startRoom').disabled = false;
   showGallery();
@@ -95,7 +96,29 @@ function holding(up) {
   if (String(up) !== String(settings.up)) { settings.up = up; persist(); } // start the same way next time
 }
 
+// ---- one step at a time ----
+
+const STEPS = {
+  thing: ['Slide the phone sideways', 'Point at the thing you want to measure. Then slide the phone slowly to one side, about a hand’s width.\n\nThis is how the app sees how far away it is. A green bar shows when it’s enough.'],
+  wall: ['1. Take the wall', 'Fit the whole wall in view, corners too.\n\nThen tap.'],
+  side: ['2. Take one step sideways', 'Got the picture! Now keep pointing at the same wall and take one step to the left or right.\n\nThis is how the app measures the wall. A green bar shows when it’s enough.'],
+  turn: ['3. Turn to the next wall', 'That wall is saved. Do the same for each wall: tap, then step sideways.\n\nTap Done when you’ve been all the way round.'],
+};
+function showStep(name) {
+  const [title, words] = STEPS[name];
+  $('step').querySelector('b').textContent = title;
+  $('step').querySelector('p').textContent = words;
+  $('step').hidden = false;
+}
+$('step').querySelector('button').onclick = () => { $('step').hidden = true; readyAt = performance.now(); };
+
 // ---- live: one tap ----
+
+/** Whether the phone faces another wall: turned at least 25 degrees around, however it is tilted. */
+function facesAway(a, b) {
+  const l = Math.hypot(a[8], a[10]) * Math.hypot(b[8], b[10]);
+  return l > 0.01 && (a[8] * b[8] + a[10] * b[10]) / l < 0.9;
+}
 
 function onFrame(s) {
   if ($('overlay').dataset.mode !== 'live') return;
@@ -103,14 +126,16 @@ function onFrame(s) {
   const now = performance.now();
   if (s.ready) readyAt = now;
   const stuck = now - readyAt;
-  $('shoot').disabled = !s.ready || s.busy;
+  $('shoot').disabled = !s.ready || s.busy || !!room?.saving;
+  // Fills up as the phone slides.
+  const moving = s.tracking && (room ? s.sliding : !s.ready);
+  $('hint').style.setProperty('--done', `${moving ? Math.round(s.progress * 100) : 0}%`);
   setText($('hint'), s.busy ? 'Hold still'
     : now < room?.notice?.until ? room.notice.text
     : !s.tracking ? 'Move slowly'
-    : stuck > 300 ? (s.wrongWay ? 'Slide sideways, not closer or farther'
-      : !room ? 'Slide the phone side to side'
-      : room.count ? 'Turn to the next wall, then step sideways' : 'Face a wall, then step sideways')
-    : room ? 'Now tap to take this wall' : 'Fit the whole object in view, then tap');
+    : room ? roomHint(s)
+    : stuck > 300 ? (s.wrongWay ? 'Slide sideways, not closer or farther' : 'Slide the phone side to side')
+    : 'Fit the whole object in view, then tap');
   setText($('status'), stuck > 10000 ? s.status ?? 'not tracking' : '');
 }
 
@@ -125,13 +150,17 @@ async function shoot() {
     navigator.vibrate?.(30);
     holding(shot.up);
     setText($('status'), '');
-    setText($('hint'), room ? 'Saving…' : 'Measuring…');
+    if (room) {
+      if (!room.count) showStep('side'); // the first time round; after that the short hints will do
+      return await keepWall(shot);
+    }
+    setText($('hint'), 'Measuring…');
     show('still');
-    if (room) return await keepWall(shot);
     refresh();
     if (!await still.ready()) return;
     setText($('hint'), still.found ? 'Drag the red lines to the edges' : 'Tap Retake, and slide the phone side to side over it');
     if (still.found) hintTimer = setTimeout(() => setText($('hint'), ''), 2500); // it is in the way of the picture
+    if (still.found && !settings.learned) { settings.learned = true; persist(); }
     refresh();
   } catch (e) {
     console.warn(e);
@@ -140,20 +169,42 @@ async function shoot() {
 }
 $('shoot').onclick = shoot;
 
-/** Room: saves the picture by itself and goes straight on to the next wall. */
+function roomHint({ sliding, wrongWay, world }) {
+  if (sliding) return facesAway(sliding.world, world) ? 'Turn back to that wall'
+    : wrongWay ? 'Step sideways, not closer or farther' : 'Got it! Now step sideways';
+  if (room.saving) return 'Saving…';
+  return room.taken && !facesAway(room.taken, world) ? 'Turn to the next wall' : 'Fit the wall in view, then tap';
+}
+
+/** Room: the camera stays on. Once the phone has slid, saves the picture by itself. */
 async function keepWall(shot) {
+  const mine = room;
+  const say = (text, ms) => { mine.notice = { text, until: performance.now() + ms }; };
+  mine.saving = true;
   try {
     if (!await still.ready()) return;
+    navigator.vibrate?.(30);
     const made = await still.export();
-    made.meta.room = { id: room.id, wall: room.count + 1 };
+    made.meta.room = { id: mine.id, wall: mine.count + 1 };
     await savePhoto({ id: made.meta.takenAt, ...made });
-    room.count++;
-    showDone();
+    mine.count++;
+    $('photos').open = true;
     const plain = shot.sight.length < PLAIN;
-    room.notice = { text: plain ? 'Too plain to measure. Tape up printed paper and take it again' : `Photo ${room.count} saved`, until: performance.now() + (plain ? 6000 : 1500) };
+    mine.taken = plain ? null : shot.world; // a plain wall is to be taken again, so do not say to turn
+    if (plain) say('Too plain to measure. Tape up printed paper and take it again', 6000);
+    else say(`Photo ${mine.count} saved`, 1500);
+    if (!ar) showGallery(); // closed while saving
+    else if (room === mine) {
+      showDone();
+      if (mine.count === 1 && !plain) showStep('turn');
+      else $('step').hidden = true;
+    }
+  } catch (e) {
+    console.warn(e);
+    if (ar && room === mine) $('step').hidden = true;
+    say(e.message, 3000);
   } finally {
-    readyAt = performance.now() - 1000; // straight to what to do next
-    if (ar) show('live');
+    mine.saving = false;
   }
 }
 
@@ -226,6 +277,7 @@ $('save').onclick = async () => {
     const made = await still.export();
     const photo = { id: made.meta.takenAt, ...made };
     await savePhoto(photo);
+    $('photos').open = true; // shown on leaving the camera; closed again the next time the app opens
     download(photo);
     $('toast').hidden = true;
     $('savedShare').onclick = () => share(photo);
@@ -315,6 +367,8 @@ async function showGallery() {
     };
     return card;
   });
+  $('photos').hidden = !photos.length;
+  $('photos').querySelector('summary').textContent = `Saved photos (${photos.length})`;
   $('gallery').replaceChildren(...roomCards, ...single.map((photo) => {
     const card = $('photoCard').content.cloneNode(true);
     const url = URL.createObjectURL(photo.image);

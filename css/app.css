@@ -9,6 +9,7 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 #modes button { font-size: 30px; min-height: 24vh; border-radius: 28px; }
 #modes small { display: block; font-size: 17px; font-weight: 500; opacity: .75; }
 #support { color: #ffb4a8; }
+#photos summary { padding: 18px 4px; font-size: 20px; cursor: pointer; }
 #gallery { display: grid; gap: 24px; }
 #gallery img { width: 100%; border-radius: 14px; display: block; margin-bottom: 8px; }
 #gallery .room { background: #1b1e27; border-radius: 18px; padding: 16px; }
@@ -40,6 +41,7 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 #turn { top: calc(max(14px, env(safe-area-inset-top)) + 60px); right: 14px; width: 58px; padding: 0; font-size: 26px; }
 #hint { pointer-events: none; left: 50%; bottom: 150px; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 30px;
   font-size: 21px; font-weight: 600; text-align: center; width: max-content; max-width: 88%; }
+#overlay > #hint { background: linear-gradient(90deg, #2f7d4f var(--done, 0%), rgba(18, 20, 26, .82) var(--done, 0%)); }
 #hint:empty { display: none; }
 #status { pointer-events: none; top: 80px; left: 14px; right: 14px; margin: 0; font-size: 13px; text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .note { left: 20px; right: 20px; bottom: 110px; padding: 14px 18px; border-radius: 18px; text-align: center; z-index: 2; background: #f2f2ee; color: #17181c; }
@@ -56,6 +58,14 @@ footer button { padding-inline: 6px; min-height: 60px; }
 #correct { position: absolute; left: 14px; right: 14px; top: 90px; z-index: 3; display: grid; gap: 14px; padding: 20px; border-radius: 20px; background: #1b1e27; font-size: 20px; }
 #correct div { display: flex; gap: 10px; align-items: center; } #correct input, #correct button { flex: 1; min-width: 0; width: 0; }
 #correct[data-system="metric"] .imperial, #correct[data-system="imperial"] .metric { display: none; }
+/* One step at a time: covers everything until OK. */
+#overlay > #step { inset: 0; z-index: 4; background: #000; display: grid; place-items: center; }
+#step > div { width: min(86vw, 440px); text-align: center; font-size: 21px; }
+#step b { font-size: 32px; line-height: 1.2; }
+#step p { margin: 18px 0 30px; white-space: pre-line; }
+#step button { width: 100%; min-height: 72px; font-size: 26px; border-radius: 20px; }
+#overlay[data-up="right"] #step > div { transform: rotate(90deg); width: min(70vh, 560px); }
+#overlay[data-up="left"] #step > div { transform: rotate(-90deg); width: min(70vh, 560px); }
 /* Phones that turn the AR view itself. */
 @media (orientation: landscape) {
   #overlay #hint { top: 76px; bottom: auto; }

@@ -28,7 +28,7 @@ If photos appear upside down on a device, open the app with `?flip` and report i
 
 Fit the whole object in view and tap, then drag two lines to its edges on the still picture, then save. Prefer working something out (such as how the phone is held, `howHeld`) over adding a control for it.
 
-**Room** has no ruler: face a wall, step sideways, tap, turn to the next. Each photo saves itself, and all share one tracking session (`meta.room.id`), so their camera positions are in one coordinate system. The app does not work out the floor plan yet.
+**Room** has no ruler: face a wall, tap, step sideways (which measures it), turn to the next. Each photo saves itself, and all share one tracking session (`meta.room.id`), so their camera positions are in one coordinate system. The app does not work out the floor plan yet.
 
 ## Layout
 

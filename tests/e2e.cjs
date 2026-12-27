@@ -15,13 +15,20 @@ const server = http.createServer((q, r) => {
 function fakePhone() {
   // A 24 inch square box face 2 m away, with the room's back wall a metre behind it.
   const W = innerWidth, H = innerHeight, HALF = 12 * 0.0254, BOX = 2, WALL = 3;
-  const sim = window.sim = { x: 0, y: 0, roll: 0, planes: true, points: true, through: false, depth: true, tracking: true, plain: false };
+  const sim = window.sim = { yaw: 0, x: 0, y: 0, roll: 0, planes: true, points: true, through: false, depth: true, tracking: true, plain: false };
   const f = 1 / Math.tan(0.55), n = 0.01, r = 100;
   const P = [f / (W / H), 0, 0, 0, 0, f, 0, 0, 0, 0, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0];
   const turned = () => {
     const c = Math.cos(sim.roll), s = Math.sin(sim.roll);
     return { matrix: [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, sim.x, sim.y, 0, 1],
       inverse: { matrix: [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, -c * sim.x - s * sim.y, s * sim.x - c * sim.y, 0, 1] } };
+  };
+  // The same view from a phone that has turned around: the whole world is turned with it.
+  const around = ({ matrix: m, inverse: { matrix: i } }) => {
+    const c = Math.cos(sim.yaw), s = Math.sin(sim.yaw), matrix = [...m], inverse = [...i];
+    for (const k of [0, 4, 8, 12]) { matrix[k] = c * m[k] + s * m[k + 2]; matrix[k + 2] = c * m[k + 2] - s * m[k]; }
+    for (const k of [0, 1, 2]) { inverse[k] = c * i[k] + s * i[k + 8]; inverse[k + 8] = c * i[k + 8] - s * i[k]; }
+    return { matrix, inverse: { matrix: inverse } };
   };
   // Where a line of sight (camera space, one metre deep) ends up.
   const look = (dx, dy) => {
@@ -65,7 +72,7 @@ function fakePhone() {
       s.updateRenderState = () => {};
       s.end = async () => { s.done = true; s.dispatchEvent(new Event('end')); };
       s.requestAnimationFrame = (cb) => requestAnimationFrame((t) => { if (!s.done) cb(t, {
-        getViewerPose: () => sim.tracking ? { views: [{ projectionMatrix: P, transform: turned(), camera: { width: scene.width, height: scene.height } }] } : null,
+        getViewerPose: () => sim.tracking ? { views: [{ projectionMatrix: P, transform: around(turned()), camera: { width: scene.width, height: scene.height } }] } : null,
         getDepthInformation: () => sim.depth ? {
           getDepthInMeters: (u, v) => look((u * 2 - 1) / P[0], (1 - v * 2) / f).d * (1 + (Math.random() - 0.5) * 0.02),
         } : null,
@@ -148,6 +155,10 @@ function fakePhone() {
   await shot('home');
   await page.click('#start');
   await page.waitForSelector('body.in-ar', { state: 'attached' }).catch(async () => { throw new Error(`AR did not start: ${await text('support')} ${errors}`); });
+  // The first time, a black screen explains the step until OK.
+  await page.waitForSelector('#step');
+  await shot('step-thing');
+  await page.click('#step button');
   await page.waitForFunction(() => /side to side/.test(document.getElementById('hint').textContent));
   assert.ok(await page.isDisabled('#shoot'), 'the phone must move first');
   await slide(page);
@@ -285,19 +296,35 @@ function fakePhone() {
   // A room: no ruler, each photo saves itself, and the next wall needs its own slide.
   await set({ tracking: true, planes: false, points: false, depth: false, plain: false, x: 0, roll: 0 });
   await page.click('#startRoom');
-  await page.waitForFunction(() => /Face a wall/.test(document.getElementById('hint').textContent));
+  const step = async (t) => { await page.waitForFunction((t) => !document.getElementById('step').hidden && document.querySelector('#step b').textContent.startsWith(t), t); await shot(`step-${t[0]}`); await page.click('#step button'); };
+  const hint = (t) => page.waitForFunction((t) => document.getElementById('hint').textContent === t, t);
+  await step('1. Take the wall');
   assert.ok(await page.isHidden('#done'));
   for (let wall = 1; wall <= 2; wall++) {
-    await slide(page);
-    await set({ x: -0.1 });
-    await page.waitForFunction(() => !document.getElementById('shoot').disabled);
-    if (wall === 1) await shot('room-live');
+    if (wall > 1) for (let i = 1; i <= 8; i++) await set({ yaw: i / 8 * Math.PI / 2 });
+    // A wall in view can be taken at once.
+    await hint('Fit the wall in view, then tap');
     await page.click('#shoot');
-    await page.waitForFunction((n) => document.getElementById('done').textContent === `Done · ${n}`, wall);
-    await mode('live');
-    await page.waitForFunction((n) => document.getElementById('hint').textContent === `Photo ${n} saved`, wall);
-    await page.waitForFunction(() => /next wall/.test(document.getElementById('hint').textContent));
-    assert.ok(await page.isDisabled('#shoot'), 'the next wall needs a new slide');
+    if (wall === 1) await step('2. Take one step sideways');
+    await hint('Got it! Now step sideways');
+    assert.ok(await page.isDisabled('#shoot'));
+    await set({ yaw: (wall - 1) * Math.PI / 2 + 0.8 });
+    await hint('Turn back to that wall');
+    await set({ yaw: (wall - 1) * Math.PI / 2 });
+    // An unsteady hand is not a step.
+    await page.evaluate(async () => { for (let i = 0; i < 30; i++) { sim.x = (i % 2) * 0.015; await new Promise(requestAnimationFrame); } });
+    for (const x of [0.03, 0.06, 0.09, 0.12]) await set({ x });
+    await hint('Got it! Now step sideways');
+    if (wall === 1) await shot('room-step');
+    for (const x of [0.15, 0.18, 0.21, 0.24]) await set({ x });
+    const began = Date.now();
+    await page.waitForFunction((n) => document.getElementById('done').textContent === `Done · ${n}`, wall, { timeout: 25000 }); // software graphics are slow
+    console.log(`wall ${wall} saved after ${Date.now() - began} ms`);
+    if (wall === 1) await step('3. Turn to the next wall');
+    else await hint(`Photo ${wall} saved`);
+    assert.ok(await page.isHidden('#step'));
+    await hint('Turn to the next wall');
+    await set({ x: 0 });
   }
   await shot('room-next');
   await page.click('#done');
@@ -308,11 +335,33 @@ function fakePhone() {
   assert.equal(new Set(walls.map((w) => w.room.id)).size, 1);
   assert.deepEqual(walls.map((w) => w.room.wall), [2, 1]);
   assert.ok(walls.every((w) => !w.ruler && w.pictures.length > 4 && w.evidence.sightCount > 25), 'no ruler, but the measurement data');
+  // The box is 2 m away and the wall behind it 3 m.
+  for (const w of walls) {
+    const right = w.evidence.sight.filter(([, , d]) => Math.abs(d / 2 - 1) < 0.05 || Math.abs(d / 3 - 1) < 0.05).length;
+    assert.ok(right > 0.8 * w.evidence.sight.length, `measured from the step after the tap: ${right} of ${w.evidence.sight.length}`);
+  }
+  // Closing before the step keeps nothing half done.
+  await page.click('#startRoom');
+  await step('1. Take the wall');
+  await hint('Fit the wall in view, then tap');
+  await page.click('#shoot');
+  await step('2. Take one step sideways');
+  await hint('Got it! Now step sideways');
+  await page.click('#exit');
+  await page.waitForSelector('#gallery .room');
+  assert.equal(await page.locator('#gallery .room').count(), 1);
   // Measuring one thing still has its ruler afterwards.
   await page.click('#start');
   await take();
   assert.ok(await page.isVisible('#reading'));
   await page.click('#exit');
+
+  // Opening the app again shows no picture, only a line that says there are some.
+  await page.reload();
+  await page.waitForSelector('#photos');
+  assert.match(await page.textContent('#photos summary'), /Saved photos \(\d+\)/);
+  assert.ok(await page.isHidden('#gallery img >> nth=0'));
+  await shot('reopened');
 
   // Phones that turn the AR view itself: a wide screen, with everything level and within reach.
   const wide = await context.newPage();
