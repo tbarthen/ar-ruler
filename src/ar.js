@@ -218,7 +218,9 @@ export class ArCamera {
       hasDepth: this.hasDepth,
       depth: depth && this.copyDepth(depth),
     };
-    shot.sight = this.bySight(look(moved), [...this.views]);
+    shot.main = look(moved);
+    shot.views = [...this.views];
+    shot.sight = this.bySight(shot.main, shot.views);
     this.request = null;
     r.probes?.forEach((p) => p.source.cancel?.());
     r.resolve(shot);

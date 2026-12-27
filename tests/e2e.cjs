@@ -195,9 +195,11 @@ function fakePhone() {
   };
   const photo = await latest('photo');
   assert.ok(photo.top[0] > 180 && photo.top[1] < 90, 'photo is right way up');
-  const raw = await page.evaluate(async () => { const { listPhotos } = await import('/src/store.js'); return new TextDecoder('latin1').decode(await (await listPhotos())[0].image.arrayBuffer()); });
+  const raw = await page.evaluate(async () => { const { listPhotos } = await import('/src/store.js'); return Array.from(new Uint8Array(await (await listPhotos())[0].image.arrayBuffer()), (b) => String.fromCharCode(b)).join(''); });
   assert.ok(raw.slice(0, 40).includes('{"version"') && raw.includes('"evidence"'), 'measurement data travels in the photo');
   assert.equal(photo.meta.ruler.kind, 'sight');
+  fs.writeFileSync(path.join(out, 'saved.jpg'), Buffer.from(raw, 'latin1'));
+  assert.ok(photo.meta.pictures.length > 4 && raw.includes('ARR'), 'the pictures travel too');
   assert.equal(photo.meta.ruler.reversed, true);
   assert.equal(photo.meta.camera.projectionMatrix.length, 16);
   await page.click('#flip');

@@ -132,8 +132,17 @@ export class Still {
       depth: depth && Array.from({ length: 9 * 15 }, (_, k) =>
         +depthAt(depth, [(k % 9) / 4.5 - 8 / 9, 14 / 15 - Math.floor(k / 9) / 7.5]).toFixed(3)),
     };
+    // The small pictures too, so that better ways of measuring can be tried on real ones. The first is this shot.
+    const { main, views } = this.shot;
+    const some = views.length <= 16 ? views : Array.from({ length: 16 }, (_, k) => views[Math.round(k * (views.length - 1) / 15)]);
+    const pictures = [main, ...some];
+    const files = await Promise.all(pictures.map((v) => jpeg(greyCanvas(v), 0.92)));
+    const exact = (v) => v.map((x) => +x.toFixed(6));
+    meta.pictures = pictures.map((v, k) => ({
+      bytes: files[k].size, age: Math.round(main.now - v.now), speed: +v.speed.toFixed(4), projection: exact(v.projection), world: exact(v.world),
+    }));
     const [i, c] = await Promise.all([jpeg(image, 0.93), jpeg(picture, 0.95)]);
-    return { image: await withComment(i, JSON.stringify(meta)), clean: c, meta };
+    return { image: await withComments(i, JSON.stringify(meta), new Blob(files)), clean: c, meta };
   }
 }
 
@@ -141,12 +150,26 @@ const jpeg = (canvas, quality) => new Promise((resolve, reject) => {
   canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not save the photo'))), 'image/jpeg', quality);
 });
 
-/** Adds text to a JPEG as a standard comment, which photo apps ignore. */
-async function withComment(jpegBlob, text) {
+function greyCanvas({ gray, width, height }) {
+  const canvas = document.createElement('canvas');
+  Object.assign(canvas, { width, height });
+  const image = new ImageData(width, height);
+  gray.forEach((v, i) => image.data.set([v, v, v, 255], i * 4));
+  canvas.getContext('2d').putImageData(image, 0, 0);
+  return canvas;
+}
+
+/** Adds text, then data in pieces that each start with "ARR", to a JPEG as standard comments, which photo apps ignore. */
+async function withComments(jpegBlob, text, data) {
   const body = new TextEncoder().encode(text);
   if (body.length > 65000) return jpegBlob;
-  const size = body.length + 2;
-  return new Blob([jpegBlob.slice(0, 2), new Uint8Array([0xff, 0xfe, size >> 8, size & 255]), body, jpegBlob.slice(2)], { type: 'image/jpeg' });
+  const head = (length) => new Uint8Array([0xff, 0xfe, (length + 2) >> 8, (length + 2) & 255]);
+  const pieces = [];
+  for (let at = 0; at < data.size; at += 65000) {
+    const piece = data.slice(at, at + 65000);
+    pieces.push(head(piece.size + 3), 'ARR', piece);
+  }
+  return new Blob([jpegBlob.slice(0, 2), head(body.length), body, ...pieces, jpegBlob.slice(2)], { type: 'image/jpeg' });
 }
 
 function turn(source, [x, y]) {

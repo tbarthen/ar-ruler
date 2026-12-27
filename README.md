@@ -18,7 +18,7 @@ If photos appear upside down on a device, open the app with `?flip` and report i
 - Both ends are placed on one surface, chosen from what lies *between* the marks (`src/surface.js`). Readings at an object's edges often belong to the floor behind it.
 - Distance is worked out by sight (`src/stereo.js`): the app keeps small pictures as the phone slides, finds the same details in them, and triangulates. That is why the phone must move about 10 cm sideways first; moving closer or farther shows no depth. Level surfaces take their tilt from gravity. The error is mostly the phone's tracked movement being off by a millimetre or two.
 - If too little detail is found, detected planes and feature points are used. ARCore reports the floor right through a table. A plane only counts if feature points (gathered while the phone moves) or the depth map agree with it. The depth map alone read 60% too far on a dark laptop, so it is never used by itself; the app gives no number instead.
-- Saved photos carry the measurement data as JSON in a JPEG comment, to explain a wrong reading.
+- Saved photos carry the measurement data as JSON in a JPEG comment, to explain a wrong reading, and up to 17 small grey pictures from the slide in further comments (`tests/unpack.py` takes them out).
 - Tapping a measurement and typing its true length corrects that photo and, if plausible, the session's scale error. It resets with each session because the error does too.
 - The "±" figure comes from assumed error sizes (`SIGMA`), not from device measurements. Tune it by comparing with a tape measure.
 
