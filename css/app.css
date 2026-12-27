@@ -12,39 +12,34 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 #gallery div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 #overlay { display: none; }
-.in-ar { background: transparent; }
+.in-ar { background: transparent; overflow: hidden; }
 .in-ar #home { display: none; }
 .in-ar #overlay { display: block; position: fixed; inset: 0; }
-#overlay > button, #top button, footer button, .note, #hint { background: rgba(18, 20, 26, .8); }
-#overlay:not([data-placed="2"]) .when-done, #overlay.touching .when-done:not(#top), #overlay[data-placed="0"] #redo { visibility: hidden; }
-#exit { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 14px; width: 52px; padding: 0; z-index: 1; }
-#hint { position: absolute; pointer-events: none; left: 50%; bottom: 158px; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 30px;
-  font-size: 22px; font-weight: 600; text-align: center; width: max-content; max-width: 88%; }
+#overlay[data-mode="live"] .still, #overlay[data-mode="still"] .live { display: none; }
+#overlay > *, footer { position: absolute; }
+#overlay > button, footer button, #hint { background: rgba(18, 20, 26, .82); }
+#overlay button.primary { background: #ffdb40; }
+#photo { width: 100%; height: 100%; inset: 0; background: #000; }
+#picture { inset: 0; touch-action: none; user-select: none; }
+.knob { width: 60px; height: 60px; margin: -30px; border-radius: 50%; background: rgba(255, 59, 59, .55); border: 3px solid #fff; box-shadow: 0 1px 8px rgba(0, 0, 0, .5); }
+#exit { top: max(14px, env(safe-area-inset-top)); left: 14px; width: 52px; padding: 0; }
+#reading { top: max(14px, env(safe-area-inset-top)); left: 76px; right: 82px; padding: 4px 8px; line-height: 1.1; }
+#length { font-size: 24px; } #tolerance { display: block; font-size: 13px; opacity: .75; }
+#units { top: max(14px, env(safe-area-inset-top)); right: 14px; width: 58px; padding: 0; }
+#hint { pointer-events: none; left: 50%; bottom: 150px; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 30px;
+  font-size: 21px; font-weight: 600; text-align: center; width: max-content; max-width: 88%; }
 #hint:empty { display: none; }
-#top { position: absolute; pointer-events: none; top: max(14px, env(safe-area-inset-top)); left: 150px; right: 14px; display: flex; gap: 8px; }
-#redo { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 74px; width: 68px; padding: 0; z-index: 1; }
-#overlay.touching :is(#exit, #redo, #units, footer) { visibility: hidden; }
-#reading { flex: 1; padding: 4px 8px; line-height: 1.1; } #length { font-size: 22px; } #tolerance { display: block; font-size: 13px; } #tolerance { opacity: .75; }
-#units { min-width: 60px; }
-#picture { position: absolute; inset: 0; touch-action: none; user-select: none; }
-.note { position: absolute; left: 20px; right: 20px; bottom: 158px; padding: 14px 18px; border-radius: 18px; text-align: center; z-index: 2; background: #f2f2ee !important; color: #17181c; }
+#status { pointer-events: none; top: 80px; left: 14px; right: 14px; margin: 0; font-size: 13px; text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.note { left: 20px; right: 20px; bottom: 110px; padding: 14px 18px; border-radius: 18px; text-align: center; z-index: 2; background: #f2f2ee; color: #17181c; }
 #saved { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; font-weight: 600; }
 #saved button { background: #ffdb40; }
-footer { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 20px max(28px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 104px 1fr; gap: 16px; align-items: center; pointer-events: none; }
-footer button { pointer-events: auto; }
-footer button { padding-inline: 6px; }
-#photo { grid-column: 2; }
-#overlay #photo { width: 104px; height: 104px; border-radius: 50%; padding: 0; font-size: 38px; background: radial-gradient(#ffdb40 58%, rgba(255, 255, 255, .85) 59%); }
+#shoot { left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); width: 100px; height: 100px; margin-left: -50px; border-radius: 50%; padding: 0; font-size: 38px; }
+#overlay > #shoot { background: radial-gradient(#ffdb40 58%, rgba(255, 255, 255, .85) 59%); }
+footer { left: 14px; right: 14px; bottom: max(24px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 10px; }
+footer button { padding-inline: 6px; min-height: 60px; }
+/* Phone held sideways while the screen stays upright. */
+#overlay[data-up="right"] #hint { left: 60px; top: 50%; bottom: auto; transform: translate(-50%, -50%) rotate(90deg); max-width: 60vh; }
+#overlay[data-up="left"] #hint { left: calc(100% - 60px); top: 50%; bottom: auto; transform: translate(-50%, -50%) rotate(-90deg); max-width: 60vh; }
 #correct { position: absolute; left: 14px; right: 14px; top: 90px; z-index: 3; display: grid; gap: 14px; padding: 20px; border-radius: 20px; background: #1b1e27; font-size: 20px; }
 #correct div { display: flex; gap: 10px; align-items: center; } #correct input, #correct button { flex: 1; min-width: 0; width: 0; }
 #correct[data-system="metric"] .imperial, #correct[data-system="imperial"] .metric { display: none; }
-#status { pointer-events: none; position: absolute; top: 80px; left: 14px; right: 14px; margin: 0; font-size: 13px; text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-#overlay[data-placed="2"] #top { pointer-events: auto; }
-/* Long bar to lay along the object's edge, short bar to mark the spot. */
-#crosshair { position: absolute; width: 44px; height: 150px; margin: -75px -22px; pointer-events: none; opacity: .5; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
-  background: linear-gradient(#ff3b3b, #ff3b3b) center / 2px 100% no-repeat, linear-gradient(#ff3b3b, #ff3b3b) center / 100% 2px no-repeat; }
-#crosshair.ready { opacity: 1; }
-/* Phone held sideways while the screen stays upright. */
-#overlay:not([data-up="top"]) #crosshair { rotate: 90deg; }
-#overlay[data-up="right"] #hint { left: 60px; top: 50%; bottom: auto; transform: translate(-50%, -50%) rotate(90deg); max-width: 60vh; }
-#overlay[data-up="left"] #hint { left: calc(100% - 60px); top: 50%; bottom: auto; transform: translate(-50%, -50%) rotate(-90deg); max-width: 60vh; }

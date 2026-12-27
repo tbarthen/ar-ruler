@@ -14,26 +14,26 @@ If photos appear upside down on a device, open the app with `?flip` and report i
 
 ## Where accuracy comes from (`src/accuracy.js`)
 
-- A tap marks where the crosshair was 70 ms earlier, before the tap shook the phone. That line of sight is intersected with the surface readings of the last quarter second. Outliers are dropped.
-- Detected planes are preferred over single feature points.
-- Points are attached to anchors, so they follow ARCore's corrections.
-- Tapping a measurement and typing its true length corrects that ruler and the session's scale error. Corrections are weighted by length, so long ones count most. It resets with each session because the error does too.
+- Lengths are measured on a still picture, so nothing moves while the edges are marked. The picture is taken once the phone is still.
+- Both ends are placed on one surface, chosen from what lies *between* the marks (`src/surface.js`). Readings at an object's edges often belong to the floor behind it.
+- Detected planes come first, then the depth map, then feature points. Feature points also correct a plane that is really the table under the object.
+- Tapping a measurement and typing its true length corrects that photo and, if plausible, the session's scale error. It resets with each session because the error does too.
 - The "±" figure comes from assumed error sizes (`SIGMA`), not from device measurements. Tune it by comparing with a tape measure.
 
 ## Interface rule
 
-A crosshair is always ready: line it up with the left edge and tap anywhere, then the right edge and tap, then take the photo. The finger never has to touch the spot. Rings can be dragged later (slowed down), and guide lines across the ends line up with an object's sides, so rounded corners do not matter. Browsers do not pass volume or power buttons to web pages, so taps are the trigger.
-
-Prefer working something out (such as when a height is being measured, `heightAim`) over adding a control for it.
+Fit the whole object in view and tap, then drag two lines to its edges on the still picture, then save. Prefer working something out (such as how the phone is held, `howHeld`) over adding a control for it.
 
 ## Layout
 
 | File | Role |
 | --- | --- |
-| `src/ar.js` | AR session, aiming, placing points, capturing photos |
+| `src/ar.js` | AR session: live view, and freezing it into a shot |
+| `src/still.js` | A frozen shot with two marks: length, drawing, export |
+| `src/surface.js` | Which surface the marked object is on |
 | `src/ruler.js` | Ruler geometry, independent of AR and WebGL |
-| `src/renderer.js` | WebGL drawing, shared by the live view and photos |
-| `src/accuracy.js` | Averaging, calibration, error estimate |
+| `src/renderer.js` | WebGL drawing |
+| `src/accuracy.js` | Calibration, error estimate, how the phone is held |
 | `src/units.js` | Units, tick and label scales |
 | `src/store.js` | Photos in IndexedDB |
 | `src/app.js` | Buttons and screens |

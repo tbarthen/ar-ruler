@@ -23,15 +23,3 @@ export const transformPoint = (m, p) => [
   m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
   m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
   m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
-/** Inverse of a rotation + translation matrix applied to a point. */
-export function inverseRigidPoint(m, p) {
-  const d = [p[0] - m[12], p[1] - m[13], p[2] - m[14]];
-  return [0, 4, 8].map((i) => m[i] * d[0] + m[i + 1] * d[1] + m[i + 2] * d[2]);
-}
-/** World point to normalized device coordinates, or null if behind the camera. */
-export function project(viewProj, p) {
-  const w = viewProj[3] * p[0] + viewProj[7] * p[1] + viewProj[11] * p[2] + viewProj[15];
-  if (w <= 1e-6) return null;
-  const q = transformPoint(viewProj, p);
-  return [q[0] / w, q[1] / w];
-}

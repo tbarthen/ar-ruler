@@ -141,21 +141,7 @@ export class Renderer {
     }
   }
 
-  /** Ring lying on the surface being aimed at. */
-  marker(p, normal, radius, viewProj, color) {
-    const u = norm(cross(normal, Math.abs(normal[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
-    const v = cross(normal, u);
-    const at = (t, r) => add(p, add(mul(u, Math.cos(t) * r), mul(v, Math.sin(t) * r)));
-    const out = [];
-    for (let i = 0; i < 32; i++) {
-      const t = (i / 32) * 2 * Math.PI, s = ((i + 1) / 32) * 2 * Math.PI;
-      const q = [at(t, radius), at(t, radius * 0.8), at(s, radius * 0.8), at(s, radius)];
-      for (const k of [0, 1, 2, 0, 2, 3]) out.push(...q[k], ...color);
-    }
-    this.triangles(new Float32Array(out), viewProj);
-  }
-
-  /** Thin line across the end of the ruler, like a caliper jaw. */
+  /** Thin line across the end of the ruler, like a caliper jaw, to lay along the object's side. */
   guide(p, across, cam) {
     const d = Math.hypot(...p.map((v, i) => v - cam.position[i]));
     const reach = mul(across, 0.16 * d);

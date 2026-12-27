@@ -19,23 +19,20 @@
   <article><img alt="Photo with ruler"><div><button class="share">Share</button><button class="delete">Delete</button></div></article>
 </template>
 
-<div id="overlay" data-placed="0">
+<div id="overlay" data-mode="live">
+  <canvas id="photo" class="still"></canvas>
+  <div id="knob0" class="knob still"></div>
+  <div id="knob1" class="knob still"></div>
   <div id="picture"></div>
-  <div id="crosshair" hidden></div>
   <button id="exit" aria-label="Close">✕</button>
-  <button id="redo">Redo</button>
-  <p id="hint" role="status"></p>
   <p id="status"></p>
-  <div id="top" class="when-done">
-    <button id="reading" aria-label="Correct this length"><b id="length"></b> <small id="tolerance"></small></button>
-    <button id="units" aria-label="Change units"></button>
-  </div>
+  <p id="hint" role="status"></p>
+  <button id="reading" class="still" aria-label="Correct this length"><b id="length"></b> <small id="tolerance"></small></button>
+  <button id="units" class="still" aria-label="Change units"></button>
   <div id="toast" class="note" role="status" hidden></div>
   <div id="saved" class="note" role="status" hidden>Photo saved <button id="savedShare">Share</button></div>
-  <footer>
-    <button id="photo" class="when-done" aria-label="Take photo" disabled>📷</button>
-    <button id="flip" class="when-done">Flip 0</button>
-  </footer>
+  <button id="shoot" class="live" aria-label="Take the picture" disabled>📷</button>
+  <footer class="still"><button id="retake">Retake</button><button id="save" class="primary">Save</button><button id="flip">Flip 0</button></footer>
   <form id="correct" hidden>
     <label for="feet">Know the real length?</label>
     <div class="imperial"><input id="feet" type="number" inputmode="numeric" min="0" aria-label="Feet"> ft

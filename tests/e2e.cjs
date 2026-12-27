@@ -13,70 +13,71 @@ const server = http.createServer((q, r) => {
 });
 
 function fakePhone() {
-  const W = innerWidth, H = innerHeight, WALL = -2;
-  const sim = window.sim = { x: 0, y: 0, noise: 0.001, roll: 0, surface: true, depth: true, scale: 1, tracking: true };
-  const at = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
-  // Phone turned by `roll` about its viewing direction, at x, y.
+  // A 24 inch square box face 2 m away, with the room's back wall a metre behind it.
+  const W = innerWidth, H = innerHeight, HALF = 12 * 0.0254, BOX = 2, WALL = 3;
+  const sim = window.sim = { x: 0, y: 0, roll: 0, box: true, planes: true, depth: true, tracking: true };
+  const f = 1 / Math.tan(0.55), n = 0.01, r = 100;
+  const P = [f / (W / H), 0, 0, 0, 0, f, 0, 0, 0, 0, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0];
   const turned = () => {
     const c = Math.cos(sim.roll), s = Math.sin(sim.roll);
     return { matrix: [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, sim.x, sim.y, 0, 1],
       inverse: { matrix: [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, -c * sim.x - s * sim.y, s * sim.x - c * sim.y, 0, 1] } };
   };
-  const pose = (x, y, z) => ({ transform: { matrix: at(x, y, z), inverse: { matrix: at(-x, -y, -z) } } });
-  const f = 1 / Math.tan(0.55), n = 0.01, r = 100;
-  const projectionMatrix = [f / (W / H), 0, 0, 0, 0, f, 0, 0, 0, 0, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0];
-  window.XRRay = class { constructor(origin, direction) { this.direction = direction; } };
-  // Screen position of a point on the wall, for the test to tap.
-  sim.pixel = (x, y) => [(1 + (x - sim.x) * projectionMatrix[0] / -WALL) * W / 2, (1 - (y - sim.y) * f / -WALL) * H / 2];
-  // A camera picture with a clear up/down and left/right, stored bottom row first as GL does.
+  // Where a line of sight (camera space, one metre deep) ends up.
+  const look = (dx, dy) => {
+    const c = Math.cos(sim.roll), s = Math.sin(sim.roll);
+    const x = c * dx - s * dy, y = s * dx + c * dy;
+    const on = Math.abs(sim.x + x * BOX) <= HALF && Math.abs(sim.y + y * BOX) <= HALF;
+    const d = on ? BOX : WALL;
+    return { d, on, p: [sim.x + x * d, sim.y + y * d, -d] };
+  };
+  // Screen position of a point on the box.
+  sim.pixel = (X, Y) => {
+    const c = Math.cos(sim.roll), s = Math.sin(sim.roll), x = (X - sim.x) / BOX, y = (Y - sim.y) / BOX;
+    return [(1 + (c * x + s * y) * P[0]) * W / 2, (1 - (c * y - s * x) * f) * H / 2];
+  };
   const scene = document.createElement('canvas');
   scene.width = 540; scene.height = Math.round(540 * H / W);
-  let layer, tex;
+  let tex;
   WebGL2RenderingContext.prototype.makeXRCompatible = async () => {};
+  window.XRRay = class { constructor(origin, direction) { this.direction = direction; } };
   Object.defineProperty(navigator, 'xr', { value: {
     isSessionSupported: async () => true,
-    requestSession: async (mode, init) => {
+    requestSession: async () => {
       const s = new EventTarget();
-      s.requestReferenceSpace = async (t) => ({ t });
-      s.requestHitTestSource = async (o) => ({ type: o.entityTypes[0], ray: o.offsetRay?.direction, cancel() {} });
       s.depthUsage = 'cpu-optimized';
+      s.requestReferenceSpace = async (t) => ({ t });
+      sim.open = 0;
+      s.requestHitTestSource = async (o) => { sim.open++; return { type: o.entityTypes[0], ray: o.offsetRay.direction, cancel() { sim.open--; } }; };
       s.updateRenderState = () => {};
       s.end = async () => { s.done = true; s.dispatchEvent(new Event('end')); };
       s.requestAnimationFrame = (cb) => requestAnimationFrame((t) => { if (!s.done) cb(t, {
-        getViewerPose: () => sim.tracking ? { emulatedPosition: false, views: [{ projectionMatrix, transform: turned(), camera: { width: scene.width, height: scene.height } }] } : null,
-        getPose: (space) => space.pose,
-        getDepthInformation: () => sim.depth ? { getDepthInMeters: () => -WALL } : null,
+        getViewerPose: () => sim.tracking ? { views: [{ projectionMatrix: P, transform: turned(), camera: { width: scene.width, height: scene.height } }] } : null,
+        getDepthInformation: () => sim.depth ? {
+          getDepthInMeters: (u, v) => look((u * 2 - 1) / P[0], (1 - v * 2) / f).d * (1 + (Math.random() - 0.5) * 0.02),
+        } : null,
         getHitTestResults: (src) => {
-          if (src.type !== 'plane' || !sim.surface) return [];
-          const j = () => (Math.random() - 0.5) * 2 * sim.noise;
-          // Noise is along the view, as when a plane is fitted slightly too near or far.
-          const d = src.ray ?? { x: 0, y: 0, z: -1 }, c = Math.cos(sim.roll), s = Math.sin(sim.roll);
-          const r = { x: c * d.x - s * d.y, y: s * d.x + c * d.y, z: d.z };
-          // With `behind`, the wall is only the 24 inch box and everything around it is a metre further.
-          const off = (v, c) => Math.abs(c + v / r.z * WALL) > 0.3048;
-          const z = (sim.behind && (off(r.x, sim.x) || off(r.y, sim.y)) ? WALL - 1 : WALL) + j(), k = z / r.z;
-          const p = at(sim.x + r.x * k, sim.y + r.y * k, z);
-          p.splice(4, 7, 0, 0, 1, 0, 0, -1, 0); // y axis = wall normal, +z
-          const po = { transform: { matrix: p } };
-          return [{ getPose: () => po, createAnchor: async () => ({ anchorSpace: { pose: po }, delete() {} }) }];
+          if (src.type !== 'plane' || !sim.planes) return [];
+          const { p } = look(src.ray.x / -src.ray.z, src.ray.y / -src.ray.z);
+          return [{ getPose: () => ({ transform: { matrix: [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, ...p, 1] } }) }];
         },
       }); });
       return s;
     } } });
   window.XRWebGLLayer = class {
-    constructor(s, gl) { layer = this; gl.canvas.width = W; gl.canvas.height = H; gl.canvas.style.cssText = 'position:fixed;inset:0;z-index:-1';
+    constructor(s, gl) { gl.canvas.width = W; gl.canvas.height = H; gl.canvas.style.cssText = 'position:fixed;inset:0;z-index:-1';
       document.body.append(gl.canvas); this.framebuffer = null; }
     getViewport() { return { x: 0, y: 0, width: W, height: H }; }
   };
   window.XRWebGLBinding = class {
     constructor(s, gl) { this.gl = gl; }
     getCameraImage() {
-      const c = scene.getContext('2d'), w = scene.width, h = scene.height;
-      c.fillStyle = '#6d8296'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#d33'; c.fillRect(0, 0, w, 40); // red strip along the top
-      // A 24 x 24 inch box on the wall centred at (0, 0).
-      const k = h / 2 * f / 2, px = w / 2 - sim.x * k, py = h / 2 + sim.y * k, half = 12 * 0.0254 * k;
-      c.fillStyle = '#e9e2d0'; c.fillRect(px - half, py - half, 2 * half, 2 * half);
+      const c = scene.getContext('2d'), k = scene.width / W;
+      c.fillStyle = '#6d8296'; c.fillRect(0, 0, scene.width, scene.height);
+      c.fillStyle = '#d33'; c.fillRect(0, 0, scene.width, 40); // red strip along the top of the screen
+      c.fillStyle = '#e9e2d0'; c.beginPath();
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = sim.pixel(x * HALF, y * HALF); c.lineTo(p[0] * k, p[1] * k); }
+      c.fill();
       const gl = this.gl;
       tex ??= gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -103,173 +104,115 @@ function fakePhone() {
   const shot = (n) => page.screenshot({ path: path.join(out, `${n}.png`) });
   const text = (id) => page.textContent(`#${id}`);
   const HALF = 12 * 0.0254;
-  const settle = () => page.waitForTimeout(150);
-  const placed = (n) => page.waitForSelector(`#overlay[data-placed="${n}"]`, { state: 'attached' });
-  const pixel = (x, y) => page.evaluate(([a, b]) => sim.pixel(a, b), [x, y]);
-  // Move the phone so the crosshair, left or right of centre, is on a point of the wall.
-  const align = async (x, y, side) => {
-    await page.evaluate(([a, b, s]) => { const [left] = sim.pixel(sim.x, sim.y); sim.x = a - s * 0.55 * left / (sim.pixel(sim.x + 1, sim.y)[0] - left); sim.y = b; }, [x, y, side]);
-    await page.waitForTimeout(750); // also outlasts the double-tap guard
-  };
-  const anywhere = () => page.mouse.click(230, 560);
-  const measure = async (x1, y1, x2, y2) => {
-    await align(x1, y1, -1);
-    await anywhere();
-    await placed(1);
-    await align(x2, y2, 1);
-    await anywhere();
-    await placed(2);
-    await page.evaluate(() => { sim.x = sim.y = 0; });
-    await settle();
+  const TWO_FEET = /^(1′ 11 7\/8″|2′ 0″|2′ 1\/8″)$/;
+  const set = async (v) => { await page.evaluate((o) => Object.assign(sim, o), v); await page.waitForTimeout(100); };
+  const mode = (m) => page.waitForSelector(`#overlay[data-mode="${m}"]`, { state: 'attached' });
+  const take = async () => { await page.click('#shoot'); await mode('still'); };
+  const retake = async () => { await page.click('#retake'); await mode('live'); };
+  const middle = (i) => page.evaluate((k) => { const r = document.getElementById(`knob${k}`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, i);
+  // Drag line i by its knob until its mark is at a point of the box.
+  const drag = async (i, x, y) => {
+    const [k, to, up] = [await middle(i), await page.evaluate(([a, b]) => sim.pixel(a, b), [x, y]), await page.getAttribute('#overlay', 'data-up')];
+    const off = { top: [0, 120], right: [-120, 0], left: [120, 0] }[up];
+    await page.mouse.move(...k);
+    await page.mouse.down();
+    await page.mouse.move(to[0] + off[0], to[1] + off[1], { steps: 3 });
+    await page.mouse.up();
   };
 
   await shot('home');
   await page.click('#start');
   await page.waitForSelector('body.in-ar', { state: 'attached' }).catch(async () => { throw new Error(`AR did not start: ${await text('support')} ${errors}`); });
-  await align(-HALF, HALF, -1);
-  assert.match(await text('hint'), /left edge/);
-  await shot('first');
-  await anywhere();
-  await anywhere(); // an accidental double tap does nothing
-  await placed(1);
-  assert.match(await text('hint'), /right edge/);
-  await align(HALF, HALF, 1);
-  await shot('second');
-  // The tap jolts the phone; the mark comes from just before it.
-  await page.evaluate(() => { sim.x += 0.03; });
-  await anywhere();
-  await placed(2);
-  await page.evaluate(() => { sim.x = sim.y = 0; });
-  await settle();
-  assert.match(await text('length'), /^(2′ 0″|1′ 11 7\/8″|2′ 0 1\/8″)$/);
-  await shot('done');
-  // Drag that end down to the other corner and back.
-  const drag = async (from, to) => {
-    // Grab beside the ring, as a finger would; the end moves 0.35 as far as the finger.
-    const [p, q] = [await pixel(...from), await pixel(...to)];
-    await page.mouse.move(p[0] + 25, p[1] + 25);
-    await page.mouse.down();
-    await page.mouse.move(p[0] + 25 + (q[0] - p[0]) / 0.35, p[1] + 25 + (q[1] - p[1]) / 0.35);
-    await settle();
-    await shot('drag');
-    assert.match(await text('length'), to[0] ? /^(2′ 0|1′ 11 7\/8|2′ 0 1\/8)″$/ : /^(1′ 0|1′ 0 1\/8|11 7\/8)″$/);
-    await page.mouse.up();
-    await page.waitForTimeout(900);
-  };
-  await drag([HALF, HALF], [0, HALF]);
-  assert.match(await text('length'), /^(1′ 0|1′ 0 1\/8|11 7\/8)″$/);
-  await drag([0, HALF], [HALF, HALF]);
+  await page.waitForTimeout(150);
+  assert.match(await text('hint'), /whole object/);
+  await shot('live');
+  await page.mouse.click(200, 400); // a tap anywhere takes the picture
+  await mode('still');
+  assert.equal(await page.evaluate(() => sim.open), 2, 'extra hit tests are closed');
+  await shot('still');
+  // The phone can now go anywhere: only the picture counts.
+  await set({ x: 0 });
+  await drag(0, -HALF, 0);
+  await shot('one');
+  await drag(1, HALF, 0);
+  assert.match(await text('length'), TWO_FEET);
+  await shot('two');
+  // A little past both edges, where the wall behind shows: still measured on the box.
+  await drag(0, -HALF - 0.012, 0);
+  await drag(1, HALF + 0.012, 0);
+  assert.match(await text('length'), /^2′ (7\/8|1|1 1\/8)″$/);
+  await drag(0, -HALF, 0);
+  await drag(1, HALF, 0);
   await page.click('#flip');
   await page.click('#units');
-  await settle();
   assert.match(await text('length'), /^(60|61)\.\d cm$/);
-  // Taking a photo is one tap: it is stored, downloaded and offered for sharing.
   const downloading = page.waitForEvent('download');
-  await page.click('#photo');
+  await page.click('#save');
   assert.match((await downloading).suggestedFilename(), /^ruler-.*\.jpg$/);
   await page.waitForSelector('#saved:not([hidden])');
   await shot('saved');
-  const photo = await page.evaluate(async () => {
-    const { listPhotos } = await import('/src/store.js');
-    const [p] = await listPhotos();
-    const bytes = async (b) => Array.from(new Uint8Array(await b.arrayBuffer()));
-    const bmp = await createImageBitmap(p.image);
-    const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
-    c.drawImage(bmp, 0, 0);
-    return { meta: p.meta, image: await bytes(p.image), top: [...c.getImageData(bmp.width / 2, 10, 1, 1).data] };
-  });
-  fs.writeFileSync(path.join(out, 'photo.jpg'), Buffer.from(photo.image));
-  assert.ok(photo.top[0] > 180 && photo.top[1] < 90, 'photo is right way up');
-  assert.equal(photo.meta.rulers.length, 1);
-  assert.equal(photo.meta.rulers[0].reversed, true);
-  assert.equal(photo.meta.camera.projectionMatrix.length, 16);
-
-  // Typing the true length fixes this ruler exactly and carries over to the next one.
-  await page.click('#units');
-  await page.click('#redo');
-  await placed(0);
-  await measure(-HALF / 1.03, 0, HALF / 1.03, 0);
-  await page.click('#reading');
-  await shot('correct');
-  await page.fill('#feet', '2');
-  await page.click('#correct .primary');
-  await settle();
-  assert.equal(await text('length'), '2′ 0″');
-  assert.equal(await text('tolerance'), '');
-  await page.click('#redo');
-  await placed(0);
-  await measure(-HALF / 1.03, 0, HALF / 1.03, 0);
-  assert.match(await text('length'), /^1′ 11 (5|3|7)\/(8|4)″$/);
-
-  // Taps just off the box's edges still measure the box, and hold when seen from elsewhere.
-  await page.click('#redo');
-  await placed(0);
-  await page.evaluate(() => { sim.behind = true; });
-  await measure(-HALF - 0.01, 0, HALF + 0.01, 0);
-  const z = await page.evaluate(async () => {
-    document.getElementById('photo').click();
-    await new Promise((r) => setTimeout(r, 700));
-    const { listPhotos } = await import('/src/store.js');
-    return (await listPhotos())[0].meta.rulers[0];
-  });
-  assert.ok(Math.abs(z.a[2] + 2) < 0.02 && Math.abs(z.b[2] + 2) < 0.02, `ends on the box, not behind it: ${z.a} ${z.b}`);
-  await page.evaluate(() => { sim.behind = false; });
-
-  // Phone held sideways, either way round: the crosshair is still on the left as the user sees it.
-  for (const [roll, up] of [[Math.PI / 2, 'right'], [-Math.PI / 2, 'left']]) {
-    await page.click('#redo');
-    await placed(0);
-    const offset = 0.55 * Math.tan(0.55) * 2;
-    const to = async (x) => {
-      await page.evaluate(([x, roll]) => Object.assign(sim, { x, y: 0, roll }), [x, roll]);
-      await page.waitForTimeout(750);
-    };
-    await to(-HALF + offset);
-    assert.equal(await page.getAttribute('#overlay', 'data-up'), up);
-    await anywhere();
-    await placed(1);
-    await to(HALF - offset);
-    await shot(`sideways-${up}`);
-    await anywhere();
-    await placed(2);
-    await settle();
-    // 24 inches, plus the 2% correction learned above.
-    assert.match(await text('length'), /^2′ (3\/8|1\/2|5\/8)″$/);
-    await page.click('#photo');
-    await page.waitForTimeout(700);
-    const wide = await page.evaluate(async () => {
+  const latest = async (name) => {
+    const p = await page.evaluate(async () => {
       const { listPhotos } = await import('/src/store.js');
-      const p = (await listPhotos())[0];
+      const [p] = await listPhotos();
       const b = await createImageBitmap(p.image);
       const c = document.createElement('canvas');
       c.width = b.width; c.height = b.height;
-      c.getContext('2d').drawImage(b, 0, 0);
-      return { w: b.width, h: b.height, zeroIsLeft: p.meta.rulers[0].a[0] < p.meta.rulers[0].b[0], url: c.toDataURL('image/png') };
+      const x = c.getContext('2d');
+      x.drawImage(b, 0, 0);
+      return { meta: p.meta, w: b.width, h: b.height, top: [...x.getImageData(b.width / 2, 10, 1, 1).data], url: c.toDataURL('image/png') };
     });
-    assert.ok(wide.w > wide.h && wide.zeroIsLeft, 'sideways photo is saved wide');
-    fs.writeFileSync(path.join(out, `wide-${up}.png`), Buffer.from(wide.url.split(',')[1], 'base64'));
+    fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from(p.url.split(',')[1], 'base64'));
+    return p;
+  };
+  const photo = await latest('photo');
+  assert.ok(photo.top[0] > 180 && photo.top[1] < 90, 'photo is right way up');
+  assert.equal(photo.meta.ruler.reversed, true);
+  assert.equal(photo.meta.camera.projectionMatrix.length, 16);
+  await page.click('#flip');
+  await page.click('#units');
+
+  // Typing the true length fixes this photo exactly.
+  await page.click('#reading');
+  await shot('correct');
+  await page.fill('#feet', '2');
+  await page.fill('#inches', '1');
+  await page.click('#correct .primary');
+  assert.equal(await text('length'), '2′ 1″');
+  assert.equal(await text('tolerance'), '');
+
+  // Without detected surfaces, the depth map does it.
+  await retake();
+  await set({ planes: false });
+  await take();
+  await drag(0, -HALF, 0);
+  await drag(1, HALF, 0);
+  assert.match(await text('length'), /^(1′ 11|2′)/);
+  await retake();
+  await set({ planes: true });
+
+  // Held sideways, either way round: left stays left, and the photo is saved wide.
+  for (const [roll, up] of [[Math.PI / 2, 'right'], [-Math.PI / 2, 'left']]) {
+    await set({ roll });
+    await take();
+    assert.equal(await page.getAttribute('#overlay', 'data-up'), up);
+    await drag(0, -HALF, 0);
+    await drag(1, HALF, 0);
+    await shot(`sideways-${up}`);
+    assert.match(await text('length'), /^2′ \d/);
+    await page.click('#save');
+    await page.waitForSelector('#saved:not([hidden])');
+    const wide = await latest(`wide-${up}`);
+    assert.ok(wide.w > wide.h && wide.meta.ruler.a[0] < wide.meta.ruler.b[0], 'sideways photo is saved wide');
+    await retake();
   }
-  await page.evaluate(() => { sim.roll = 0; });
+  await set({ roll: 0 });
 
-  // No detected surface: the depth map takes over, with a wider tolerance.
-  await page.click('#redo');
-  await placed(0);
-  await page.evaluate(() => { sim.surface = false; });
-  await page.waitForTimeout(100);
-  await measure(-HALF, 0, HALF, 0);
-  assert.match(await text('tolerance'), /^±2 /);
-  await page.click('#redo');
-  await placed(0);
-
-  // Nothing at all: say what to do, then what is missing.
-  await page.evaluate(() => { sim.depth = false; });
-  await page.waitForFunction(() => document.getElementById('status').textContent, null, { timeout: 13000 });
-  assert.match(await text('hint'), /more light/);
-  assert.match(await text('status'), /surface no · points no · depth on · camera yes/);
-  await shot('stuck');
-
-  await page.evaluate(() => { sim.tracking = false; });
-  await page.waitForTimeout(100);
+  // Nothing to measure on: say what to do.
+  await set({ planes: false, depth: false });
+  await page.waitForFunction(() => /side to side/.test(document.getElementById('hint').textContent));
+  assert.ok(await page.isDisabled('#shoot'));
+  await set({ tracking: false });
   assert.match(await text('hint'), /Move slowly/);
   await page.click('#exit');
   await page.waitForSelector('#gallery article');

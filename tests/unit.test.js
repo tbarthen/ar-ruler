@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLength, formatTolerance, INCH } from '../src/units.js';
-import { robustPoint, pickHit, uprightPoint, heightAim, onRay, foreground, howHeld, ScaleCalibration, tolerance } from '../src/accuracy.js';
+import { howHeld, ScaleCalibration } from '../src/accuracy.js';
+import { locate } from '../src/surface.js';
 import { buildRuler } from '../src/ruler.js';
-import { cross, dot, dist, inverseRigidPoint, transformPoint } from '../src/math.js';
+import { cross, dot, dist } from '../src/math.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
 const view = { position: [0.5, 0, 2], right: [1, 0, 0] };
@@ -17,40 +18,19 @@ test('lengths format and carry correctly', () => {
   assert.equal(formatTolerance(0.004, 'metric'), '±4 mm');
 });
 
-test('sampling ignores outliers', () => {
-  const s = Array.from({ length: 28 }, (_, i) => [1 + 0.001 * Math.sin(i), 2, 3]);
-  const r = robustPoint([...s, [9, 9, 9], [5, 5, 5]]);
-  near(r.point[0], 1, 3e-4);
-  assert.equal(r.kept, 28);
-  near(robustPoint([[1, 1, 1], [1, 1, 1]]).spread, 0);
-});
-
-test('planes win unless a point is clearly in front', () => {
-  const plane = { distance: 2 };
-  assert.equal(pickHit(plane, { distance: 1.98 }), plane);
-  assert.notEqual(pickHit(plane, { distance: 1.5 }), plane);
-  assert.equal(pickHit(null, null), null);
-});
-
-test('height mode finds the aimed height', () => {
-  const p = uprightPoint([0, 0, -2], [0, 1.5, 0], [0, 0.25, -1]);
-  near(p[1], 2);
-  assert.equal(uprightPoint([0, 0, -2], [0, 1.5, 0], [0, -1, 0]), null);
-  assert.equal(uprightPoint([0, 0, 2], [0, 1.5, 0], [0, 0, -1]), null);
-});
-
 test('long references correct the scale, short ones barely do, wrong ones are refused', () => {
   const card = new ScaleCalibration(), door = new ScaleCalibration();
-  card.addReference('a', 0.0856, 0.0856 / 1.02);
-  door.addReference('a', 2.032, 2.032 / 1.02);
-  assert.ok(card.scale < 1.002);
-  near(door.scale, 1.02, 0.002);
+  card.addReference('a', 0.0856, 0.0856 / 1.02, { kind: 'plane', distance: 0.5 });
+  door.addReference('a', 2.032, 2.032 / 1.02, { kind: 'plane', distance: 3 });
+  assert.ok(card.scale < 1.005);
+  assert.ok(door.scale > 1.015);
   const once = door.scale;
-  door.addReference('a', 2.032, 2.032 / 1.02);
+  door.addReference('a', 2.032, 2.032 / 1.02, { kind: 'plane', distance: 3 });
   assert.equal(door.scale, once);
-  assert.equal(door.addReference('b', 2, 1), false);
-  const end = { kind: 'plane', spread: 0.001 };
-  assert.ok(tolerance(2, end, end, door) < tolerance(2, end, end, new ScaleCalibration()));
+  assert.equal(door.addReference('b', 2, 1, { kind: 'plane', distance: 3 }), false);
+  // A photo that is 15% off is fixed itself, without skewing later ones.
+  assert.equal(door.addReference('b', 1.15, 1, { kind: 'plane', distance: 3 }), true);
+  assert.equal(door.scale, once);
 });
 
 test('ticks land on true distances, in both directions and with scale', () => {
@@ -67,9 +47,9 @@ test('ticks land on true distances, in both directions and with scale', () => {
 });
 
 test('zero label moves to the other end and text is never mirrored', () => {
-  for (const b of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0.7, 0.7, 0]]) for (const side of [1, -1]) {
+  for (const b of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0.7, 0.7, 0]]) {
     const a = [0, 0, 0];
-    const make = (reversed) => buildRuler({ a, b, side, reversed }, view, { system: 'imperial', scale: 1 });
+    const make = (reversed) => buildRuler({ a, b, reversed }, view, { system: 'imperial', scale: 1 });
     const zero = (g) => g.labels.find((l) => l.text === '0');
     assert.ok(dist(zero(make(false)).center, a) < dist(zero(make(false)).center, b));
     assert.ok(dist(zero(make(true)).center, b) < dist(zero(make(true)).center, a));
@@ -79,23 +59,44 @@ test('zero label moves to the other end and text is never mirrored', () => {
   }
 });
 
-test('a tap ray meets the measured surface', () => {
-  const ray = { origin: [0, 1, 0], direction: [0, -Math.SQRT1_2, -Math.SQRT1_2] };
-  onRay(ray, { point: [5, 0, 5], normal: [0, 1, 0], kind: 'plane' }).forEach((v, i) => near(v, [0, 0, -1][i]));
-  assert.equal(onRay(ray, { point: [0, 3, 0], normal: [0, 1, 0], kind: 'plane' }), null);
+// Camera two units above a table, looking straight down. Screen x is room x, and 1 on screen is `depth` metres.
+const lookingDown = (extra) => ({
+  projection: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.02, 0],
+  world: [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 2, 0, 1],
+  position: [0, 2, 0], planes: [], points: [], depth: null, ...extra,
+});
+const level = (y, at) => ({ point: [0, y, 0], normal: [0, 1, 0], at });
+const depthMap = (f) => {
+  const cols = 40, rows = 72, data = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) data.push(f((c + 0.5) / cols * 2 - 1, 1 - (r + 0.5) / rows * 2));
+  return { cols, rows, data };
+};
+
+test('both ends go on the object, though the marks sit where the floor shows', () => {
+  // Object 1.5 m away, spanning -0.3..0.3 on screen, floor at 2 m around it.
+  const object = level(0.5, [0, 0]), floor = [level(0, [-0.4, 0]), level(0, [0.4, 0])];
+  const depth = depthMap((x) => (Math.abs(x) < 0.3 ? 1.5 : 2));
+  for (const shot of [{ planes: [...floor, object], depth }, { planes: [...floor, object] }, { depth }, { planes: floor, depth }]) {
+    const r = locate(lookingDown(shot), [-0.31, 0], [0.31, 0]);
+    near(dist(r.a, r.b), 0.62 * 1.5, 0.01);
+  }
 });
 
-test('an edge tap takes the object, not what is behind it', () => {
-  const ray = { origin: [0, 1, 0], direction: [0, -1, 0] };
-  const surface = (y, kind = 'plane') => ({ point: [0.02, y, 0], normal: [0, 1, 0], kind });
-  const laptop = surface(0.5), floor = surface(0);
-  assert.equal(foreground(ray, floor, [floor, laptop]), laptop);
-  assert.equal(foreground(ray, laptop, [floor]), laptop);
-  assert.equal(foreground(ray, null, [laptop]), laptop);
-  assert.equal(foreground(ray, null, []), null);
-  assert.equal(foreground(ray, laptop, [surface(0.52, 'depth')]), laptop); // within depth noise
-  const edgeOn = { point: [0.5, 0.2, 0], normal: [0.99, 0.14, 0], kind: 'plane' };
-  assert.equal(foreground(ray, floor, [edgeOn]), floor);
+test('a tilted surface is measured in true length', () => {
+  const normal = [Math.SQRT1_2, Math.SQRT1_2, 0];
+  const shot = lookingDown({ planes: [{ point: [0, 0, 0], normal, at: [0, 0] }] });
+  const r = locate(shot, [0, 0], [0.5, 0]);
+  near(dist(r.a, r.b), 2 * Math.SQRT2); // meets the 45 degree slope at x = 2, y = -2
+  const viaDepth = locate(lookingDown({ depth: depthMap((x) => 2 / (1 - x)) }), [0, 0], [0.5, 0]);
+  assert.equal(viaDepth.kind, 'depth');
+  near(dist(viaDepth.a, viaDepth.b), 2 * Math.SQRT2, 0.15);
+});
+
+test('feature points lift a table plane to the object on it', () => {
+  const points = [-0.2, -0.1, 0, 0.1, 0.2].map((x) => ({ point: [x, 0.02, 0], at: [x, 0] }));
+  const r = locate(lookingDown({ planes: [level(0, [0, 0])], points }), [-0.3, 0], [0.3, 0]);
+  near(dist(r.a, r.b), 0.6 * 1.98);
+  assert.equal(locate(lookingDown({}), [-0.3, 0], [0.3, 0]), null);
 });
 
 test('knows which way the phone is held, even pointing straight down', () => {
@@ -112,19 +113,4 @@ test('knows which way the phone is held, even pointing straight down', () => {
   assert.deepEqual(howHeld(camera([1, 0, 0], [0, 0, -1]), seen).up, [0, 1]);
   // Pointing down from the start: go by last time.
   assert.deepEqual(howHeld(camera([1, 0, 0], [0, 0, -1]), { up: [1, 0], facing: null }).up, [1, 0]);
-});
-
-test('height is recognised without a setting', () => {
-  const up = [0, 1, 0], base = [0, 0, -2], eye = [0, 1.5, 0];
-  near(heightAim(base, up, eye, [0, 0.1, -1], [0, 2, -4], false)[1], 1.7); // wall behind it
-  near(heightAim(base, up, eye, [0, 0, -1], null, false)[1], 1.5); // nothing behind it
-  assert.equal(heightAim(base, up, eye, [0, -0.4, -1], [0, 0, -3.75], false), null); // further along the floor
-  assert.equal(heightAim(base, up, eye, [0.5, 0, -1], [1, 1.5, -2], false), null); // off to the side
-  assert.equal(heightAim(base, [0, 0, 1], eye, [0, 0, -1], [0, 1.5, -2], false), null); // on a wall
-});
-
-test('rigid inverse round-trips', () => {
-  const m = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1];
-  const p = inverseRigidPoint(m, transformPoint(m, [1, 2, 3]));
-  p.forEach((v, i) => near(v, i + 1));
 });

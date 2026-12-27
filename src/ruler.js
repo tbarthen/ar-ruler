@@ -9,18 +9,12 @@ const COLORS = {
 
 const divides = (step, v) => Math.abs(v / step - Math.round(v / step)) < 1e-6;
 
-/** Direction the ruler faces and the side its body extends to. */
-export function rulerFrame({ a, b, normal, flat, side = 1 }, camera) {
+/** The ruler faces the camera. `w` is the side its body extends to. */
+export function rulerFrame(a, b, camera) {
   const d = norm(sub(b, a));
-  const toCam = sub(camera, mid(a, b));
-  let n = null;
-  if (flat && normal && len(reject(normal, d)) > 0.5) {
-    n = norm(reject(normal, d));
-    if (dot(n, toCam) < 0) n = mul(n, -1);
-  }
-  if (!n) n = norm(reject(toCam, d));
+  let n = norm(reject(sub(camera, mid(a, b)), d));
   if (len(n) < 0.5) n = norm(cross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
-  return { d, n, w: mul(cross(d, n), side) };
+  return { d, n, w: cross(d, n) };
 }
 
 export function chooseSteps(system, scale, distance) {
@@ -32,7 +26,7 @@ export function chooseSteps(system, scale, distance) {
 }
 
 /**
- * m: { a, b, normal, flat, side, reversed }  world positions in metres
+ * m: { a, b, reversed }           world positions in metres
  * view: { position, right }                  camera position and its right-hand direction
  * opts: { system, scale }                    scale = true length / AR length
  */
@@ -40,7 +34,7 @@ export function buildRuler(m, view, { system, scale }) {
   const s = SCALES[system];
   const { a, b } = m;
   const arLength = dist(a, b);
-  const { d, n, w } = rulerFrame(m, view.position);
+  const { d, n, w } = rulerFrame(a, b, view.position);
   const raw = Math.max(0.1, dist(view.position, mid(a, b)));
   const distance = 2 ** (Math.round(Math.log2(raw) * 4) / 4); // stepped, to avoid flicker
   const W = Math.min(0.5, 0.075 * distance);
