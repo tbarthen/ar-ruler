@@ -36,9 +36,29 @@ function fitLine(samples) {
 }
 
 /**
+ * Of readings [t, 1/depth], those on the nearest thing that has a fair share of them. Points remembered
+ * from other angles can lie behind the object, never in front of it.
+ */
+function nearest(samples) {
+  const groups = [];
+  let last = 0;
+  // Nearest first. A slope is one unbroken run; an object and the floor behind it have a gap between them.
+  for (const s of [...samples].sort((a, b) => b[1] - a[1])) {
+    if (!groups.length || s[1] < last * 0.91) groups.push([]);
+    groups.at(-1).push(s);
+    last = s[1];
+  }
+  const enough = Math.max(6, 0.3 * Math.max(0, ...groups.map((g) => g.length)));
+  return groups.find((g) => g.length >= enough) ?? [];
+}
+
+/**
  * shot: { projection, world, position, planes: [{ point, normal, at }], points: [{ point, at }], depth: grid|null }
  *   `at` is where on screen the reading was taken.
  * Returns { a, b, kind, distance } in metres, or null if nothing between the marks could be measured.
+ *
+ * Detected planes are the most exact but show through things: the floor is reported right through a table.
+ * So a plane only counts if feature points or the depth map, which see the front of things, agree with it.
  *
  * A flat surface has 1/depth that changes evenly across a picture, so every candidate is a line in 1/depth
  * from mark a (t = 0) to mark b (t = 1). Only the part between the marks is judged: that is the object,
@@ -50,6 +70,9 @@ export function locate(shot, markA, markB) {
     const height = dot(normal, sub(point, shot.position));
     return (t) => dot(normal, direction(between(markA, markB, t))) / height;
   };
+  const forward = norm([-shot.world[8], -shot.world[9], -shot.world[10]]);
+  const step = [markB[0] - markA[0], markB[1] - markA[1]];
+  const along = (p) => ((p[0] - markA[0]) * step[0] + (p[1] - markA[1]) * step[1]) / (step[0] ** 2 + step[1] ** 2 || 1);
   const inside = Array.from({ length: 21 }, (_, i) => 0.1 + 0.04 * i);
   const near = (at) => Math.min(...inside.map((t) => gap(at, between(markA, markB, t))));
 
@@ -57,18 +80,25 @@ export function locate(shot, markA, markB) {
     .filter(([, d]) => d > 0.1 && d < 8).map(([t, d]) => [t, 1 / d]);
   const depthLine = depths.length >= 6 ? fitLine(depths) : null;
 
+  const features = shot.points.map((p) => {
+    const t = along(p.at);
+    const depth = dot(forward, sub(p.point, shot.position));
+    return { ...p, t, depth };
+  }).filter((p) => p.depth > 0.1 && p.t > 0.03 && p.t < 0.97 && gap(p.at, between(markA, markB, p.t)) < 0.15);
+  const front = nearest(features.map((p) => [p.t, 1 / p.depth]));
+  const seen = front.length ? fitLine(front) : depthLine;
+  if (!seen) return null;
+
   let best = null;
   for (const plane of shot.planes) {
     const line = inverseDepth(plane);
     if (!(line(0) > 0.05 && line(1) > 0.05)) continue;
-    const mismatch = depthLine ? median(inside.map((t) => Math.abs(line(t) / depthLine(t) - 1))) : 0;
-    const score = mismatch + 0.15 * near(plane.at);
-    if (mismatch < 0.12 && (!best || score < best.score)) best = { line, score, plane, kind: 'plane' };
+    const mismatch = median(inside.map((t) => Math.abs(line(t) / seen(t) - 1)));
+    const score = mismatch + 0.05 * near(plane.at);
+    if (mismatch < 0.08 && (!best || score < best.score)) best = { line, score, plane, kind: 'plane' };
   }
-
-  const features = shot.points.filter((p) => near(p.at) < 0.2);
   if (best) {
-    // The detected plane may be the table the object lies on. Feature points on the object show the offset.
+    // The plane may be the table the object lies on. Feature points on the object show the offset.
     const offsets = features.map((p) => dot(best.plane.normal, sub(p.point, best.plane.point))).filter((o) => Math.abs(o) < 0.05);
     if (offsets.length >= 4) {
       const shift = median(offsets);
@@ -77,14 +107,8 @@ export function locate(shot, markA, markB) {
         best.line = inverseDepth({ point: add(point, mul(normal, shift)), normal });
       }
     }
-  } else if (depthLine) best = { line: depthLine, kind: 'depth' };
-  else if (features.length) {
-    const forward = norm([-shot.world[8], -shot.world[9], -shot.world[10]]);
-    const inverse = 1 / median(features.map((p) => dot(forward, sub(p.point, shot.position))));
-    best = { line: () => inverse, kind: 'point' };
-  }
-  if (!best) return null;
+  } else best = { line: seen, kind: front.length ? 'point' : 'depth' };
   const at = (mark, t) => add(shot.position, mul(direction(mark), 1 / best.line(t)));
   if (!(best.line(0) > 0.05 && best.line(1) > 0.05)) return null;
-  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5) };
+  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5), points: front.length };
 }

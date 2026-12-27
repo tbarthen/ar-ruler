@@ -45,3 +45,10 @@ export const SCALES = {
     label: (v) => (v === 0 ? '0' : v % 1000 === 0 ? `${v / 1000} m` : `${v / 10}`),
   },
 };
+
+/** Rough distance, for a sanity check at a glance. */
+export function formatDistance(meters, system) {
+  if (system === 'metric') return `${meters.toFixed(1)} m`;
+  const inches = meters / INCH;
+  return inches < 36 ? `${Math.round(inches)}″` : `${(inches / 12).toFixed(1)} ft`;
+}

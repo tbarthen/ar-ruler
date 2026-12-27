@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatLength, formatTolerance, INCH } from '../src/units.js';
+import { formatLength, formatTolerance, formatDistance, INCH } from '../src/units.js';
 import { howHeld, heldAs, upFromScreen, ScaleCalibration } from '../src/accuracy.js';
 import { locate } from '../src/surface.js';
 import { buildRuler } from '../src/ruler.js';
@@ -15,6 +15,7 @@ test('lengths format and carry correctly', () => {
   assert.equal(formatLength(0.5 * INCH, 'imperial'), '1/2″');
   assert.equal(formatLength(0.4567, 'metric'), '45.7 cm');
   assert.equal(formatLength(1.2345678, 'metric'), '1.235 m');
+  assert.equal(formatDistance(0.4, 'imperial'), '16″');
   assert.equal(formatTolerance(0.004, 'metric'), '±4 mm');
 });
 
@@ -72,11 +73,25 @@ const depthMap = (f) => {
   return { cols, rows, data };
 };
 
+const speckle = (depth, xs = [-0.2, -0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15, 0.2]) =>
+  xs.map((x, i) => ({ point: [x * depth(x), 2 - depth(x), 0.001 * (i % 3)], at: [x, 0] }));
+
+test('the floor seen through a table does not count', () => {
+  const floor = [-0.5, 0, 0.5].map((x) => level(0, [x, 0])), marks = [[-0.31, 0], [0.31, 0]];
+  assert.equal(locate(lookingDown({ planes: floor }), ...marks), null);
+  const byPoints = locate(lookingDown({ planes: floor, points: speckle(() => 0.9) }), ...marks);
+  near(dist(byPoints.a, byPoints.b), 0.62 * 0.9, 0.005);
+  // Floor points remembered from another angle do not outvote the object in front, even when there are more.
+  const mixed = [...speckle(() => 2), ...speckle(() => 1.99), ...speckle(() => 0.9)];
+  near(locate(lookingDown({ planes: floor, points: mixed }), ...marks).distance, 0.9, 0.01);
+  near(locate(lookingDown({ planes: floor, depth: depthMap(() => 0.9) }), ...marks).distance, 0.9, 0.01);
+});
+
 test('both ends go on the object, though the marks sit where the floor shows', () => {
   // Object 1.5 m away, spanning -0.3..0.3 on screen, floor at 2 m around it.
   const object = level(0.5, [0, 0]), floor = [level(0, [-0.4, 0]), level(0, [0.4, 0])];
   const depth = depthMap((x) => (Math.abs(x) < 0.3 ? 1.5 : 2));
-  for (const shot of [{ planes: [...floor, object], depth }, { planes: [...floor, object] }, { depth }, { planes: floor, depth }]) {
+  for (const shot of [{ planes: [...floor, object], depth }, { planes: [...floor, object], points: speckle(() => 1.5) }, { depth }, { planes: floor, depth }]) {
     const r = locate(lookingDown(shot), [-0.31, 0], [0.31, 0]);
     near(dist(r.a, r.b), 0.62 * 1.5, 0.01);
   }
@@ -84,7 +99,8 @@ test('both ends go on the object, though the marks sit where the floor shows', (
 
 test('a tilted surface is measured in true length', () => {
   const normal = [Math.SQRT1_2, Math.SQRT1_2, 0];
-  const shot = lookingDown({ planes: [{ point: [0, 0, 0], normal, at: [0, 0] }] });
+  const shot = lookingDown({ planes: [{ point: [0, 0, 0], normal, at: [0, 0] }],
+    points: speckle((x) => 2 / (1 - x), [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4]) });
   const r = locate(shot, [0, 0], [0.5, 0]);
   near(dist(r.a, r.b), 2 * Math.SQRT2); // meets the 45 degree slope at x = 2, y = -2
   const viaDepth = locate(lookingDown({ depth: depthMap((x) => 2 / (1 - x)) }), [0, 0], [0.5, 0]);
@@ -93,7 +109,7 @@ test('a tilted surface is measured in true length', () => {
 });
 
 test('feature points lift a table plane to the object on it', () => {
-  const points = [-0.2, -0.1, 0, 0.1, 0.2].map((x) => ({ point: [x, 0.02, 0], at: [x, 0] }));
+  const points = [-0.2, -0.15, -0.1, 0, 0.1, 0.15, 0.2].map((x) => ({ point: [x, 0.02, 0], at: [x, 0] }));
   const r = locate(lookingDown({ planes: [level(0, [0, 0])], points }), [-0.3, 0], [0.3, 0]);
   near(dist(r.a, r.b), 0.6 * 1.98);
   assert.equal(locate(lookingDown({}), [-0.3, 0], [0.3, 0]), null);

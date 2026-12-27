@@ -15,7 +15,7 @@ const server = http.createServer((q, r) => {
 function fakePhone() {
   // A 24 inch square box face 2 m away, with the room's back wall a metre behind it.
   const W = innerWidth, H = innerHeight, HALF = 12 * 0.0254, BOX = 2, WALL = 3;
-  const sim = window.sim = { x: 0, y: 0, roll: 0, box: true, planes: true, depth: true, tracking: true };
+  const sim = window.sim = { x: 0, y: 0, roll: 0, planes: true, points: true, through: false, depth: true, tracking: true };
   const f = 1 / Math.tan(0.55), n = 0.01, r = 100;
   const P = [f / (W / H), 0, 0, 0, 0, f, 0, 0, 0, 0, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0];
   const turned = () => {
@@ -57,8 +57,11 @@ function fakePhone() {
           getDepthInMeters: (u, v) => look((u * 2 - 1) / P[0], (1 - v * 2) / f).d * (1 + (Math.random() - 0.5) * 0.02),
         } : null,
         getHitTestResults: (src) => {
-          if (src.type !== 'plane' || !sim.planes) return [];
-          const { p } = look(src.ray.x / -src.ray.z, src.ray.y / -src.ray.z);
+          if (!(src.type === 'plane' ? sim.planes : sim.points)) return [];
+          const sight = [src.ray.x / -src.ray.z, src.ray.y / -src.ray.z];
+          let { p } = look(...sight);
+          // As ARCore does: the wall is reported straight through the box.
+          if (src.type === 'plane' && sim.through) p = [sim.x + sight[0] * WALL, sim.y + sight[1] * WALL, -WALL];
           return [{ getPose: () => ({ transform: { matrix: [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, ...p, 1] } }) }];
         },
       }); });
@@ -128,7 +131,7 @@ function fakePhone() {
   await shot('live');
   await page.mouse.click(200, 400); // a tap anywhere takes the picture
   await mode('still');
-  assert.equal(await page.evaluate(() => sim.open), 2, 'extra hit tests are closed');
+  assert.equal(await page.evaluate(() => sim.open), 30, 'extra hit tests are closed');
   await shot('still');
   // The phone can now go anywhere: only the picture counts.
   await set({ x: 0 });
@@ -167,6 +170,8 @@ function fakePhone() {
   };
   const photo = await latest('photo');
   assert.ok(photo.top[0] > 180 && photo.top[1] < 90, 'photo is right way up');
+  const raw = await page.evaluate(async () => { const { listPhotos } = await import('/src/store.js'); return new TextDecoder('latin1').decode(await (await listPhotos())[0].image.arrayBuffer()); });
+  assert.ok(raw.slice(0, 40).includes('{"version"') && raw.includes('"evidence"'), 'measurement data travels in the photo');
   assert.equal(photo.meta.ruler.reversed, true);
   assert.equal(photo.meta.camera.projectionMatrix.length, 16);
   await page.click('#flip');
@@ -179,17 +184,27 @@ function fakePhone() {
   await page.fill('#inches', '1');
   await page.click('#correct .primary');
   assert.equal(await text('length'), '2′ 1″');
-  assert.equal(await text('tolerance'), '');
+  assert.ok(!(await text('tolerance')).includes('±'));
 
-  // Without detected surfaces, the depth map does it.
+  // Only the wall is detected, through the box, and there is no depth map: feature points must save it.
   await retake();
-  await set({ planes: false });
+  await set({ through: true, depth: false });
+  for (const x of [-0.2, -0.1, 0, 0.1, 0.2, 0]) await set({ x, y: x / 2 });
+  await take();
+  await drag(0, -HALF, 0);
+  await drag(1, HALF, 0);
+  assert.match(await text('length'), /^(1′ 11|2′)/);
+  assert.match(await text('tolerance'), /6\.\d ft away/);
+
+  // Without detected surfaces or points, the depth map does it.
+  await retake();
+  await set({ planes: false, points: false, through: false, depth: true });
   await take();
   await drag(0, -HALF, 0);
   await drag(1, HALF, 0);
   assert.match(await text('length'), /^(1′ 11|2′)/);
   await retake();
-  await set({ planes: true });
+  await set({ planes: true, points: true });
 
   // Held sideways, either way round: left stays left, and the photo is saved wide.
   for (const [roll, up] of [[Math.PI / 2, 'right'], [-Math.PI / 2, 'left']]) {
@@ -218,7 +233,7 @@ function fakePhone() {
   await set({ roll: 0 });
 
   // Nothing to measure on: say what to do.
-  await set({ planes: false, depth: false });
+  await set({ planes: false, points: false, depth: false, x: 9 });
   await page.waitForFunction(() => /side to side/.test(document.getElementById('hint').textContent));
   assert.ok(await page.isDisabled('#shoot'));
   await set({ tracking: false });

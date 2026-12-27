@@ -1,12 +1,16 @@
 // The AR session: shows the live camera and freezes it into a "shot", a still picture
 // together with where the camera was and what it knew about surfaces at that moment.
-import { matMul, dist } from './math.js';
+import { matMul, dist, transformPoint } from './math.js';
 import { howHeld, heldAs, upFromScreen } from './accuracy.js';
 import { through } from './surface.js';
 import { Renderer } from './renderer.js';
 
 const GRID = [-0.8, -0.4, 0, 0.4, 0.8].flatMap((x) => [-0.75, -0.45, -0.15, 0.15, 0.45, 0.75].map((y) => [x, y]));
 const DEPTH_COLS = 40, DEPTH_ROWS = 72;
+const CELL = 0.01; // feature points closer than this are one point
+const CLOUD_MAX = 4000;
+const CLOUD_MS = 30000; // forget points not seen for this long
+const ENOUGH = 10; // feature points mid-view before a picture can be measured
 const WAIT_MS = 900; // longest wait for the phone to be still after the tap
 
 export class ArCamera {
@@ -19,6 +23,9 @@ export class ArCamera {
     this.cb = callbacks;
     this.request = null;
     this.paused = false;
+    this.cloud = new Map(); // feature points gathered while the phone moves
+    this.inView = 0;
+    this.frames = 0;
   }
 
   async start(overlayRoot) {
@@ -39,7 +46,6 @@ export class ArCamera {
       this.binding = new XRWebGLBinding(this.session, gl);
       this.space = await this.session.requestReferenceSpace('local');
       this.viewer = await this.session.requestReferenceSpace('viewer');
-      this.center = [await this.probe('plane'), await this.probe('point')];
     } catch (e) {
       await this.session.end().catch(() => {});
       throw e;
@@ -63,12 +69,52 @@ export class ArCamera {
     if (this.request || !this.projection) return Promise.reject(new Error('One moment…'));
     return new Promise((resolve, reject) => {
       const request = this.request = { resolve, reject, began: performance.now(), probes: null };
-      Promise.all(GRID.flatMap((at) => {
-        const d = through(this.projection, at);
-        const l = Math.hypot(...d);
-        return ['plane', 'point'].map(async (type) => ({ type, at, source: await this.probe(type, d.map((v) => v / l)) }));
-      })).then((probes) => { request.probes = probes.filter((p) => p.source); });
+      this.probeGrid('plane').then((probes) => { request.probes = probes; });
     });
+  }
+
+  async probeGrid(type) {
+    const probes = await Promise.all(GRID.map(async (at) => {
+      const d = through(this.projection, at);
+      const l = Math.hypot(...d);
+      return { at, source: await this.probe(type, d.map((v) => v / l)) };
+    }));
+    return probes.filter((p) => p.source);
+  }
+
+  /** Remembers the feature points under the grid. Moving the phone sweeps the grid over the object. */
+  gather(read) {
+    if (!this.pointProbes) {
+      this.pointProbes = [];
+      this.probeGrid('point').then((probes) => { this.pointProbes = probes; });
+    }
+    const now = performance.now();
+    for (const { source } of this.pointProbes) {
+      const p = read(source)?.point;
+      if (!p) continue;
+      const key = p.map((v) => Math.round(v / CELL)).join();
+      const known = this.cloud.get(key);
+      this.cloud.delete(key); // re-adding moves it to the end, so the oldest are first
+      const n = Math.min(20, (known?.n ?? 0) + 1);
+      this.cloud.set(key, { n, now, point: known ? p.map((v, i) => known.point[i] + (v - known.point[i]) / n) : p });
+    }
+    for (const [key, p] of this.cloud) {
+      if (this.cloud.size <= CLOUD_MAX && now - p.now < CLOUD_MS) break;
+      this.cloud.delete(key);
+    }
+  }
+
+  /** Gathered points that fall within this view, with where they are on screen. */
+  cloudIn(viewProj, limit = 1) {
+    const out = [];
+    for (const { point: p } of this.cloud.values()) {
+      const w = viewProj[3] * p[0] + viewProj[7] * p[1] + viewProj[11] * p[2] + viewProj[15];
+      if (w < 0.05) continue;
+      const q = transformPoint(viewProj, p);
+      const at = [q[0] / w, q[1] / w];
+      if (Math.abs(at[0]) < limit && Math.abs(at[1]) < limit) out.push({ point: p, at });
+    }
+    return out;
   }
 
   fail(message) {
@@ -120,11 +166,14 @@ export class ArCamera {
       return m && { point: [m[12], m[13], m[14]], normal: [m[4], m[5], m[6]] };
     };
     const depth = this.hasDepth ? frame.getDepthInformation(view) : null;
-    const [plane, point] = this.center.map(read);
+    this.gather(read);
+    const viewMatrix = [...view.transform.inverse.matrix];
+    const viewProj = matMul(this.projection, viewMatrix);
+    if (this.frames++ % 8 === 0) this.inView = this.cloudIn(viewProj, 0.6).length;
     const middle = depth?.getDepthInMeters(0.5, 0.5) > 0;
     this.cb.onFrame({
-      tracking: true, ready: !!(plane || point || middle), up: this.held.up, busy: !!this.request,
-      status: `surface ${plane ? 'yes' : 'no'} · points ${point ? 'yes' : 'no'} · depth ${
+      tracking: true, ready: this.inView >= ENOUGH || middle, up: this.held.up, busy: !!this.request,
+      status: `points ${this.inView} · depth ${
         this.hasDepth ? (middle ? 'yes' : 'empty') : 'off'} · camera ${view.camera ? 'yes' : 'no'}`,
     });
 
@@ -137,17 +186,17 @@ export class ArCamera {
     const image = view.camera && this.binding.getCameraImage(view.camera);
     if (!image) return this.fail('Chrome isn’t sharing the camera picture.');
 
-    const found = (type) => (r.probes ?? []).filter((p) => p.type === type)
+    const planes = (r.probes ?? [])
       .map((p) => ({ ...read(p.source), at: p.at })).filter((p) => p.point);
     const { width, height } = view.camera;
-    const viewMatrix = [...view.transform.inverse.matrix];
     const shot = {
       picture: this.renderer.capture(width, height, () => this.renderer.camera(image)),
       up: this.held.up,
       projection: this.projection, view: viewMatrix, world,
-      viewProj: matMul(this.projection, viewMatrix),
+      viewProj,
       position: [world[12], world[13], world[14]],
-      planes: found('plane'), points: found('point'),
+      planes, points: this.cloudIn(viewProj),
+      hasDepth: this.hasDepth,
       depth: depth && this.copyDepth(depth),
     };
     this.request = null;

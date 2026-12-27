@@ -16,7 +16,8 @@ If photos appear upside down on a device, open the app with `?flip` and report i
 
 - Lengths are measured on a still picture, so nothing moves while the edges are marked. The picture is taken once the phone is still.
 - Both ends are placed on one surface, chosen from what lies *between* the marks (`src/surface.js`). Readings at an object's edges often belong to the floor behind it.
-- Detected planes come first, then the depth map, then feature points. Feature points also correct a plane that is really the table under the object.
+- Detected planes are the most exact, but ARCore reports the floor right through a table. A plane only counts if feature points (gathered while the phone moves) or the depth map agree with it. Without either, the app gives no number.
+- Saved photos carry the measurement data as JSON in a JPEG comment, to explain a wrong reading.
 - Tapping a measurement and typing its true length corrects that photo and, if plausible, the session's scale error. It resets with each session because the error does too.
 - The "±" figure comes from assumed error sizes (`SIGMA`), not from device measurements. Tune it by comparing with a tape measure.
 

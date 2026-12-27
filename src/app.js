@@ -1,7 +1,7 @@
 import { ArCamera } from './ar.js';
 import { Still } from './still.js';
 import { ScaleCalibration, heldAs } from './accuracy.js';
-import { formatLength, formatTolerance, INCH } from './units.js';
+import { formatLength, formatTolerance, formatDistance, INCH } from './units.js';
 import { savePhoto, listPhotos, deletePhoto } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -89,7 +89,7 @@ function onFrame(s) {
   setText($('hint'), s.busy ? 'Hold still'
     : !s.tracking ? 'Move slowly'
     : stuck > 6000 ? 'Get closer, with more light'
-    : stuck > 1000 ? 'Move the phone side to side'
+    : stuck > 300 ? 'Slide the phone side to side'
     : 'Fit the whole object in view, then tap');
   setText($('status'), stuck > 10000 ? s.status ?? 'not tracking' : '');
 }
@@ -105,7 +105,7 @@ async function shoot() {
     navigator.vibrate?.(30);
     holding(shot.up);
     setText($('status'), '');
-    setText($('hint'), 'Drag the red lines to the edges');
+    setText($('hint'), still.found ? 'Drag the red lines to the edges' : 'Tap Retake, and slide the phone side to side first');
     show('still');
     refresh();
   } catch (e) {
@@ -120,7 +120,7 @@ $('shoot').onclick = shoot;
 function refresh() {
   const m = still.measure();
   setText($('length'), m ? formatLength(m.length, settings.system) : 'Can’t tell');
-  setText($('tolerance'), !m ? 'Tap Retake' : m.tolerance ? formatTolerance(m.tolerance, settings.system) : '');
+  setText($('tolerance'), !m ? 'Tap Retake' : `${m.tolerance ? `${formatTolerance(m.tolerance, settings.system)} · ` : ''}${formatDistance(still.found.distance, settings.system)} away`);
   setText($('units'), settings.system === 'imperial' ? 'cm' : 'ft');
   $('save').disabled = !m;
   // Each line has a knob below it, so the finger stays off the edge being marked.

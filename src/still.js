@@ -1,6 +1,6 @@
 // A frozen shot with two marks on it: works out the length and draws the ruler over the picture.
 import { dist } from './math.js';
-import { locate } from './surface.js';
+import { locate, depthAt } from './surface.js';
 import { tolerance } from './accuracy.js';
 import { buildRuler, rulerFrame } from './ruler.js';
 import { Renderer } from './renderer.js';
@@ -110,14 +110,32 @@ export class Still {
       scale: this.scale,
       ruler: this.found && { ...this.found, marks: this.marks, reversed: this.settings.reversed, ...this.measure() },
     };
+    const { planes, points, depth, hasDepth, position } = this.shot;
+    const round = (v) => v.map((x) => +x.toFixed(4));
+    // What the distance was worked out from. Goes in the photo too, so a wrong one can be explained.
+    meta.evidence = {
+      hasDepth, position: round(position), pointCount: points.length,
+      planes: planes.map((p) => [round(p.at), round(p.point), round(p.normal)]),
+      points: points.slice(-300).map((p) => round(p.point)),
+      depth: depth && Array.from({ length: 9 * 15 }, (_, k) =>
+        +depthAt(depth, [(k % 9) / 4.5 - 8 / 9, 14 / 15 - Math.floor(k / 9) / 7.5]).toFixed(3)),
+    };
     const [i, c] = await Promise.all([jpeg(image, 0.93), jpeg(picture, 0.95)]);
-    return { image: i, clean: c, meta };
+    return { image: await withComment(i, JSON.stringify(meta)), clean: c, meta };
   }
 }
 
 const jpeg = (canvas, quality) => new Promise((resolve, reject) => {
   canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not save the photo'))), 'image/jpeg', quality);
 });
+
+/** Adds text to a JPEG as a standard comment, which photo apps ignore. */
+async function withComment(jpegBlob, text) {
+  const body = new TextEncoder().encode(text);
+  if (body.length > 65000) return jpegBlob;
+  const size = body.length + 2;
+  return new Blob([jpegBlob.slice(0, 2), new Uint8Array([0xff, 0xfe, size >> 8, size & 255]), body, jpegBlob.slice(2)], { type: 'image/jpeg' });
+}
 
 function turn(source, [x, y]) {
   const canvas = document.createElement('canvas');
