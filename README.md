@@ -14,7 +14,7 @@ If photos or the zoom circle appear upside down on a device, open the app with `
 
 ## Where accuracy comes from (`src/accuracy.js`)
 
-- The tapped ray is fixed when the finger lifts and intersected with about 12 surface readings, so shake from the tap does not matter. Outliers are dropped.
+- A tap marks where the crosshair was 70 ms earlier, before the tap shook the phone. That line of sight is intersected with the surface readings of the last quarter second. Outliers are dropped.
 - Detected planes are preferred over single feature points.
 - Points are attached to anchors, so they follow ARCore's corrections.
 - Tapping a measurement and typing its true length corrects that ruler and the session's scale error. Corrections are weighted by length, so long ones count most. It resets with each session because the error does too.
@@ -22,7 +22,9 @@ If photos or the zoom circle appear upside down on a device, open the app with `
 
 ## Interface rule
 
-Touch the thing itself: tap one end, tap the other, take the photo. Holding floats the marking point above the finger and shows a magnifier, and a ring can be dragged later (slowed down, and without covering the spot). Guide lines across the ends line up with an object's sides, so rounded corners do not matter. Prefer working something out (such as when a height is being measured, `heightAim`) over adding a control for it.
+A crosshair is always ready: line it up with the left edge and tap anywhere, then the right edge and tap, then take the photo. The finger never has to touch the spot. Rings can be dragged later (slowed down), and guide lines across the ends line up with an object's sides, so rounded corners do not matter. Browsers do not pass volume or power buttons to web pages, so taps are the trigger.
+
+Prefer working something out (such as when a height is being measured, `heightAim`) over adding a control for it.
 
 ## Layout
 

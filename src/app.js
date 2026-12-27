@@ -56,7 +56,7 @@ function onEnd() {
   showGallery();
 }
 
-// ---- AR screen: tap the object's two ends, then take the photo ----
+// ---- AR screen: line up and tap twice, then take the photo ----
 
 function onFrame(s) {
   const now = performance.now();
@@ -69,9 +69,17 @@ function onFrame(s) {
   setText($('hint'),
     !s.tracking ? 'Move slowly'
       : done ? (s.touching ? 'Line it up with the edge' : s.canPhoto ? 'Drag a ring to adjust' : 'Chrome isn’t sharing the camera, so photos are off')
-      : s.touching ? 'Slide to the edge, let go'
       : !s.ready && stuck > 1000 ? (stuck < 6000 ? 'Move the phone side to side' : 'Get closer, with more light')
-      : s.placed ? 'Tap the other end' : 'Tap one end of the object');
+      : s.placed ? 'Now line up the right edge, and tap'
+      : 'Line up the + with the left edge, then tap anywhere');
+  const { crosshair, up = [0, 1] } = s;
+  $('crosshair').hidden = !crosshair;
+  if (crosshair) {
+    $('crosshair').style.left = `${(crosshair[0] + 1) * 50}%`;
+    $('crosshair').style.top = `${(1 - crosshair[1]) * 50}%`;
+  }
+  $('crosshair').classList.toggle('ready', !!s.ready);
+  $('overlay').dataset.up = up[1] ? 'top' : up[0] > 0 ? 'right' : 'left';
   setText($('status'), stuck > 10000 ? s.status ?? 'not tracking' : '');
   if (!done) return;
   const { length, tolerance } = s.measured;
@@ -80,7 +88,7 @@ function onFrame(s) {
   setText($('units'), settings.system === 'imperial' ? 'cm' : 'ft');
 }
 
-// Touching the picture places an end, or moves one that is already there.
+// A tap anywhere marks what the crosshair is on. Once both ends are marked, they can be dragged.
 const spot = (e) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2];
 $('picture').onpointerdown = (e) => {
   if (!e.isPrimary) return;

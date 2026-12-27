@@ -1,16 +1,16 @@
 // The WebXR session: tracking, aiming, placing points and drawing. Knows nothing about buttons.
 import { add, mul, dot, cross, norm, dist, sub, len, transformPoint, inverseRigidPoint, matMul, project } from './math.js';
-import { robustPoint, pickHit, heightAim, foreground, onRay, ScaleCalibration, tolerance } from './accuracy.js';
+import { robustPoint, pickHit, heightAim, foreground, onRay, uprightOnScreen, ScaleCalibration, tolerance } from './accuracy.js';
 import { buildRuler, rulerFrame } from './ruler.js';
 import { Renderer } from './renderer.js';
 
-const SAMPLES = 12; // readings taken after the finger lifts
-const SAMPLE_MS = 700;
+const HISTORY_MS = 250; // readings kept from before a tap, and averaged
+const TAP_SHAKE_MS = 70; // a tap jolts the phone, so aim from this long before it
+const TAP_GAP_MS = 700; // ignores an accidental double tap
+const SIDE = 0.55; // crosshair distance from the middle of the screen, in half widths
 const MAX_SPREAD = 0.03;
 const GRAB = 0.16; // how near a touch must be to an end to move it, in half screen heights
 const AROUND = [[0.07, 0], [-0.07, 0], [0, 0.07], [0, -0.07]]; // about a fingertip, in half screen heights
-const ABOVE = 0.18; // while held, the point floats this far above the finger, in half screen heights
-const HOLD_MS = 200; // a quicker tap marks exactly where it lands
 const FINE = 0.35; // a dragged end moves this much of the finger's travel
 
 export class ArMeasure {
@@ -21,9 +21,12 @@ export class ArMeasure {
     this.calibration = new ScaleCalibration();
     this.ruler = null;
     this.pending = null; // first end of an unfinished ruler
-    this.touch = null; // finger on the picture, until its point is worked out
+    this.touch = null; // finger dragging an end
+    this.history = []; // recent { time, ray, surface } under the crosshair
+    this.lastTap = 0;
+    this.up = [0, 1]; // which way is up on screen, for a phone held sideways
     this.photoRequest = null;
-    this.seen = {};
+    this.toAnchor = [];
   }
 
   async start(overlayRoot) {
@@ -56,13 +59,6 @@ export class ArMeasure {
         return { plane, point };
       };
       this.centerSources = await this.openRay();
-      // Follows the finger, for the live preview.
-      const follow = async (type) => {
-        try {
-          return await this.session.requestHitTestSourceForTransientInput({ profile: 'generic-touchscreen', entityTypes: [type] });
-        } catch { return null; }
-      };
-      this.fingerSources = { plane: await follow('plane'), point: await follow('point') };
     } catch (e) {
       await this.session.end().catch(() => {});
       throw e;
@@ -78,71 +74,40 @@ export class ArMeasure {
   // Touch positions are normalized device coordinates: -1..1, y up.
 
   touchStart(ndc) {
-    if (this.touch || !this.cam) return;
+    if (!this.cam || this.touch) return;
+    if (!this.ruler) return this.markEnd();
     const place = (end) => project(this.cam.viewProj, end.world);
     const near = (end) => {
       const p = place(end);
       return p ? Math.hypot((p[0] - ndc[0]) * this.aspect, p[1] - ndc[1]) : Infinity;
     };
-    let target = 'new', end = null;
-    if (this.ruler) {
-      const a = near(this.ruler.endA), b = near(this.ruler.endB);
-      if (Math.min(a, b) > GRAB) return;
-      target = a < b ? 'endA' : 'endB';
-      end = this.ruler[target];
-    } else if (this.pending && near(this.pending) < GRAB / 2) {
-      target = 'pending';
-      end = this.pending;
-    }
-    // A grabbed end keeps its place under the ring instead of jumping to the finger.
-    const own = end && { point: end.world, normal: end.normal, kind: end.kind, hit: null };
-    this.touch = {
-      own,      ndc: end ? place(end) : ndc, base: end && place(end), start: ndc, finger: ndc,
-      target, down: true, moved: false, held: false, began: performance.now(), ray: null, hits: [], depths: [], after: 0,
-    };
+    const a = near(this.ruler.endA), b = near(this.ruler.endB);
+    if (Math.min(a, b) > GRAB) return;
+    const target = a < b ? 'endA' : 'endB';
+    const base = place(this.ruler[target]);
+    this.touch = { target, base, ndc: base, start: ndc, moved: false, done: false };
   }
 
   touchMove(ndc) {
     const t = this.touch;
-    if (!t?.down) return;
-    t.finger = ndc;
+    if (!t) return;
     if (Math.hypot(ndc[0] - t.start[0], ndc[1] - t.start[1]) > 0.01) t.moved = true;
-    if (t.moved) this.hold(t);
-    this.aimTouch(t);
-  }
-
-  hold(t) { if (!t.base) t.held = true; }
-
-  aimTouch(t) {
-    const f = t.finger;
-    t.ndc = t.base ? [0, 1].map((i) => t.base[i] + (f[i] - t.start[i]) * FINE)
-      : t.held ? [f[0], Math.min(0.97, f[1] + ABOVE)] : f;
-    t.hits = t.hits.slice(-1); // older readings may belong to another surface
-    t.depths = t.depths.slice(-1);
+    t.ndc = [0, 1].map((i) => t.base[i] + (ndc[i] - t.start[i]) * FINE);
   }
 
   touchEnd() {
-    const t = this.touch;
-    if (!t?.down) return;
-    if (t.base && !t.moved) return this.dropTouch(); // only touched, not dragged
-    t.down = false;
-    t.lifted = performance.now();
+    if (this.touch?.moved) this.touch.done = true;
+    else this.touch = null;
   }
 
-  touchCancel() { if (this.touch) this.dropTouch(); }
-
-  dropTouch() {
-    const t = this.touch;
-    this.touch = null;
-    t.done = true;
-    this.closeSources(t.sources);
-  }
+  touchCancel() { this.touch = null; }
 
   closeSources({ plane, point, around = [] } = {}) { for (const s of [plane, point, ...around]) s?.cancel?.(); }
 
   /** Forget the ruler, finished or not. Calibration stays. */
   clear() {
-    if (this.touch) this.dropTouch();
+    this.touch = null;
+    this.history = [];
     if (this.pending) this.release(this.pending);
     if (this.ruler) { this.release(this.ruler.endA); this.release(this.ruler.endB); }
     this.pending = this.ruler = null;
@@ -197,7 +162,8 @@ export class ArMeasure {
     const view = pose?.views[0];
     if (!view) {
       this.cam = null;
-      if (this.touch) this.dropTouch();
+      this.touch = null;
+      this.history = [];
       this.cb.onFrame({ tracking: false });
       return;
     }
@@ -214,11 +180,17 @@ export class ArMeasure {
     if (this.ruler) { this.track(frame, this.ruler.endA); this.track(frame, this.ruler.endB); }
     if (this.pending) this.track(frame, this.pending);
     this.cam = cam;
+    for (const end of this.toAnchor.splice(0)) if (!end.released) this.attach(end, frame);
     const vp = this.layer.getViewport(view);
     const aspect = this.aspect = vp.width / vp.height;
     this.center = this.readHits(frame, cam, this.centerSources) ?? null;
-    if (this.center) this.lastCenter = this.center;
-    const aim = this.touch && this.followTouch(frame, cam, view);
+    if (this.center) this.lastCenter = { ...this.center, seenAt: performance.now() };
+    const [ux, uy] = this.up = uprightOnScreen(cam.world, this.up);
+    // Right as the user sees it, so numbers read upright with the phone sideways too.
+    cam.right = [0, 1, 2].map((i) => uy * cam.world[i] - ux * cam.world[4 + i]);
+    const crosshair = this.ruler ? null : this.crosshair();
+    if (crosshair) this.pointSources(cam, crosshair);
+    const aim = this.touch ? this.drag(frame, cam) : crosshair && this.aimCrosshair(frame, cam, view, crosshair);
     const image = view.camera && this.binding ? this.binding.getCameraImage(view.camera) : null;
 
     if (this.photoRequest) this.capture(view, cam, image);
@@ -241,24 +213,28 @@ export class ArMeasure {
     } else this.drawRuler(cam);
     // Rings show what can be dragged. They are not part of photos.
     const ends = live ? [] : this.ruler ? [this.ruler.endA, this.ruler.endB] : this.pending ? [this.pending] : [];
-    for (const end of ends) if (!aim || t.target !== 'pending') this.mark(end.world, end.normal, cam);
+    for (const end of ends) this.mark(end.world, end.normal, cam);
     if (aim && !live) this.mark(aim.point, aim.normal, cam);
-    if (image && t) {
-      // Magnifier, kept clear of the finger.
+    const spot = this.touch?.ndc ?? crosshair;
+    if (image && spot) {
+      // Magnifier, beside the line being measured.
       const h = 0.2, zoom = 6;
-      const x = Math.max(t.ndc[1], t.finger[1]) > 0.3 ? (t.ndc[0] > 0 ? -0.5 : 0.5) : 0;
+      const at = this.up[1] ? [0, 0.6] : [this.up[0] * 0.55, 0];
       this.renderer.camera(image, {
-        rect: [x, 0.6, h / aspect, h], src: [t.ndc[0], t.ndc[1], h / aspect / zoom, h / zoom], loupe: true, angle,
+        rect: [...at, h / aspect, h], src: [...spot, h / aspect / zoom, h / zoom], loupe: true,
+        angle: live ? angle : Math.atan2(this.up[1], this.up[0]),
       });
     }
 
     this.cb.onFrame({
       tracking: true,
-      ready: !!this.center || !!this.readDepth(frame, cam, view, [0, 0]),
+      ready: !!aim,
+      crosshair,
+      up: this.up,
       status: `surface ${this.center?.kind === 'plane' ? 'yes' : 'no'} · points ${this.center?.kind === 'point' ? 'yes' : 'no'} · depth ${
         this.hasDepth ? 'on' : 'off'} · camera ${image ? 'yes' : 'no'}${pose.emulatedPosition ? ' · position lost' : ''}`,
       canPhoto: !!image,
-      touching: !!t?.down,
+      touching: !!this.touch,
       placed: this.ruler ? 2 : this.pending ? 1 : 0,
       measured: !this.ruler ? null : live
         ? { length: dist(live.a, live.b) * this.calibration.scale, tolerance: 0 } : this.measure(this.ruler),
@@ -290,10 +266,10 @@ export class ArMeasure {
   liveRuler(t, aim) {
     let a, b, normal;
     if (this.ruler) {
-      a = t.target === 'endA' ? aim.point : this.ruler.endA.world;
-      b = t.target === 'endB' ? aim.point : this.ruler.endB.world;
+      a = t?.target === 'endA' ? aim.point : this.ruler.endA.world;
+      b = t?.target === 'endB' ? aim.point : this.ruler.endB.world;
       normal = this.ruler.normal;
-    } else if (this.pending && t.target === 'new') {
+    } else if (this.pending) {
       a = this.pending.world;
       b = aim.point;
       normal = this.pending.normal;
@@ -349,125 +325,135 @@ export class ArMeasure {
     return { point, normal, kind: 'depth' };
   }
 
-  /**
-   * The ray is fixed in the world when the finger lifts. Surface readings go on for a moment after that
-   * and are all intersected with that one ray, so shake from the tap does not move the point.
-   */
-  followTouch(frame, cam, view) {
-    const t = this.touch;
-    if (t.down && !t.held && !t.base && performance.now() - t.began > HOLD_MS) {
-      this.hold(t);
-      this.aimTouch(t);
-    }
-    if (t.down || !t.ray) t.ray = this.worldRay(cam, t.ndc);
-    if (t.own) {
-      // Dragging slides an end along the surface it is already on, so what you see is what you get.
-      if (!t.down) { this.finishTouch(frame, null); return null; }
-      return this.resolve(t, t.own);
-    }
-    const near = AROUND.map(([x, y]) => [t.ndc[0] + x / this.aspect, t.ndc[1] + y]);
-    if (!t.down && !t.sources && window.XRRay) {
-      t.sources = {};
-      const ray = (ndc) => {
-        const [x, y, z] = norm(this.through(cam, ndc));
-        return new XRRay({ x: 0, y: 0, z: 0, w: 1 }, { x, y, z, w: 0 });
-      };
-      Promise.all([this.openRay(ray(t.ndc)), ...near.map((n) => this.openPlane(ray(n)))]).then(([center, ...around]) => {
-        const s = { ...center, around };
-        t.hits = []; // readings from under the moving finger did not check around it
-        if (t.done) this.closeSources(s);
-        else t.sources = s;
-      });
-    }
-    const depths = [t.ndc, ...near].map((n) => this.readDepth(frame, cam, view, n));
-    const depth = foreground(t.ray, depths[0], depths.slice(1).filter(Boolean));
-    // The finger's own hit test looks under the finger, so it only helps before the point floats off it.
-    const center = t.down && t.held ? this.known(t)
-      : t.down
-      ? this.readHits(frame, cam, this.fingerSources, (s) => frame.getHitTestResultsForTransientInput(s)[0]?.results)
-      : this.readHits(frame, cam, t.sources);
-    const planes = (t.sources?.around ?? []).map((plane) => this.readHits(frame, cam, { plane })).filter(Boolean);
-    let surface = foreground(t.ray, center, planes);
-    if (surface && depth) surface = foreground(t.ray, surface, [depth]);
-    if (surface) {
-      t.hits.push(surface);
-      if (!t.down) t.after++;
-    }
-    if (depth) t.depths.push(depth);
-    if (t.down) { t.hits = t.hits.slice(-10); t.depths = t.depths.slice(-10); }
-
-    if (!t.down && (t.after >= SAMPLES || performance.now() - t.lifted > SAMPLE_MS)) {
-      this.finishTouch(frame, surface?.hit);
-      return null;
-    }
-    const best = t.hits.at(-1) ?? t.depths.at(-1) ?? this.extended();
-    return best ? this.resolve(t, best) : null;
+  /** First end on the left as the phone is held, second on the right. */
+  crosshair() {
+    const [x, y] = this.up;
+    const side = this.pending ? SIDE : -SIDE;
+    return [y * side, -x * side];
   }
 
-  /** While sliding, preview on the surface already in view. The exact reading is taken on letting go. */
-  known(t) {
-    const seen = [this.center, this.pending && { point: this.pending.world, normal: this.pending.normal, kind: this.pending.kind }];
-    return seen.find((s) => s && onRay(t.ray, s)) ?? null;
+  /** Keeps hit tests running through the crosshair and just around it. */
+  pointSources(cam, ndc) {
+    if (this.aimed && dist([...this.aimed, 0], [...ndc, 0]) < 1e-6) return;
+    this.aimed = ndc;
+    this.history = [];
+    this.closeSources(this.sources);
+    this.sources = undefined;
+    const ray = (n) => {
+      const [x, y, z] = norm(this.through(cam, n));
+      return new XRRay({ x: 0, y: 0, z: 0, w: 1 }, { x, y, z, w: 0 });
+    };
+    Promise.all([this.openRay(ray(ndc)), ...this.around(ndc).map((n) => this.openPlane(ray(n)))])
+      .then(([center, ...around]) => {
+        const s = { ...center, around };
+        if (this.aimed === ndc) this.sources = s;
+        else this.closeSources(s);
+      });
+  }
+
+  around(ndc) { return AROUND.map(([x, y]) => [ndc[0] + x / this.aspect, ndc[1] + y]); }
+
+  aimCrosshair(frame, cam, view, ndc) {
+    const ray = this.worldRay(cam, ndc);
+    const planes = (this.sources?.around ?? []).map((plane) => this.readHits(frame, cam, { plane })).filter(Boolean);
+    const depths = [ndc, ...this.around(ndc)].map((n) => this.readDepth(frame, cam, view, n));
+    const depth = foreground(ray, depths[0], depths.slice(1).filter(Boolean));
+    let surface = foreground(ray, this.readHits(frame, cam, this.sources), planes);
+    if (surface && depth) surface = foreground(ray, surface, [depth]);
+    surface ??= depth ?? this.extended();
+    const time = performance.now();
+    this.history = this.history.filter((h) => time - h.time < HISTORY_MS + TAP_SHAKE_MS);
+    this.history.push({ time, ray, surface });
+    return surface && this.resolve(ray, surface, this.pending);
   }
 
   /** The surface last seen mid-screen, continued past its detected edge. */
-  extended() { return this.lastCenter?.kind === 'plane' ? { ...this.lastCenter, kind: 'depth' } : null; }
+  extended() {
+    const s = this.lastCenter;
+    return s?.kind === 'plane' && performance.now() - s.seenAt < 2000 ? { ...s, kind: 'depth' } : null;
+  }
 
-  resolve(t, surface) {
-    const point = onRay(t.ray, surface);
-    // The top of a height stays above its base while it is dragged.
-    const base = t.target === 'new' ? this.pending
-      : this.ruler?.[t.target]?.kind === 'upright' ? this.ruler[t.target === 'endA' ? 'endB' : 'endA'] : null;
-    const height = base && heightAim(base.world, base.normal, t.ray.origin, t.ray.direction, point, false);
+  /** `base` is the other end, if this one may turn out to be the top of a height. */
+  resolve(ray, surface, base) {
+    const point = onRay(ray, surface);
+    const height = base && heightAim(base.world, base.normal, ray.origin, ray.direction, point, false);
     if (height) return { point: height, kind: 'upright', normal: base.normal };
     return point && { point, kind: surface.kind, normal: surface.normal };
   }
 
-  finishTouch(frame, hit) {
+  /** Dragging slides an end along the surface it is already on, so what you see is what you get. */
+  drag(frame, cam) {
     const t = this.touch;
-    this.dropTouch();
-    const surfaces = t.own ? [t.own] : [t.hits, t.depths, [this.extended()].filter(Boolean)].find((list) => list.length) ?? [];
-    let found = surfaces.map((s) => this.resolve(t, s)).filter(Boolean);
-    const upright = found.filter((f) => f.kind === 'upright');
-    found = upright.length > found.length / 2 ? upright : found.filter((f) => f.kind !== 'upright');
-    if (!found.length) return this.cb.onProblem('Couldn’t read that spot. Move a little and tap it again.');
-    const { point, spread } = robustPoint(found.map((f) => f.point));
-    if (spread > MAX_SPREAD) return this.cb.onProblem('Couldn’t read that spot clearly. Tap it again.');
-    const end = {
-      world: point, spread, aim: 0.004 * dist(point, t.ray.origin), normal: found.at(-1).normal,
+    const end = this.ruler[t.target], other = this.ruler[t.target === 'endA' ? 'endB' : 'endA'];
+    const ray = this.worldRay(cam, t.ndc);
+    const aim = this.resolve(ray, { point: end.world, normal: end.normal, kind: end.kind },
+      end.kind === 'upright' ? other : null);
+    if (!t.done) return aim;
+    this.touch = null;
+    if (!aim || dist(other.world, aim.point) < 0.01) return null;
+    this.release(end);
+    this.ruler[t.target] = this.makeEnd([aim], ray, end.spread);
+    this.ruler.known = undefined;
+    this.attach(this.ruler[t.target], frame);
+    return null;
+  }
+
+  makeEnd(found, ray, spread) {
+    const { point, spread: measured } = robustPoint(found.map((f) => f.point));
+    return {
+      world: point, spread: spread ?? measured, aim: 0.003 * dist(point, ray.origin), normal: found.at(-1).normal,
       kind: ['depth', 'point'].find((k) => found.some((f) => f.kind === k)) ?? found[0].kind,
       anchor: null, local: null,
     };
-    if (this.ruler) {
-      const other = this.ruler[t.target === 'endA' ? 'endB' : 'endA'];
-      if (dist(other.world, point) < 0.01) return;
-      this.release(this.ruler[t.target]);
-      this.ruler[t.target] = end;
-      this.ruler.known = undefined;
-    } else if (t.target === 'pending' || !this.pending || dist(this.pending.world, point) < 0.01) {
-      if (this.pending) this.release(this.pending);
-      this.pending = end;
-    } else {
+  }
+
+  /**
+   * Marks what was under the crosshair just before the tap. The surface readings of the last moment
+   * are all met with that one line of sight, so neither hand shake nor the tap smears the point.
+   */
+  markEnd() {
+    const now = performance.now();
+    if (now - this.lastTap < TAP_GAP_MS) return;
+    this.lastTap = now;
+    const steady = this.history.findLast((h) => now - h.time >= TAP_SHAKE_MS) ?? this.history[0];
+    let found = this.history.map((h) => h.surface && this.resolve(steady.ray, h.surface, this.pending)).filter(Boolean);
+    const upright = found.filter((f) => f.kind === 'upright');
+    found = upright.length > found.length / 2 ? upright : found.filter((f) => f.kind !== 'upright');
+    if (!found.length) return this.cb.onProblem('Can’t see that spot yet. Move the phone side to side, then tap.');
+    const end = this.makeEnd(found, steady.ray);
+    if (end.spread > MAX_SPREAD) return this.cb.onProblem('Hold it still on the edge, then tap again.');
+    if (!this.pending) this.pending = end;
+    else {
+      if (dist(this.pending.world, end.world) < 0.01) return this.cb.onProblem('That’s the same spot. Line up the other edge.');
       this.ruler = {
         endA: this.pending, endB: end, a: this.pending.world, b: end.world,
         normal: this.pending.normal, reversed: this.settings.reversed,
       };
       this.pending = null;
     }
-    this.attach(end, hit, frame);
+    this.toAnchor.push(end); // anchors can only be made during a frame
     this.cb.onPlaced();
   }
 
-  attach(end, hit, frame) {
-    // createAnchor is only legal while this frame is active, which it is here.
-    const made = hit?.createAnchor
-      ? hit.createAnchor()
-      : window.XRRigidTransform && frame.createAnchor?.(
-        new XRRigidTransform({ x: end.world[0], y: end.world[1], z: end.world[2] }), this.space);
+  attach(end, frame) {
+    const [x, y, z] = end.world;
+    const made = window.XRRigidTransform && frame.createAnchor?.(new XRRigidTransform({ x, y, z }), this.space);
     made?.then?.((anchor) => {
       if (end.released) anchor.delete();
       else end.anchor = anchor;
     }, () => { /* without an anchor the point simply stays where it was measured */ });
+  }
+
+  turnUpright(source) {
+    const [x, y] = this.up;
+    if (y > 0) return source;
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = x ? [source.height, source.width] : [source.width, source.height];
+    const ctx = canvas.getContext('2d');
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(x ? -x * Math.PI / 2 : Math.PI);
+    ctx.drawImage(source, -source.width / 2, -source.height / 2);
+    return canvas;
   }
 
   capture(view, cam, image) {
@@ -477,12 +463,13 @@ export class ArMeasure {
     const { width, height } = view.camera;
     const k = Math.max(1, Math.min(2, 2560 / Math.max(width, height)));
     const w = Math.round(width * k), h = Math.round(height * k);
-    const shot = this.renderer.capture(w, h, () => { this.renderer.camera(image); this.drawRuler(cam); });
+    const shot = this.turnUpright(this.renderer.capture(w, h, () => { this.renderer.camera(image); this.drawRuler(cam); }));
     const clean = this.renderer.capture(width, height, () => this.renderer.camera(image));
     const meta = {
       version: 1,
       takenAt: new Date().toISOString(),
-      image: { width: w, height: h },
+      image: { width: shot.width, height: shot.height },
+      up: this.up, // screen direction turned to the top of `image`; `clean` and the matrices are not turned
       camera: { width, height, projectionMatrix: [...cam.projection], viewMatrix: [...cam.view] },
       system: this.settings.system,
       scale: this.calibration.scale,

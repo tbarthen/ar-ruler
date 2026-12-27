@@ -40,3 +40,11 @@ footer button { padding-inline: 6px; }
 #correct[data-system="metric"] .imperial, #correct[data-system="imperial"] .metric { display: none; }
 #status { pointer-events: none; position: absolute; top: 80px; left: 14px; right: 14px; margin: 0; font-size: 13px; text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 #overlay[data-placed="2"] #top { pointer-events: auto; }
+/* Long bar to lay along the object's edge, short bar to mark the spot. */
+#crosshair { position: absolute; width: 44px; height: 150px; margin: -75px -22px; pointer-events: none; opacity: .5; filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+  background: linear-gradient(#ff3b3b, #ff3b3b) center / 2px 100% no-repeat, linear-gradient(#ff3b3b, #ff3b3b) center / 100% 2px no-repeat; }
+#crosshair.ready { opacity: 1; }
+/* Phone held sideways while the screen stays upright. */
+#overlay:not([data-up="top"]) #crosshair { rotate: 90deg; }
+#overlay[data-up="right"] #hint { left: 60px; top: 50%; bottom: auto; transform: translate(-50%, -50%) rotate(90deg); max-width: 60vh; }
+#overlay[data-up="left"] #hint { left: calc(100% - 60px); top: 50%; bottom: auto; transform: translate(-50%, -50%) rotate(-90deg); max-width: 60vh; }

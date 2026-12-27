@@ -17,6 +17,16 @@ export function robustPoint(samples) {
   return { point, spread, kept: kept.length };
 }
 
+/**
+ * Which screen direction is up in the room, as [x, y] with one of them 0: a phone may be held sideways
+ * while its screen stays upright. Keeps `previous` when looking nearly straight up or down, or near a diagonal.
+ */
+export function uprightOnScreen(cameraMatrix, previous) {
+  const x = cameraMatrix[1], y = cameraMatrix[5];
+  if (Math.hypot(x, y) < 0.35 || Math.abs(Math.abs(x) - Math.abs(y)) < 0.2) return previous;
+  return Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
+}
+
 /** Prefer a fitted plane (less noisy) unless a feature point is clearly in front of it. */
 export function pickHit(plane, point) {
   if (!plane || !point) return plane || point || null;

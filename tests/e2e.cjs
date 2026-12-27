@@ -14,16 +14,18 @@ const server = http.createServer((q, r) => {
 
 function fakePhone() {
   const W = innerWidth, H = innerHeight, WALL = -2;
-  const sim = window.sim = { x: 0, y: 0, noise: 0.001, surface: true, depth: true, scale: 1, tracking: true };
+  const sim = window.sim = { x: 0, y: 0, noise: 0.001, roll: 0, surface: true, depth: true, scale: 1, tracking: true };
   const at = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+  // Phone turned by `roll` about its viewing direction, at x, y.
+  const turned = () => {
+    const c = Math.cos(sim.roll), s = Math.sin(sim.roll);
+    return { matrix: [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, sim.x, sim.y, 0, 1],
+      inverse: { matrix: [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, -c * sim.x - s * sim.y, s * sim.x - c * sim.y, 0, 1] } };
+  };
   const pose = (x, y, z) => ({ transform: { matrix: at(x, y, z), inverse: { matrix: at(-x, -y, -z) } } });
   const f = 1 / Math.tan(0.55), n = 0.01, r = 100;
   const projectionMatrix = [f / (W / H), 0, 0, 0, 0, f, 0, 0, 0, 0, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0];
   window.XRRay = class { constructor(origin, direction) { this.direction = direction; } };
-  const touching = {};
-  addEventListener('pointerdown', (e) => Object.assign(touching, { on: true, x: e.clientX, y: e.clientY }), true);
-  addEventListener('pointermove', (e) => Object.assign(touching, { x: e.clientX, y: e.clientY }), true);
-  addEventListener('pointerup', () => { touching.on = false; }, true);
   // Screen position of a point on the wall, for the test to tap.
   sim.pixel = (x, y) => [(1 + (x - sim.x) * projectionMatrix[0] / -WALL) * W / 2, (1 - (y - sim.y) * f / -WALL) * H / 2];
   // A camera picture with a clear up/down and left/right, stored bottom row first as GL does.
@@ -37,22 +39,19 @@ function fakePhone() {
       const s = new EventTarget();
       s.requestReferenceSpace = async (t) => ({ t });
       s.requestHitTestSource = async (o) => ({ type: o.entityTypes[0], ray: o.offsetRay?.direction, cancel() {} });
-      s.requestHitTestSourceForTransientInput = async (o) => ({ type: o.entityTypes[0], finger: true });
       s.depthUsage = 'cpu-optimized';
       s.updateRenderState = () => {};
       s.end = async () => { s.done = true; s.dispatchEvent(new Event('end')); };
       s.requestAnimationFrame = (cb) => requestAnimationFrame((t) => { if (!s.done) cb(t, {
-        getViewerPose: () => sim.tracking ? { emulatedPosition: false, views: [{ projectionMatrix, transform: pose(sim.x, sim.y, 0).transform, camera: { width: scene.width, height: scene.height } }] } : null,
+        getViewerPose: () => sim.tracking ? { emulatedPosition: false, views: [{ projectionMatrix, transform: turned(), camera: { width: scene.width, height: scene.height } }] } : null,
         getPose: (space) => space.pose,
         getDepthInformation: () => sim.depth ? { getDepthInMeters: () => -WALL } : null,
-        getHitTestResultsForTransientInput(src) { return touching.on ? [{ results: this.getHitTestResults(src) }] : []; },
         getHitTestResults: (src) => {
           if (src.type !== 'plane' || !sim.surface) return [];
           const j = () => (Math.random() - 0.5) * 2 * sim.noise;
           // Noise is along the view, as when a plane is fitted slightly too near or far.
-          const r = src.finger
-            ? { x: (touching.x / W * 2 - 1) / projectionMatrix[0], y: (1 - touching.y / H * 2) / f, z: -1 }
-            : src.ray ?? { x: 0, y: 0, z: -1 };
+          const d = src.ray ?? { x: 0, y: 0, z: -1 }, c = Math.cos(sim.roll), s = Math.sin(sim.roll);
+          const r = { x: c * d.x - s * d.y, y: s * d.x + c * d.y, z: d.z };
           // With `behind`, the wall is only the 24 inch box and everything around it is a metre further.
           const off = (v, c) => Math.abs(c + v / r.z * WALL) > 0.3048;
           const z = (sim.behind && (off(r.x, sim.x) || off(r.y, sim.y)) ? WALL - 1 : WALL) + j(), k = z / r.z;
@@ -107,34 +106,40 @@ function fakePhone() {
   const settle = () => page.waitForTimeout(150);
   const placed = (n) => page.waitForSelector(`#overlay[data-placed="${n}"]`, { state: 'attached' });
   const pixel = (x, y) => page.evaluate(([a, b]) => sim.pixel(a, b), [x, y]);
-  const tap = async (x, y) => page.mouse.click(...await pixel(x, y));
+  // Move the phone so the crosshair, left or right of centre, is on a point of the wall.
+  const align = async (x, y, side) => {
+    await page.evaluate(([a, b, s]) => { const [left] = sim.pixel(sim.x, sim.y); sim.x = a - s * 0.55 * left / (sim.pixel(sim.x + 1, sim.y)[0] - left); sim.y = b; }, [x, y, side]);
+    await page.waitForTimeout(750); // also outlasts the double-tap guard
+  };
+  const anywhere = () => page.mouse.click(230, 560);
   const measure = async (x1, y1, x2, y2) => {
-    await tap(x1, y1);
+    await align(x1, y1, -1);
+    await anywhere();
     await placed(1);
-    await tap(x2, y2);
+    await align(x2, y2, 1);
+    await anywhere();
     await placed(2);
+    await page.evaluate(() => { sim.x = sim.y = 0; });
     await settle();
   };
 
   await shot('home');
   await page.click('#start');
   await page.waitForSelector('body.in-ar', { state: 'attached' }).catch(async () => { throw new Error(`AR did not start: ${await text('support')} ${errors}`); });
-  await settle();
-  assert.equal(await text('hint'), 'Tap one end of the object');
+  await align(-HALF, HALF, -1);
+  assert.match(await text('hint'), /left edge/);
   await shot('first');
-  await tap(-HALF, HALF);
+  await anywhere();
+  await anywhere(); // an accidental double tap does nothing
   await placed(1);
-  assert.equal(await text('hint'), 'Tap the other end');
-  // Hold, slide to the corner, let go.
-  await page.mouse.move(...await pixel(HALF - 0.1, HALF - 0.1));
-  await page.mouse.down();
-  // The point floats 0.18 half screens (82 px) above the finger.
-  const corner = await pixel(HALF, HALF);
-  await page.mouse.move(corner[0], corner[1] + 82);
-  await settle();
+  assert.match(await text('hint'), /right edge/);
+  await align(HALF, HALF, 1);
   await shot('second');
-  await page.mouse.up();
+  // The tap jolts the phone; the mark comes from just before it.
+  await page.evaluate(() => { sim.x += 0.03; });
+  await anywhere();
   await placed(2);
+  await page.evaluate(() => { sim.x = sim.y = 0; });
   await settle();
   assert.match(await text('length'), /^(2′ 0″|1′ 11 7\/8″|2′ 0 1\/8″)$/);
   await shot('done');
@@ -209,6 +214,42 @@ function fakePhone() {
   });
   assert.ok(Math.abs(z.a[2] + 2) < 0.02 && Math.abs(z.b[2] + 2) < 0.02, `ends on the box, not behind it: ${z.a} ${z.b}`);
   await page.evaluate(() => { sim.behind = false; });
+
+  // Phone held sideways, either way round: the crosshair is still on the left as the user sees it.
+  for (const [roll, up] of [[Math.PI / 2, 'right'], [-Math.PI / 2, 'left']]) {
+    await page.click('#redo');
+    await placed(0);
+    const offset = 0.55 * Math.tan(0.55) * 2;
+    const to = async (x) => {
+      await page.evaluate(([x, roll]) => Object.assign(sim, { x, y: 0, roll }), [x, roll]);
+      await page.waitForTimeout(750);
+    };
+    await to(-HALF + offset);
+    assert.equal(await page.getAttribute('#overlay', 'data-up'), up);
+    await anywhere();
+    await placed(1);
+    await to(HALF - offset);
+    await shot(`sideways-${up}`);
+    await anywhere();
+    await placed(2);
+    await settle();
+    // 24 inches, plus the 2% correction learned above.
+    assert.match(await text('length'), /^2′ (3\/8|1\/2|5\/8)″$/);
+    await page.click('#photo');
+    await page.waitForTimeout(700);
+    const wide = await page.evaluate(async () => {
+      const { listPhotos } = await import('/src/store.js');
+      const p = (await listPhotos())[0];
+      const b = await createImageBitmap(p.image);
+      const c = document.createElement('canvas');
+      c.width = b.width; c.height = b.height;
+      c.getContext('2d').drawImage(b, 0, 0);
+      return { w: b.width, h: b.height, zeroIsLeft: p.meta.rulers[0].a[0] < p.meta.rulers[0].b[0], url: c.toDataURL('image/png') };
+    });
+    assert.ok(wide.w > wide.h && wide.zeroIsLeft, 'sideways photo is saved wide');
+    fs.writeFileSync(path.join(out, `wide-${up}.png`), Buffer.from(wide.url.split(',')[1], 'base64'));
+  }
+  await page.evaluate(() => { sim.roll = 0; });
 
   // No detected surface: the depth map takes over, with a wider tolerance.
   await page.click('#redo');

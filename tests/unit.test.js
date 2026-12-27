@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLength, formatTolerance, INCH } from '../src/units.js';
-import { robustPoint, pickHit, uprightPoint, heightAim, onRay, foreground, ScaleCalibration, tolerance } from '../src/accuracy.js';
+import { robustPoint, pickHit, uprightPoint, heightAim, onRay, foreground, uprightOnScreen, ScaleCalibration, tolerance } from '../src/accuracy.js';
 import { buildRuler } from '../src/ruler.js';
 import { cross, dot, dist, inverseRigidPoint, transformPoint } from '../src/math.js';
 
@@ -96,6 +96,14 @@ test('an edge tap takes the object, not what is behind it', () => {
   assert.equal(foreground(ray, laptop, [surface(0.52, 'depth')]), laptop); // within depth noise
   const edgeOn = { point: [0.5, 0.2, 0], normal: [0.99, 0.14, 0], kind: 'plane' };
   assert.equal(foreground(ray, floor, [edgeOn]), floor);
+});
+
+test('knows which way the phone is held', () => {
+  const camera = (rightY, upY) => [0, rightY, 0, 0, 0, upY, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  assert.deepEqual(uprightOnScreen(camera(0.1, 0.9), [1, 0]), [0, 1]);
+  assert.deepEqual(uprightOnScreen(camera(0.9, 0.1), [0, 1]), [1, 0]);
+  assert.deepEqual(uprightOnScreen(camera(-0.9, 0.1), [0, 1]), [-1, 0]);
+  assert.deepEqual(uprightOnScreen(camera(0.2, 0.1), [1, 0]), [1, 0]); // looking down: keep
 });
 
 test('height is recognised without a setting', () => {
