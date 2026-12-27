@@ -50,7 +50,7 @@ export function heightAim(base, normal, origin, direction, hit, active) {
 }
 
 // Assumed one-sigma errors. These are engineering estimates, not measured on a device.
-export const SIGMA = { plane: 0.003, point: 0.007, upright: 0.005, calibrationAim: 0.003, scale: 0.01 };
+export const SIGMA = { plane: 0.003, point: 0.007, depth: 0.02, upright: 0.005, calibrationAim: 0.003, scale: 0.01 };
 
 /**
  * AR tracking has a scale error that is constant within one session and different in the next.

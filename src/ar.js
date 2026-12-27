@@ -1,5 +1,5 @@
 // The WebXR session: tracking, aiming, placing points and drawing. Knows nothing about buttons.
-import { dist, sub, len, transformPoint, inverseRigidPoint, matMul } from './math.js';
+import { mul, dot, cross as crossProduct, norm, dist, sub, len, transformPoint, inverseRigidPoint, matMul } from './math.js';
 import { robustPoint, pickHit, heightAim, ScaleCalibration, tolerance } from './accuracy.js';
 import { buildRuler } from './ruler.js';
 import { Renderer } from './renderer.js';
@@ -8,6 +8,7 @@ const SAMPLES = 30;
 const MIN_SAMPLES = 10;
 const SAMPLE_MS = 1500;
 const MAX_SPREAD = 0.015;
+const DEPTH_AFTER_MS = 2000; // give the more precise plane and point hits a chance first
 
 export class ArMeasure {
   /** callbacks: onFrame(status), onPlaced(ruler|null), onProblem(text), onEnd() */
@@ -19,12 +20,14 @@ export class ArMeasure {
     this.pending = null; // first end of an unfinished ruler
     this.sampling = null;
     this.photoRequest = null;
+    this.seen = {};
   }
 
   async start(overlayRoot) {
     this.session = await navigator.xr.requestSession('immersive-ar', {
       requiredFeatures: ['hit-test', 'dom-overlay', 'local'],
-      optionalFeatures: ['anchors', 'camera-access'],
+      optionalFeatures: ['anchors', 'camera-access', 'depth-sensing'],
+      depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] },
       domOverlay: { root: overlayRoot },
     });
     this.session.addEventListener('end', () => this.cb.onEnd());
@@ -45,6 +48,8 @@ export class ArMeasure {
       await this.session.end().catch(() => {});
       throw e;
     }
+    try { this.hasDepth = this.session.depthUsage === 'cpu-optimized'; } catch { this.hasDepth = false; }
+    this.lastHit = performance.now();
     this.session.requestAnimationFrame(this.frame);
   }
 
@@ -112,7 +117,7 @@ export class ArMeasure {
     gl.clear(gl.COLOR_BUFFER_BIT);
     const pose = frame.getViewerPose(this.space);
     const view = pose?.views[0];
-    if (!view || pose.emulatedPosition) {
+    if (!view) {
       this.aim = null;
       this.sampling = null;
       this.cb.onFrame({ tracking: false });
@@ -122,6 +127,7 @@ export class ArMeasure {
     const cam = {
       position: [world[12], world[13], world[14]],
       right: [world[0], world[1], world[2]],
+      world,
       view: view.transform.inverse.matrix,
       projection: view.projectionMatrix,
     };
@@ -129,8 +135,9 @@ export class ArMeasure {
 
     if (this.ruler) { this.track(frame, this.ruler.endA); this.track(frame, this.ruler.endB); }
     if (this.pending) this.track(frame, this.pending);
-    this.aim = this.ruler ? null : this.findAim(frame, cam);
-    if (this.sampling) this.sample();
+    if (this.ruler) this.lastHit = performance.now();
+    this.aim = this.ruler ? null : this.findAim(frame, cam, view);
+    if (this.sampling) this.sample(frame);
 
     // The aiming ray leaves along -z, which is off-centre if the projection is.
     const cross = [-cam.projection[8], -cam.projection[9]];
@@ -166,6 +173,10 @@ export class ArMeasure {
     this.cb.onFrame({
       tracking: true,
       ready: !!this.aim,
+      // Shown on screen if no surface turns up, so a screenshot says what is missing.
+      status: `surface ${this.seen.plane ? 'yes' : 'no'} · points ${this.seen.point ? 'yes' : 'no'} · depth ${
+        this.hasDepth ? (this.seen.depth ? 'yes' : 'empty') : 'off'} · camera ${image ? 'yes' : 'no'}${
+        pose.emulatedPosition ? ' · position lost' : ''}`,
       crosshair: cross,
       canPhoto: !!image,
       sampling: this.sampling ? this.sampling.points.length / SAMPLES : null,
@@ -195,7 +206,27 @@ export class ArMeasure {
     else end.local = inverseRigidPoint(m, end.world);
   }
 
-  findAim(frame, cam) {
+  /** Distance straight ahead from the depth map. Rougher than a hit test, but works on plainer surfaces. */
+  readDepth(frame, cam, view) {
+    const info = this.hasDepth ? frame.getDepthInformation(view) : null;
+    if (!info) return null;
+    const p = cam.projection;
+    const at = (dx, dy) => {
+      const nx = dx - p[8], ny = dy - p[9];
+      const d = info.getDepthInMeters((nx + 1) / 2, (1 - ny) / 2);
+      return d > 0.1 && d < 8 ? transformPoint(cam.world, [(dx * d) / p[0], (dy * d) / p[5], -d]) : null;
+    };
+    const point = at(0, 0);
+    if (!point) return null;
+    const toCam = norm(sub(cam.position, point));
+    const [l, r, b, t] = [at(-0.08, 0), at(0.08, 0), at(0, -0.05), at(0, 0.05)];
+    let normal = l && r && b && t ? norm(crossProduct(sub(r, l), sub(t, b))) : toCam;
+    if (len(normal) < 0.5) normal = toCam;
+    if (dot(normal, toCam) < 0) normal = mul(normal, -1);
+    return { point, normal, kind: 'depth', hit: null, distance: dist(point, cam.position) };
+  }
+
+  findAim(frame, cam, view) {
     const read = (kind) => {
       const hit = this.sources[kind] && frame.getHitTestResults(this.sources[kind])[0];
       const m = hit?.getPose(this.space)?.transform.matrix;
@@ -203,7 +234,13 @@ export class ArMeasure {
       const point = [m[12], m[13], m[14]];
       return { point, normal: [m[4], m[5], m[6]], kind, hit, distance: len(sub(point, cam.position)) };
     };
-    const aim = pickHit(read('plane'), read('point'));
+    const plane = read('plane'), feature = read('point');
+    let aim = pickHit(plane, feature);
+    const now = performance.now();
+    if (aim) this.lastHit = now;
+    const depth = aim ? null : this.readDepth(frame, cam, view);
+    this.seen = { plane: !!plane, point: !!feature, depth: !!depth };
+    if (now - this.lastHit > DEPTH_AFTER_MS) aim ??= depth;
     if (!this.pending) return aim;
     const { world: base, normal } = this.pending;
     const forward = [-cam.view[2], -cam.view[6], -cam.view[10]];
@@ -211,7 +248,7 @@ export class ArMeasure {
     return point ? { point, kind: 'upright', normal, hit: null, distance: dist(point, cam.position) } : aim;
   }
 
-  sample() {
+  sample(frame) {
     const s = this.sampling;
     if (this.aim) {
       s.points.push(this.aim.point);
@@ -224,18 +261,18 @@ export class ArMeasure {
     this.sampling = null;
     if (s.points.length < MIN_SAMPLES) return this.cb.onProblem('Lost the surface. Try again.');
     const { point, spread } = robustPoint(s.points);
-    if (spread > MAX_SPREAD) return this.cb.onProblem('Too much movement. Hold steadier and try again.');
-    const kind = s.kinds.includes('point') ? 'point' : s.kinds[0];
+    if (spread > MAX_SPREAD * (s.kinds.includes('depth') ? 2 : 1)) return this.cb.onProblem('Too much movement. Hold steadier and try again.');
+    const kind = ['depth', 'point'].find((k) => s.kinds.includes(k)) ?? s.kinds[0];
     const end = { world: point, spread, kind, normal: s.normal, anchor: null, local: null };
     if (!this.pending) {
       this.pending = end;
-      this.attach(end, s.hit);
+      this.attach(end, s.hit, frame);
       return this.cb.onPlaced();
     }
     if (dist(this.pending.world, point) < 0.01) {
       return this.cb.onProblem('That is the same spot. Aim at the other end.');
     }
-    this.attach(end, s.hit);
+    this.attach(end, s.hit, frame);
     this.ruler = {
       endA: this.pending, endB: end, a: this.pending.world, b: end.world,
       normal: this.pending.normal, reversed: this.settings.reversed,
@@ -244,9 +281,13 @@ export class ArMeasure {
     this.cb.onPlaced();
   }
 
-  attach(end, hit) {
+  attach(end, hit, frame) {
     // createAnchor is only legal while this frame is active, which it is here.
-    hit?.createAnchor?.().then((anchor) => {
+    const made = hit?.createAnchor
+      ? hit.createAnchor()
+      : window.XRRigidTransform && frame.createAnchor?.(
+        new XRRigidTransform({ x: end.world[0], y: end.world[1], z: end.world[2] }), this.space);
+    made?.then?.((anchor) => {
       if (end.released) anchor.delete();
       else end.anchor = anchor;
     }, () => { /* without an anchor the point simply stays where it was measured */ });

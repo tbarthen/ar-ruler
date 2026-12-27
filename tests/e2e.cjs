@@ -14,7 +14,7 @@ const server = http.createServer((q, r) => {
 
 function fakePhone() {
   const W = innerWidth, H = innerHeight, WALL = -2;
-  const sim = window.sim = { x: 0, y: 0, noise: 0.001, scale: 1, tracking: true };
+  const sim = window.sim = { x: 0, y: 0, noise: 0.001, surface: true, depth: true, scale: 1, tracking: true };
   const at = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
   const pose = (x, y, z) => ({ transform: { matrix: at(x, y, z), inverse: { matrix: at(-x, -y, -z) } } });
   const f = 1 / Math.tan(0.55), n = 0.01, r = 100;
@@ -30,13 +30,15 @@ function fakePhone() {
       const s = new EventTarget();
       s.requestReferenceSpace = async (t) => ({ t });
       s.requestHitTestSource = async (o) => ({ type: o.entityTypes[0] });
+      s.depthUsage = 'cpu-optimized';
       s.updateRenderState = () => {};
       s.end = async () => { s.done = true; s.dispatchEvent(new Event('end')); };
       s.requestAnimationFrame = (cb) => requestAnimationFrame((t) => { if (!s.done) cb(t, {
         getViewerPose: () => sim.tracking ? { emulatedPosition: false, views: [{ projectionMatrix, transform: pose(sim.x, sim.y, 0).transform, camera: { width: scene.width, height: scene.height } }] } : null,
         getPose: (space) => space.pose,
+        getDepthInformation: () => sim.depth ? { getDepthInMeters: () => -WALL } : null,
         getHitTestResults: (src) => {
-          if (src.type !== 'plane') return [];
+          if (src.type !== 'plane' || !sim.surface) return [];
           const j = () => (Math.random() - 0.5) * 2 * sim.noise;
           const p = at(sim.x + j(), sim.y + j(), WALL);
           p.splice(4, 7, 0, 0, 1, 0, 0, -1, 0); // y axis = wall normal, +z
@@ -149,6 +151,23 @@ function fakePhone() {
   await placed(0);
   await measure(-HALF / 1.03, 0, HALF / 1.03, 0);
   assert.match(await text('length'), /^1′ 11 (5|3|7)\/(8|4)″$/);
+
+  // No detected surface: the depth map takes over, with a wider tolerance.
+  await page.click('#redo');
+  await placed(0);
+  await page.evaluate(() => { sim.surface = false; });
+  await page.waitForTimeout(2300);
+  await measure(-HALF, 0, HALF, 0);
+  assert.match(await text('tolerance'), /^±2 /);
+  await page.click('#redo');
+  await placed(0);
+
+  // Nothing at all: say what to do, then what is missing.
+  await page.evaluate(() => { sim.depth = false; });
+  await page.waitForFunction(() => document.getElementById('status').textContent, null, { timeout: 13000 });
+  assert.match(await text('hint'), /pattern or edges/);
+  assert.match(await text('status'), /surface no · points no · depth empty · camera yes/);
+  await shot('stuck');
 
   await page.evaluate(() => { sim.tracking = false; });
   await page.waitForTimeout(100);

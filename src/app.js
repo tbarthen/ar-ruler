@@ -15,6 +15,7 @@ const persist = () => localStorage.setItem('settings', JSON.stringify({ system: 
 let ar = null;
 let frame = null; // latest status from the AR session
 let busy = false;
+let readyAt = 0; // last time there was something to aim at
 let toastTimer, savedTimer;
 
 function toast(text) {
@@ -39,6 +40,7 @@ $('start').onclick = async () => {
   $('start').disabled = true;
   try {
     await ar.start($('overlay'));
+    readyAt = performance.now();
     document.body.classList.add('in-ar');
   } catch (e) {
     console.error(e);
@@ -59,6 +61,9 @@ function onEnd() {
 
 function onFrame(s) {
   frame = s;
+  const now = performance.now();
+  if (s.ready || s.placed === 2) readyAt = now;
+  const stuck = now - readyAt;
   const done = s.placed === 2;
   $('overlay').dataset.placed = s.placed ?? 0;
   $('crosshair').hidden = !s.tracking || done;
@@ -73,8 +78,9 @@ function onFrame(s) {
     !s.tracking ? 'Move slowly'
       : done ? (s.canPhoto ? '' : 'Chrome isn’t sharing the camera, so photos are off')
       : s.sampling !== null ? 'Hold still'
-      : !s.ready ? 'Move the phone slowly'
+      : !s.ready ? (stuck < 5000 ? 'Move the phone slowly' : 'Step sideways, and aim at something with a pattern or edges')
       : s.placed ? 'Now the other end' : 'Point at one end');
+  setText($('status'), stuck > 10000 ? s.status ?? 'not tracking' : '');
   if (!done) return;
   const { length, tolerance } = s.measured;
   setText($('length'), formatLength(length, settings.system));
