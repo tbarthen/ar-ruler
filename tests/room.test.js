@@ -5,6 +5,7 @@ import { fitRoom, heightAbove, INCH, onLevel, onWalls, opening, steady, toRoom, 
 import { askText, choice, dress, LOOKS, readIdeas, SLOTS, surprise, writeIdea } from '../src/room/style.js';
 import { fromLink, toLink } from '../src/room/keep.js';
 import { colorName, paletteLooks, paletteOf, readPalette, tint, toLab } from '../src/room/colors.js';
+import { PILLOWS } from '../src/room/build.js';
 import { shopping } from '../src/room/shopping.js';
 import { lookCard, swatch } from '../src/room/swatch.js';
 
@@ -114,4 +115,8 @@ test('inspiration is told to the AI and survives a backup, and bad links do not'
   assert.deepEqual(r.inspo.map((i) => [i.of, i.by, i.url, i.palette]), [['bedding', 'color', 'https://a.b/c', ['#112233']], ['room', 'feel', '', []]]);
   const t = askText({ set: r.set, about: '', address: 'https://x/', inspo: [r.inspo[0], { of: 'room', by: 'feel', url: 'https://pin.it/1', palette: [] }] });
   assert.match(t, /Photo 1, for the bedding: use only its colors, not its style \(#112233\)/); assert.match(t, /This page, for the whole room: follow its look and feel/);
+});
+test('pillows lie flat or lean back, and never forward', () => {
+  for (const [k, p] of Object.entries(PILLOWS)) assert.ok(p.tilt === 0 || (p.tilt > Math.PI / 2 && p.tilt < 2.4), k);
+  assert.ok(PILLOWS.back.y - PILLOWS.back.h / 2 > 3.8 && PILLOWS.back.y + PILLOWS.back.h / 2 < 24, 'between the headboard and the duvet');
 });

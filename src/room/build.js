@@ -17,6 +17,17 @@ export async function loadDuvet(url = new URL('../../assets/duvet.bin', import.m
   duvet = { nx: d[0], ny: d[1], at: Float32Array.from(d.subarray(2), (v) => v / 200) };
 }
 
+/**
+ * How pillows lie: y is how far from the wall, z how high the seam is. `tilt` turns one up from lying flat;
+ * past a quarter turn its top leans back, towards the headboard or the back of the chair. `sag` is how far
+ * the edges of a pillow sink that lies on another.
+ */
+export const PILLOWS = {
+  back: { h: 18.5, t: 6.2, y: 13.4, z: 24.9, tilt: 0, sag: 0 },
+  front: { h: 17.5, t: 5.4, y: 13.2, z: 30.5, tilt: 0, sag: 2.7 },
+  cushion: { h: 16, t: 5.5, y: 12.4, z: 25, tilt: 1.85, sag: 0 },
+};
+
 /** Smooth bumps between 0 and 1. */
 function ripple(seed) {
   const r = dice(seed), t = Array.from({ length: 1024 }, () => r()), at = (i, j) => t[((j & 31) << 5) | (i & 31)];
@@ -200,12 +211,13 @@ export function build(room) {
       z += tall;
     }
   }
-  function pillow(w, h, t, m, x, y, z, tilt, seed) {
+  function pillow(w, { h, t, y, z, tilt, sag }, m, x, seed) {
     const r = dice(seed), p = [r() * 6, r() * 6, r() * 6], c = Math.cos(tilt), q = Math.sin(tilt), yaw = (r() - 0.5) * 0.09, cy = Math.cos(yaw), sy = Math.sin(yaw), N = 14;
     for (const side of [1, -1]) s.grid(N, N, (u, v) => {
       const a = Math.sin((u - 0.5) * Math.PI), b = Math.sin((v - 0.5) * Math.PI), e = Math.max(0, (1 - Math.abs(a) ** 3.2) * (1 - Math.abs(b) ** 3.2)) ** 0.55;
       const wr = 0.1 * Math.sin(5 * a + p[0] + 3 * b) * Math.sin(4 * b + p[1]) + 0.05 * Math.sin(9 * a * b + p[2]);
-      const px = a * w / 2 * (1 - 0.07 * (1 - b * b) * a ** 6), py = b * h / 2 * (1 - 0.09 * (1 - a * a) * b ** 6), pz = side * t / 2 * e * (1 + wr), y1 = py * c - pz * q, z1 = py * q + pz * c;
+      const px = a * w / 2 * (1 - 0.07 * (1 - b * b) * a ** 6), py = b * h / 2 * (1 - 0.09 * (1 - a * a) * b ** 6), pz = (tilt ? side * t / 2 : side > 0 ? t * 0.78 : -t * 0.22) * e * (1 + wr) - sag * (1 - e) ** 0.8, // lying down, its underside is nearly flat
+        y1 = py * c - pz * q, z1 = py * q + pz * c;
       return { p: [x + px * cy - y1 * sy, y + px * sy + y1 * cy, z + z1], uv: [px + 40, py + 40] };
     }, m, { side });
   }
@@ -247,7 +259,7 @@ export function build(room) {
           return { p: p.map((q, k) => q + n[k] * (t * 0.98) + out[k] / l * (bulge - (turn > 0.9 ? 1.2 : 0))), uv: [a / nx * 86, c / ny * 72] };
         }, cover, { side: 1 });
         const two = mw > 24, xs = two ? [-mw / 2 - 0.3, mw / 2 + 0.3] : [0], pw = two ? Math.min(34, mw - 2.5) : 28;
-        xs.forEach((x, i) => { pillow(pw, 19, 7.4, plain('back', b.back), x, 8.4, 32.3, 1.19, 11 + i); pillow(pw - 1.5, 18, 6.8, plain('front', b.front), x * 0.98, 13.8, 31.2, 1.04, 21 + i); });
+        xs.forEach((x, i) => { pillow(pw, PILLOWS.back, plain('back', b.back), x, 11 + i); pillow(pw - 1.5, PILLOWS.front, plain('front', b.front), x * 0.98, 21 + i); });
       });
     },
     nightstand(item) { drawers(item, [[1, 1], [1, 1]], M.wood()); },
@@ -274,7 +286,7 @@ export function build(room) {
     chair({ w, d, h }) {
       const f = M.cream(), a = w / 2; s.box(-a + 4, a - 4, 4, d - 1, 9, 17.4, f, { r: 2.6 }); s.box(-a + 1.5, a - 1.5, 0, 8.5, 7, h, f, { r: 3.6 });
       for (const q of [-1, 1]) s.box(Math.min(q * a, q * (a - 5.6)), Math.max(q * a, q * (a - 5.6)), 1.5, d - 2, 7, 23, f, { r: 2.6 }); legs(w, d, 8.5, M.wood(), 4, 0.8);
-      pillow(16, 16, 5.5, mat('cushion', () => ({ colour: rgb(pick.bedding.front), pattern: 'linen', scale: 7, rough: 0.95, sheen: 0.25 })), 0, 11.5, 24.5, 1.25, 31);
+      pillow(16, PILLOWS.cushion, mat('cushion', () => ({ colour: rgb(pick.bedding.front), pattern: 'linen', scale: 7, rough: 0.95, sheen: 0.25 })), 0, 31);
     },
     bench({ w, d, h }) { s.box(-w / 2, w / 2, 0, d, h * 0.42, h, M.linen(), { r: 1.9 }); legs(w, d, h * 0.45, M.wood(), 2.6, 0.75); },
     tv({ w, h }) { const m = mat('screen', () => ({ colour: [0.008, 0.008, 0.01], rough: 0.12 })); s.box(-w / 2, w / 2, 0.3, 2.2, 38, 38 + h, m, { r: 0.3, light: false }); },
