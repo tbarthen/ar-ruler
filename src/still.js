@@ -27,11 +27,22 @@ export class Still {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    // Marks start left and right of the middle, as the phone was held.
-    const [x, y] = shot.up;
-    this.right = [y, -x];
-    this.marks = [-0.5, 0.5].map((s) => [this.right[0] * s, this.right[1] * s]);
+    this.resetMarks();
+  }
+
+  /** Marks start left and right of the middle, as the phone was held. */
+  resetMarks() {
+    const [x, y] = this.shot.up;
+    this.marks = [-0.5, 0.5].map((s) => [y * s, -x * s]);
+    this.textAxis = undefined;
     this.update();
+  }
+
+  /** Quarter turn, for when the way the phone was held was guessed wrong. */
+  turn() {
+    const [x, y] = this.shot.up;
+    this.shot.up = [y, -x].map((v) => v || 0);
+    this.resetMarks();
   }
 
   move(index, mark) {

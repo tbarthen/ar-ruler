@@ -1,6 +1,6 @@
 import { ArCamera } from './ar.js';
 import { Still } from './still.js';
-import { ScaleCalibration } from './accuracy.js';
+import { ScaleCalibration, heldAs } from './accuracy.js';
 import { formatLength, formatTolerance, INCH } from './units.js';
 import { savePhoto, listPhotos, deletePhoto } from './store.js';
 
@@ -70,7 +70,7 @@ function show(mode) {
 }
 
 function holding(up) {
-  $('overlay').dataset.up = up[1] ? 'top' : up[0] > 0 ? 'right' : 'left';
+  $('overlay').dataset.up = up[1] > 0 ? 'top' : up[1] < 0 ? 'bottom' : up[0] > 0 ? 'right' : 'left';
   if (String(up) !== String(settings.up)) { settings.up = up; persist(); } // start the same way next time
 }
 
@@ -156,6 +156,13 @@ $('picture').onpointermove = (e) => {
 $('picture').onpointerup = $('picture').onpointercancel = () => { drag = null; };
 
 $('exit').onclick = () => ar.stop();
+$('turn').onclick = () => {
+  still.turn();
+  const { up, world } = still.shot;
+  holding(up);
+  if (ar) ar.held = heldAs(world, up);
+  refresh();
+};
 $('retake').onclick = () => { readyAt = performance.now(); show('live'); };
 $('flip').onclick = () => { settings.reversed = !settings.reversed; persist(); still.draw(); };
 $('units').onclick = () => {

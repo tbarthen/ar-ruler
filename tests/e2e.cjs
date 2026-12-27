@@ -200,6 +200,15 @@ function fakePhone() {
     await drag(1, HALF, 0);
     await shot(`sideways-${up}`);
     assert.match(await text('length'), /^2′ \d/);
+    // Four turns come back round, each with the ruler level for that way of holding.
+    for (let i = 0; i < 4; i++) {
+      await page.click('#turn');
+      const [p, q] = [await middle(0), await middle(1)];
+      const now = await page.getAttribute('#overlay', 'data-up');
+      if (now !== 'bottom') assert.equal(Math.abs(p[0] - q[0]) > Math.abs(p[1] - q[1]), now === 'top');
+    }
+    await drag(0, -HALF, 0);
+    await drag(1, HALF, 0);
     await page.click('#save');
     await page.waitForSelector('#saved:not([hidden])');
     const wide = await latest(`wide-${up}`);

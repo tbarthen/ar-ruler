@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLength, formatTolerance, INCH } from '../src/units.js';
-import { howHeld, ScaleCalibration } from '../src/accuracy.js';
+import { howHeld, heldAs, ScaleCalibration } from '../src/accuracy.js';
 import { locate } from '../src/surface.js';
 import { buildRuler } from '../src/ruler.js';
 import { cross, dot, dist } from '../src/math.js';
@@ -111,6 +111,15 @@ test('knows which way the phone is held, even pointing straight down', () => {
   near(seen.facing[2], -1);
   assert.deepEqual(howHeld(camera([0, 0, -1], [-1, 0, 0]), seen).up, [1, 0]);
   assert.deepEqual(howHeld(camera([1, 0, 0], [0, 0, -1]), seen).up, [0, 1]);
+  // Sideways, 15 degrees off straight down, with the hand tilted more than that: still sideways.
+  const c = Math.cos, s = Math.sin, t = 0.26, tilt = 0.35;
+  const away = [0, s(t), -c(t)], across = [1, 0, 0];
+  const down = cross(across, away);
+  const top = [0, 1, 2].map((i) => -across[i] * c(tilt) - down[i] * s(tilt));
+  assert.deepEqual(howHeld(camera(away, top), seen).up, [1, 0]);
+  // After the user corrects a wrong guess, the next picture gets it right.
+  const flat = camera([1, 0, 0], [0, 0, -1]);
+  assert.deepEqual(howHeld(flat, heldAs(flat, [-1, 0])).up, [-1, 0]);
   // Pointing down from the start: go by last time.
   assert.deepEqual(howHeld(camera([1, 0, 0], [0, 0, -1]), { up: [1, 0], facing: null }).up, [1, 0]);
 });

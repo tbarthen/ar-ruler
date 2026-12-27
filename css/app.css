@@ -26,6 +26,7 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 #reading { top: max(14px, env(safe-area-inset-top)); left: 76px; right: 82px; padding: 4px 8px; line-height: 1.1; }
 #length { font-size: 24px; } #tolerance { display: block; font-size: 13px; opacity: .75; }
 #units { top: max(14px, env(safe-area-inset-top)); right: 14px; width: 58px; padding: 0; }
+#turn { top: calc(max(14px, env(safe-area-inset-top)) + 60px); right: 14px; width: 58px; padding: 0; font-size: 26px; }
 #hint { pointer-events: none; left: 50%; bottom: 150px; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 30px;
   font-size: 21px; font-weight: 600; text-align: center; width: max-content; max-width: 88%; }
 #hint:empty { display: none; }

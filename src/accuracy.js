@@ -14,19 +14,27 @@ export const median = (xs) => {
  */
 export function howHeld(cameraMatrix, { up, facing }) {
   const right = cameraMatrix.slice(0, 3), top = cameraMatrix.slice(4, 7);
-  const forward = [-cameraMatrix[8], 0, -cameraMatrix[10]];
+  const forward = [-cameraMatrix[8], -cameraMatrix[9], -cameraMatrix[10]];
+  // 1 when the camera looks at the horizon, 0 when it looks straight down: how much gravity can tell.
+  const level = Math.hypot(forward[0], forward[2]);
   let x = right[1], y = top[1];
-  if (Math.hypot(x, y) > 0.25) {
-    if (Math.hypot(forward[0], forward[2]) > 0.25) facing = norm(forward);
-  } else if (facing) {
-    x = dot(right, facing);
-    y = dot(top, facing);
-  } else return { up, facing };
-  const size = Math.hypot(x, y);
-  if (Math.abs(Math.abs(x) - Math.abs(y)) > 0.2 * size) {
+  if (level > 0.5) facing = norm([forward[0], 0, forward[2]]);
+  else if (facing) {
+    // Pointing down, a slight tilt of the hand outweighs gravity's faint hint, so facing decides.
+    const sign = forward[1] < 0 ? 1 : -1;
+    x += sign * dot(right, facing);
+    y += sign * dot(top, facing);
+  } else if (level < 0.3) return { up, facing };
+  if (Math.abs(Math.abs(x) - Math.abs(y)) > 0.2 * Math.hypot(x, y)) {
     up = Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
   }
   return { up, facing };
+}
+
+/** The same answer, corrected by the user: `up` is right, so this is the way they face. */
+export function heldAs(cameraMatrix, up) {
+  const [x, y, z] = [0, 1, 2].map((i) => up[0] * cameraMatrix[i] + up[1] * cameraMatrix[4 + i]);
+  return { up, facing: Math.hypot(x, z) > 0.3 ? norm(cameraMatrix[9] > 0 ? [x, 0, z] : [-x, 0, -z]) : null };
 }
 
 // Assumed one-sigma errors, in metres. Engineering estimates, not measured on a device.
