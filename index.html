@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12141a">
+<title>AR Ruler</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="home">
+  <h1>AR Ruler</h1>
+  <p>Point your phone at both ends of something, and photograph it with a ruler on it.</p>
+  <button id="start" class="primary" disabled>Start measuring</button>
+  <p id="support" role="status"></p>
+  <details>
+    <summary>Getting the best accuracy</summary>
+    <ul>
+      <li>Use good light, and move the phone slowly for a few seconds before measuring.</li>
+      <li>Stay within about 10 feet, and hold still while the + button fills.</li>
+      <li>Calibrate each time you start, using the longest thing you know the size of. A tape-measured door or table works far better than a credit card.</li>
+      <li>For the height of something, mark the floor point first, then turn on Height.</li>
+      <li>Shiny, clear and blank surfaces are hard to track.</li>
+    </ul>
+  </details>
+  <section id="gallery" aria-label="Photos"></section>
+</main>
+<template id="photoCard">
+  <article><img alt="Photo with ruler"><p></p>
+    <div><button class="save">Save</button><button class="share">Share</button><button class="delete">Delete</button></div>
+  </article>
+</template>
+
+<div id="overlay">
+  <header><button id="exit" aria-label="Exit AR">✕</button><div><p id="hint"></p><p id="reading"></p></div></header>
+  <div id="crosshair" hidden></div>
+  <div id="toast" role="status" hidden></div>
+  <footer>
+    <div class="chips">
+      <button id="zero">Flip 0</button><button id="units"></button><button id="flat"></button><button id="side">Swap side</button>
+      <button id="upright"></button><button id="loupe"></button><button id="openCalibrate"></button><button id="clear">Clear all</button>
+    </div>
+    <div class="actions">
+      <button id="undo">Undo</button><button id="place" aria-label="Place point">+</button><button id="photo" disabled>Photo</button>
+    </div>
+  </footer>
+  <div id="calibrate" class="sheet" hidden>
+    <h2>Calibrate</h2>
+    <p>Measure something of known length. Longer is better.</p>
+    <div class="row"><input id="customLength" type="number" inputmode="decimal" step="any" placeholder="Length" aria-label="Known length">
+      <select id="customUnit" aria-label="Unit"><option value="in">in</option><option value="cm">cm</option></select>
+      <button id="customGo" class="primary">Measure it</button></div>
+    <button data-mm="279.4" data-name="the 11″ side of the paper">Letter paper, long side (11″)</button>
+    <button data-mm="297" data-name="the long side of the A4 sheet">A4 paper, long side (29.7 cm)</button>
+    <button data-mm="85.6" data-name="the long side of the card">Credit card, long side (small help)</button>
+    <button id="cancelCalibrate">Cancel</button>
+  </div>
+  <div id="preview" class="sheet" hidden>
+    <img id="previewImage" alt="Captured photo">
+    <div class="row"><button id="previewSave" class="primary">Save</button><button id="previewShare">Share</button><button id="previewClose">Close</button></div>
+  </div>
+</div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
