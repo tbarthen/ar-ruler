@@ -15,6 +15,7 @@ export class Still {
 
   /** settings: { system, reversed } is read live. */
   open(shot, settings, calibration) {
+    shot.sighting = true;
     Object.assign(this, { shot, settings, calibration, ratio: null, textAxis: undefined, found: null });
     const gl = this.gl, { width, height } = shot.picture;
     const k = Math.max(1, Math.min(2, 2560 / Math.max(width, height)));
@@ -28,6 +29,16 @@ export class Still {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.resetMarks();
+  }
+
+  /** Waits for the distances in the shot. False if another shot was opened meanwhile. */
+  async ready() {
+    const shot = this.shot;
+    const { points, positions } = await shot.sight;
+    Object.assign(shot, { sight: points, sighting: false, positions, slid: Math.max(0, ...positions.map((p) => dist(p, shot.position))) });
+    if (shot !== this.shot) return false;
+    this.update();
+    return true;
   }
 
   /** Marks start left and right of the middle, as the phone was held. */
@@ -51,7 +62,7 @@ export class Still {
   }
 
   update() {
-    this.found = locate(this.shot, ...this.marks);
+    this.found = this.shot.sighting ? null : locate(this.shot, ...this.marks);
     this.draw();
   }
 
@@ -110,11 +121,12 @@ export class Still {
       scale: this.scale,
       ruler: this.found && { ...this.found, marks: this.marks, reversed: this.settings.reversed, ...this.measure() },
     };
-    const { planes, points, depth, hasDepth, position } = this.shot;
+    const { planes, points, depth, hasDepth, position, sight, positions } = this.shot;
     const round = (v) => v.map((x) => +x.toFixed(4));
     // What the distance was worked out from. Goes in the photo too, so a wrong one can be explained.
     meta.evidence = {
-      hasDepth, position: round(position), pointCount: points.length,
+      hasDepth, position: round(position), pointCount: points.length, sightCount: sight.length,
+      sight: sight.slice(0, 400).map((s) => round([...s.at, s.depth])), positions: positions.map(round),
       planes: planes.map((p) => [round(p.at), round(p.point), round(p.normal)]),
       points: points.slice(-300).map((p) => round(p.point)),
       depth: depth && Array.from({ length: 9 * 15 }, (_, k) =>

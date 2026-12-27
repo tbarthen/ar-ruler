@@ -16,7 +16,8 @@ If photos appear upside down on a device, open the app with `?flip` and report i
 
 - Lengths are measured on a still picture, so nothing moves while the edges are marked. The picture is taken once the phone is still.
 - Both ends are placed on one surface, chosen from what lies *between* the marks (`src/surface.js`). Readings at an object's edges often belong to the floor behind it.
-- Detected planes are the most exact, but ARCore reports the floor right through a table. A plane only counts if feature points (gathered while the phone moves) or the depth map agree with it. Without either, the app gives no number.
+- Distance is worked out by sight (`src/stereo.js`): the app keeps small pictures as the phone slides, finds the same details in them, and triangulates. That is why the phone must move about 7 cm first. Its error is mostly the phone's tracked movement being off by a millimetre or two.
+- If too little detail is found, detected planes and feature points are used. ARCore reports the floor right through a table. A plane only counts if feature points (gathered while the phone moves) or the depth map agree with it. The depth map alone read 60% too far on a dark laptop, so it is never used by itself; the app gives no number instead.
 - Saved photos carry the measurement data as JSON in a JPEG comment, to explain a wrong reading.
 - Tapping a measurement and typing its true length corrects that photo and, if plausible, the session's scale error. It resets with each session because the error does too.
 - The "±" figure comes from assumed error sizes (`SIGMA`), not from device measurements. Tune it by comparing with a tape measure.
@@ -32,6 +33,7 @@ Fit the whole object in view and tap, then drag two lines to its edges on the st
 | `src/ar.js` | AR session: live view, and freezing it into a shot |
 | `src/still.js` | A frozen shot with two marks: length, drawing, export |
 | `src/surface.js` | Which surface the marked object is on |
+| `src/stereo.js` | Distances from pictures taken in different places (run by `stereo-worker.js`) |
 | `src/ruler.js` | Ruler geometry, independent of AR and WebGL |
 | `src/renderer.js` | WebGL drawing |
 | `src/accuracy.js` | Calibration, error estimate, how the phone is held |

@@ -10,7 +10,11 @@ const DEPTH_COLS = 40, DEPTH_ROWS = 72;
 const CELL = 0.01; // feature points closer than this are one point
 const CLOUD_MAX = 4000;
 const CLOUD_MS = 30000; // forget points not seen for this long
-const ENOUGH = 10; // feature points mid-view before a picture can be measured
+const SMALL = 640; // longest side of the pictures used for measuring by sight
+const VIEW_GAP = 0.012; // metres between those pictures
+const VIEW_MS = 20000; // tracked positions drift, so older pictures are dropped
+const VIEW_MAX = 40;
+const SLIDE = 0.07; // metres the phone must have moved before a picture can be measured
 const WAIT_MS = 900; // longest wait for the phone to be still after the tap
 
 export class ArCamera {
@@ -24,8 +28,7 @@ export class ArCamera {
     this.request = null;
     this.paused = false;
     this.cloud = new Map(); // feature points gathered while the phone moves
-    this.inView = 0;
-    this.frames = 0;
+    this.views = []; // small pictures from different places
   }
 
   async start(overlayRoot) {
@@ -140,7 +143,7 @@ export class ArCamera {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.layer.framebuffer);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    if (this.paused) return;
+    if (this.paused) { this.target = null; this.views = []; return; } // things may have been moved by the next picture
     const pose = frame.getViewerPose(this.space);
     const view = pose?.views[0];
     if (!view) {
@@ -159,6 +162,7 @@ export class ArCamera {
     // How far the picture's middle, a metre away, moved since the last frame.
     const target = [12, 13, 14].map((i) => world[i] - world[i - 4]);
     const moved = this.target ? dist(target, this.target) : 1;
+    const jumped = this.target && moved > 0.15;
     this.target = target;
 
     const read = (source) => {
@@ -166,15 +170,30 @@ export class ArCamera {
       return m && { point: [m[12], m[13], m[14]], normal: [m[4], m[5], m[6]] };
     };
     const depth = this.hasDepth ? frame.getDepthInformation(view) : null;
+    if (jumped) { this.views = []; this.cloud.clear(); } // tracking jumped, so earlier positions no longer fit
     this.gather(read);
     const viewMatrix = [...view.transform.inverse.matrix];
     const viewProj = matMul(this.projection, viewMatrix);
-    if (this.frames++ % 8 === 0) this.inView = this.cloudIn(viewProj, 0.6).length;
-    const middle = depth?.getDepthInMeters(0.5, 0.5) > 0;
+    const position = [world[12], world[13], world[14]];
+    const now = performance.now();
+    this.views = this.views.filter((v) => now - v.now < VIEW_MS);
+    const image = view.camera && this.binding.getCameraImage(view.camera);
+    const look = (speed) => {
+      const { width: w, height: h } = view.camera, k = SMALL / Math.max(w, h);
+      const width = Math.round(w * k), height = Math.round(h * k);
+      return { gray: this.renderer.grey(image, width, height), width, height, projection: this.projection, view: viewMatrix, world, position, now, speed };
+    };
+    if (image) {
+      // One picture per place, the least blurred.
+      const same = this.views.findIndex((v) => dist(v.position, position) < VIEW_GAP);
+      if (same < 0) this.views.push(look(moved));
+      else if (moved < 0.6 * this.views[same].speed) this.views[same] = look(moved);
+      if (this.views.length > VIEW_MAX) this.views.shift();
+    }
+    const slid = Math.max(0, ...this.views.map((v) => dist(v.position, position)));
     this.cb.onFrame({
-      tracking: true, ready: this.inView >= ENOUGH || middle, up: this.held.up, busy: !!this.request,
-      status: `points ${this.inView} · depth ${
-        this.hasDepth ? (middle ? 'yes' : 'empty') : 'off'} · camera ${view.camera ? 'yes' : 'no'}`,
+      tracking: true, ready: slid >= SLIDE, up: this.held.up, busy: !!this.request,
+      status: `moved ${Math.round(slid * 100)} cm · pictures ${this.views.length} · camera ${view.camera ? 'yes' : 'no'}`,
     });
 
     const r = this.request;
@@ -183,7 +202,6 @@ export class ArCamera {
     // The probes need a frame or two before they report anything.
     if (r.probes && !r.readyAt) { r.readyAt = waited; return; }
     if (waited < WAIT_MS && !(r.readyAt && waited - r.readyAt > 60 && moved < 0.0015)) return;
-    const image = view.camera && this.binding.getCameraImage(view.camera);
     if (!image) return this.fail('Chrome isn’t sharing the camera picture.');
 
     const planes = (r.probes ?? [])
@@ -194,14 +212,33 @@ export class ArCamera {
       up: this.held.up,
       projection: this.projection, view: viewMatrix, world,
       viewProj,
-      position: [world[12], world[13], world[14]],
+      position,
       planes, points: this.cloudIn(viewProj),
       hasDepth: this.hasDepth,
       depth: depth && this.copyDepth(depth),
     };
+    shot.sight = this.bySight(look(moved), [...this.views]);
     this.request = null;
     r.probes?.forEach((p) => p.source.cancel?.());
     r.resolve(shot);
+  }
+
+  /** Resolves with details of the picture whose distance could be told from the pictures around it. */
+  bySight(main, views) {
+    this.worker ??= new Worker(new URL('./stereo-worker.js', import.meta.url), { type: 'module' });
+    const worker = this.worker, id = main.now;
+    return new Promise((resolve) => {
+      const done = ({ data, message }) => {
+        if (data && data.id !== id) return;
+        if (!data || data.error) console.warn('Measuring by sight failed:', data?.error ?? message);
+        worker.removeEventListener('message', done);
+        worker.removeEventListener('error', done);
+        resolve({ points: data?.points ?? [], positions: views.map((v) => v.position) });
+      };
+      worker.addEventListener('message', done);
+      worker.addEventListener('error', done);
+      worker.postMessage({ id, main, views });
+    });
   }
 
   copyDepth(info) {

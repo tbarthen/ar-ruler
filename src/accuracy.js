@@ -44,12 +44,13 @@ export function heldAs(cameraMatrix, up) {
 }
 
 // Assumed one-sigma errors, in metres. Engineering estimates, not measured on a device.
-// The first three are how far off the surface itself may be; `mark` grows with distance.
-const SIGMA = { plane: 0.01, point: 0.025, depth: 0.03, mark: 0.0015, scale: 0.01 };
+// `plane` and `point` are how far off the surface may be, `slide` how far off the phone's tracked movement;
+// `mark` grows with distance.
+const SIGMA = { plane: 0.01, point: 0.025, slide: 0.002, mark: 0.0015, scale: 0.01 };
 
 /** Relative error of one reading, before the scale error all readings share. */
-function readingError(length, { kind, distance }) {
-  return Math.hypot((SIGMA.mark * distance * Math.SQRT2) / length, SIGMA[kind] / distance);
+function readingError(length, { kind, distance, slid }) {
+  return Math.hypot((SIGMA.mark * distance * Math.SQRT2) / length, kind === 'sight' ? SIGMA.slide / slid : SIGMA[kind] / distance);
 }
 
 /**

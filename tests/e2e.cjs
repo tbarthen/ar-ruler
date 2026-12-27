@@ -15,7 +15,7 @@ const server = http.createServer((q, r) => {
 function fakePhone() {
   // A 24 inch square box face 2 m away, with the room's back wall a metre behind it.
   const W = innerWidth, H = innerHeight, HALF = 12 * 0.0254, BOX = 2, WALL = 3;
-  const sim = window.sim = { x: 0, y: 0, roll: 0, planes: true, points: true, through: false, depth: true, tracking: true };
+  const sim = window.sim = { x: 0, y: 0, roll: 0, planes: true, points: true, through: false, depth: true, tracking: true, plain: false };
   const f = 1 / Math.tan(0.55), n = 0.01, r = 100;
   const P = [f / (W / H), 0, 0, 0, 0, f, 0, 0, 0, 0, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0];
   const turned = () => {
@@ -32,12 +32,25 @@ function fakePhone() {
     return { d, on, p: [sim.x + x * d, sim.y + y * d, -d] };
   };
   // Screen position of a point on the box.
-  sim.pixel = (X, Y) => {
-    const c = Math.cos(sim.roll), s = Math.sin(sim.roll), x = (X - sim.x) / BOX, y = (Y - sim.y) / BOX;
+  sim.pixel = (X, Y, D = BOX) => {
+    const c = Math.cos(sim.roll), s = Math.sin(sim.roll), x = (X - sim.x) / D, y = (Y - sim.y) / D;
     return [(1 + (c * x + s * y) * P[0]) * W / 2, (1 - (c * y - s * x) * f) * H / 2];
   };
   const scene = document.createElement('canvas');
   scene.width = 540; scene.height = Math.round(540 * H / W);
+  // Irregular blotches, so details can be told apart. Different on the box and the wall.
+  const pattern = (seed, colour) => {
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = c.height = 1024;
+    x.fillStyle = colour; x.fillRect(0, 0, 1024, 1024);
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (let i = 0; i < 1500; i++) {
+      x.fillStyle = `hsl(${random() * 360} 25% ${35 + random() * 50}%)`;
+      x.fillRect(random() * 1024, random() * 1024, 8 + random() * 40, 8 + random() * 40);
+    }
+    return c;
+  };
+  const boxFace = pattern(5, '#e9e2d0'), wallFace = pattern(9, '#6d8296');
   let tex;
   WebGL2RenderingContext.prototype.makeXRCompatible = async () => {};
   window.XRRay = class { constructor(origin, direction) { this.direction = direction; } };
@@ -81,6 +94,13 @@ function fakePhone() {
       c.fillStyle = '#e9e2d0'; c.beginPath();
       for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = sim.pixel(x * HALF, y * HALF); c.lineTo(p[0] * k, p[1] * k); }
       c.fill();
+      if (!sim.plain) for (const [face, half, D] of [[wallFace, 2.5, WALL], [boxFace, HALF, BOX]]) {
+        const [o, r, d] = [[-half, half], [half, half], [-half, -half]].map(([x, y]) => sim.pixel(x, y, D).map((v) => v * k));
+        c.setTransform((r[0] - o[0]) / 1024, (r[1] - o[1]) / 1024, (d[0] - o[0]) / 1024, (d[1] - o[1]) / 1024, ...o);
+        c.drawImage(face, 0, 0);
+        c.resetTransform();
+      }
+      c.fillStyle = '#d33'; c.fillRect(0, 0, scene.width, 40);
       const gl = this.gl;
       tex ??= gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -110,7 +130,9 @@ function fakePhone() {
   const TWO_FEET = /^(1′ 11 7\/8″|2′ 0″|2′ 1\/8″)$/;
   const set = async (v) => { await page.evaluate((o) => Object.assign(sim, o), v); await page.waitForTimeout(100); };
   const mode = (m) => page.waitForSelector(`#overlay[data-mode="${m}"]`, { state: 'attached' });
-  const take = async () => { await page.click('#shoot'); await mode('still'); };
+  const measured = (p) => p.waitForFunction(() => document.getElementById('length').textContent !== '…');
+  const slide = async (p) => { for (const x of [-0.04, -0.08, -0.12, -0.16, -0.06, 0.04, 0.12, 0]) { await p.evaluate((x) => { sim.x = x; }, x); await p.waitForTimeout(60); } };
+  const take = async () => { await slide(page); await page.click('#shoot'); await mode('still'); await measured(page); };
   const retake = async () => { await page.click('#retake'); await mode('live'); };
   const middle = (i) => page.evaluate((k) => { const r = document.getElementById(`knob${k}`).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, i);
   // Drag line i by its knob until its mark is at a point of the box.
@@ -126,11 +148,14 @@ function fakePhone() {
   await shot('home');
   await page.click('#start');
   await page.waitForSelector('body.in-ar', { state: 'attached' }).catch(async () => { throw new Error(`AR did not start: ${await text('support')} ${errors}`); });
-  await page.waitForTimeout(150);
+  await page.waitForFunction(() => /side to side/.test(document.getElementById('hint').textContent));
+  assert.ok(await page.isDisabled('#shoot'), 'the phone must move first');
+  await slide(page);
   assert.match(await text('hint'), /whole object/);
   await shot('live');
   await page.mouse.click(200, 400); // a tap anywhere takes the picture
   await mode('still');
+  await measured(page);
   assert.equal(await page.evaluate(() => sim.open), 30, 'extra hit tests are closed');
   await shot('still');
   // The phone can now go anywhere: only the picture counts.
@@ -172,6 +197,7 @@ function fakePhone() {
   assert.ok(photo.top[0] > 180 && photo.top[1] < 90, 'photo is right way up');
   const raw = await page.evaluate(async () => { const { listPhotos } = await import('/src/store.js'); return new TextDecoder('latin1').decode(await (await listPhotos())[0].image.arrayBuffer()); });
   assert.ok(raw.slice(0, 40).includes('{"version"') && raw.includes('"evidence"'), 'measurement data travels in the photo');
+  assert.equal(photo.meta.ruler.kind, 'sight');
   assert.equal(photo.meta.ruler.reversed, true);
   assert.equal(photo.meta.camera.projectionMatrix.length, 16);
   await page.click('#flip');
@@ -188,23 +214,23 @@ function fakePhone() {
 
   // Only the wall is detected, through the box, and there is no depth map: feature points must save it.
   await retake();
-  await set({ through: true, depth: false });
-  for (const x of [-0.2, -0.1, 0, 0.1, 0.2, 0]) await set({ x, y: x / 2 });
+  await set({ through: true, depth: false, plain: true });
+  for (const x of [-0.1, -0.2, -0.1, 0, 0.1, 0.2, 0.1, 0]) await set({ x, y: x / 2 });
   await take();
   await drag(0, -HALF, 0);
   await drag(1, HALF, 0);
   assert.match(await text('length'), /^(1′ 11|2′)/);
   assert.match(await text('tolerance'), /6\.\d ft away/);
 
-  // Without detected surfaces or points, the depth map does it.
+  // Without detail, surfaces or points, the depth map alone is not trusted.
   await retake();
-  await set({ planes: false, points: false, through: false, depth: true });
+  await set({ planes: false, points: false, through: false, depth: true, x: 9 }); // the jump clears what was remembered
   await take();
-  await drag(0, -HALF, 0);
-  await drag(1, HALF, 0);
-  assert.match(await text('length'), /^(1′ 11|2′)/);
+  assert.equal(await text('length'), 'Can’t tell');
+  assert.match(await text('hint'), /Retake/);
+  assert.ok(await page.isDisabled('#save'));
   await retake();
-  await set({ planes: true, points: true });
+  await set({ planes: false, points: false, depth: false, plain: false }); // by sight alone from here on
 
   // Held sideways, either way round: left stays left, and the photo is saved wide.
   for (const [roll, up] of [[Math.PI / 2, 'right'], [-Math.PI / 2, 'left']]) {
@@ -227,6 +253,7 @@ function fakePhone() {
     await page.click('#save');
     await page.waitForSelector('#saved:not([hidden])');
     const wide = await latest(`wide-${up}`);
+    assert.equal(wide.meta.ruler.kind, 'sight');
     assert.ok(wide.w > wide.h && wide.meta.ruler.a[0] < wide.meta.ruler.b[0], 'sideways photo is saved wide');
     await retake();
   }
@@ -248,9 +275,11 @@ function fakePhone() {
   await wide.addInitScript(fakePhone);
   await wide.goto(page.url());
   await wide.click('#start');
-  await wide.waitForTimeout(300);
+  await wide.waitForSelector('body.in-ar', { state: 'attached' });
+  await slide(wide);
   await wide.click('#shoot');
   await wide.waitForSelector('#overlay[data-mode="still"][data-up="top"]', { state: 'attached' });
+  await measured(wide);
   await wide.screenshot({ path: path.join(out, 'wide-view.png') });
   const reach = await wide.evaluate(() => ['knob0', 'knob1', 'retake', 'save', 'flip'].map((id) => {
     const r = document.getElementById(id).getBoundingClientRect();

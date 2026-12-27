@@ -162,6 +162,35 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  /** A small grey copy of the camera image, row by row from the top, for matching details between pictures. */
+  grey(texture, width, height) {
+    const gl = this.gl;
+    // Drawn at double size and halved, which averages neighbouring pixels.
+    this.small ??= [2, 1].map((k) => {
+      const fb = gl.createFramebuffer(), rb = gl.createRenderbuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width * k, height * k);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+      return fb;
+    });
+    const [big, small] = this.small;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, big);
+    gl.viewport(0, 0, width * 2, height * 2);
+    this.begin();
+    this.camera(texture);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, small);
+    gl.blitFramebuffer(0, 0, width * 2, height * 2, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, small);
+    const px = this.pixels ??= new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const out = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) for (let x = 0, i = y * width * 4, o = (height - 1 - y) * width; x < width; x++, i += 4) {
+      out[o + x] = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
+    }
+    return out;
+  }
+
   /** Runs `draw` into an antialiased offscreen image and returns it as a canvas. */
   capture(width, height, draw) {
     const gl = this.gl;
