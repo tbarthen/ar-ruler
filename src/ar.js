@@ -3,6 +3,7 @@
 import { matMul, dist, sideways, transformPoint } from './math.js';
 import { howHeld, heldAs, upFromScreen } from './accuracy.js';
 import { through } from './surface.js';
+import { chooseSteps } from './path.js';
 import { Renderer } from './renderer.js';
 
 const GRID = [-0.8, -0.4, 0, 0.4, 0.8].flatMap((x) => [-0.75, -0.45, -0.15, 0.15, 0.45, 0.75].map((y) => [x, y]));
@@ -219,7 +220,7 @@ export class ArCamera {
       depth: depth && this.copyDepth(depth),
     };
     shot.main = look(moved);
-    shot.views = [...this.views];
+    shot.views = chooseSteps(shot.main, this.views);
     shot.sight = this.bySight(shot.main, shot.views);
     this.request = null;
     r.probes?.forEach((p) => p.source.cancel?.());

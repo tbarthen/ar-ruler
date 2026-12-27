@@ -104,6 +104,10 @@ test('recovers the path when early positions have drifted by centimetres', () =>
   });
   const mark = (x) => { const v = [0, 1, 2].map((r) => main.view[r] * x + main.view[r + 8] * 0.03 + main.view[r + 12]); return [P[0] * v[0] / -v[2], P[5] * v[1] / -v[2]]; };
   const measure = (sight) => { const r = locate({ ...main, planes: [], points: [], sight, depth: null }, mark(-HALF), mark(HALF)); return r && dist(r.a, r.b) / (2 * HALF) - 1; };
+  // Standing still before the shot adds pictures that show no distance. On a real phone they led it astray.
+  for (const [age, off] of [[900, 0.003], [500, 0.001], [100, 0.002]]) {
+    views.push({ ...render(camera([0.01 + off, 0.306, 0.05], [0.01 + off, 0, 0]), age), now: main.now - age });
+  }
   const { views: corrected, range } = correctPath(main, views);
   const before = measure(triangulate(main, views)), after = measure(triangulate(main, corrected, range));
   console.log('drift: error before', before, 'after', after);

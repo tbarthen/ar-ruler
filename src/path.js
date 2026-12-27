@@ -9,6 +9,8 @@ import { cross, norm } from './math.js';
 
 const R = 4, SIDE = 2 * R + 1, AREA = SIDE * SIDE;
 const MAX_VIEWS = 14, MAX_DETAILS = 200, ENOUGH = 12;
+const APART = 0.008; // metres between the pictures used: closer ones show no distance
+const SETTLED = 0.03; // metres of movement after which the overall distance is known
 const PIXEL = 0.4; // expected error of a matched detail
 // Expected error of one movement: a fixed part, a share of its length, and a part that grows with time.
 const SHIFT = 0.001, SHARE = 0.03, DRIFT = 0.001; // metres, ratio, metres per root second
@@ -47,6 +49,19 @@ function solve(a, b) {
   return b;
 }
 
+/** The pictures worth using, newest first: each taken a little apart from the one before. */
+export function chooseSteps(main, views) {
+  const steps = [];
+  let from = main.position;
+  for (const v of views.filter((o) => o.now < main.now).sort((a, b) => b.now - a.now)) {
+    if (Math.hypot(...v.position.map((p, i) => p - from[i])) < APART) continue;
+    steps.push(v);
+    from = v.position;
+  }
+  return steps.length <= MAX_VIEWS ? steps
+    : Array.from({ length: MAX_VIEWS }, (_, i) => steps[Math.round(i * (steps.length - 1) / (MAX_VIEWS - 1))]);
+}
+
 /**
  * Returns { views, range }: the views whose place could be corrected, with new `view`, `world` and `position`. Empty if too little detail.
  * `range` is the nearest and farthest detail in metres.
@@ -64,9 +79,7 @@ export function correctPath(main, views) {
   });
   if (details.length < ENOUGH) return { views: [] };
 
-  const past = [...views].filter((v) => v.now < main.now).sort((a, b) => b.now - a.now);
-  const chosen = past.length <= MAX_VIEWS ? past
-    : Array.from({ length: MAX_VIEWS }, (_, i) => past[Math.round(i * (past.length - 1) / (MAX_VIEWS - 1))]);
+  const chosen = chooseSteps(main, views);
   const home = main.position;
   const placed = []; // { v, M, at, turn, shift }: corrected so far; turn and shift are the corrections
 
@@ -121,7 +134,9 @@ export function correctPath(main, views) {
     const base = Math.hypot(...p.at);
     // All details together tell roughly how far off that is: by a few pixels, and in overall distance.
     const some = (known.length ? known : details).filter((_, i, all) => i % Math.ceil(all.length / 50) === 0);
-    const depths = known.length ? [0.75, 0.87, 1, 1.15, 1.33] : Array.from({ length: 28 }, (_, i) => 0.15 * 1.16 ** i);
+    const widest = Math.max(0, ...placed.map((o) => Math.hypot(...pose(o).at)));
+    const open = widest < SETTLED; // the first pictures are too close together to tell the overall distance
+    const depths = known.length ? (open ? [0.4, 0.5, 0.62, 0.77, 0.88, 1, 1.13, 1.3, 1.6, 2, 2.5] : [0.75, 0.87, 1, 1.15, 1.33]) : Array.from({ length: 28 }, (_, i) => 0.15 * 1.16 ** i);
     let best = { score: -1 };
     const vote = (k, sx, sy) => {
       let score = 0;
@@ -132,6 +147,7 @@ export function correctPath(main, views) {
     const { k, sx, sy } = best;
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) vote(k, sx + dx, sy + dy);
     if (best.score / some.length < 0.35) continue;
+    if (open && known.length) { for (const d of known) d.u *= best.k; best.k = 1; }
     for (const d of details) {
       let t = null;
       if (d.u) t = follow(d, v, p, d.u * best.k, best.sx, best.sy, 4);
@@ -165,6 +181,8 @@ export function correctPath(main, views) {
       world: [...norm(M[0]), 0, ...norm(M[1]), 0, ...norm(M[2]), 0, ...position, 1],
     };
   });
+  // If most pictures could not be lined up, the few that were may be lined up wrongly. Then do not guess.
+  if (good.length < Math.max(3, chosen.length / 2)) return { views: [] };
   // Leave out the odd stray at either end.
   const pick = (share) => inverse[Math.floor(share * (inverse.length - 1))];
   return { views: good, range: [1 / pick(0.98), 1 / pick(0.02)] };
