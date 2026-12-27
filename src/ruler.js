@@ -100,11 +100,3 @@ export function buildRuler(m, view, { system, scale }) {
 
   return { vertices: new Float32Array(vertices), labels, length: arLength * scale };
 }
-
-/** Where the zero sits on screen, given both ends in normalized device coordinates. */
-export function zeroSide(ndcA, ndcB, reversed, aspect) {
-  const [z, o] = reversed ? [ndcB, ndcA] : [ndcA, ndcB];
-  const dx = (z[0] - o[0]) * aspect;
-  const dy = z[1] - o[1];
-  return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'bottom' : 'top');
-}

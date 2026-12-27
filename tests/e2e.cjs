@@ -86,44 +86,38 @@ function fakePhone() {
   const shot = (n) => page.screenshot({ path: path.join(out, `${n}.png`) });
   const text = (id) => page.textContent(`#${id}`);
   const HALF = 12 * 0.0254;
-  const place = async (x, y) => {
-    await page.evaluate(([a, b]) => { sim.x = a; sim.y = b; }, [x, y]);
-    await page.waitForTimeout(100);
-    await page.click('#place');
-    await page.waitForFunction(() => document.getElementById('hint').textContent.startsWith('Hold'));
-    await page.waitForFunction(() => !document.getElementById('hint').textContent.startsWith('Hold'));
+  const settle = () => page.waitForTimeout(150);
+  const look = async (x, y) => { await page.evaluate(([a, b]) => { sim.x = a; sim.y = b; }, [x, y]); await settle(); };
+  const placed = (n) => page.waitForSelector(`#overlay[data-placed="${n}"]`, { state: 'attached' });
+  const measure = async (x1, y1, x2, y2, during) => {
+    await look(x1, y1);
+    await page.click('#main');
+    await placed(1);
+    await look(x2, y2);
+    await during?.();
+    await page.click('#main');
+    await placed(2);
+    await look(0, 0);
   };
-  const center = async () => { await page.evaluate(() => { sim.x = 0; sim.y = 0; }); await page.waitForTimeout(150); };
 
   await shot('home');
   await page.click('#start');
   await page.waitForSelector('body.in-ar', { state: 'attached' }).catch(async () => { throw new Error(`AR did not start: ${await text('support')} ${errors}`); });
-  await place(-HALF, HALF);
-  await page.evaluate(() => { sim.x = 0.1; });
-  await page.waitForTimeout(150);
-  await shot('aiming');
-  await place(HALF, HALF);
-  await center();
-  assert.match(await text('reading'), /^(2′ 0″|1′ 11 7\/8″|2′ 0 1\/8″) /);
-  assert.equal(await text('zero'), '0 at left');
-  await page.click('#zero');
-  await page.waitForTimeout(100);
-  assert.equal(await text('zero'), '0 at right');
-  await place(HALF, -HALF);
-  await place(HALF, HALF);
-  await center();
-  await shot('two-rulers');
-  assert.equal(await text('zero'), '0 at top');
-  await page.click('#zero');
-  await page.waitForTimeout(100);
-  assert.equal(await text('zero'), '0 at bottom');
+  await look(0, 0);
+  await shot('first');
+  await measure(-HALF, HALF, HALF, HALF, () => shot('second'));
+  assert.match(await text('length'), /^(2′ 0″|1′ 11 7\/8″|2′ 0 1\/8″)$/);
+  await shot('done');
+  await page.click('#flip');
   await page.click('#units');
-  await page.waitForTimeout(100);
-  assert.match(await text('reading'), /^(60|61)\.\d cm/);
-  await page.click('#photo');
-  await page.waitForSelector('#preview:not([hidden])');
-  await page.waitForTimeout(300);
-  await shot('preview');
+  await settle();
+  assert.match(await text('length'), /^(60|61)\.\d cm$/);
+  // Taking a photo is one tap: it is stored, downloaded and offered for sharing.
+  const downloading = page.waitForEvent('download');
+  await page.click('#main');
+  assert.match((await downloading).suggestedFilename(), /^ruler-.*\.jpg$/);
+  await page.waitForSelector('#saved:not([hidden])');
+  await shot('saved');
   const photo = await page.evaluate(async () => {
     const { listPhotos } = await import('/src/store.js');
     const [p] = await listPhotos();
@@ -131,35 +125,34 @@ function fakePhone() {
     const bmp = await createImageBitmap(p.image);
     const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
     c.drawImage(bmp, 0, 0);
-    return { meta: p.meta, image: await bytes(p.image), clean: await bytes(p.clean), top: [...c.getImageData(bmp.width / 2, 10, 1, 1).data] };
+    return { meta: p.meta, image: await bytes(p.image), top: [...c.getImageData(bmp.width / 2, 10, 1, 1).data] };
   });
   fs.writeFileSync(path.join(out, 'photo.jpg'), Buffer.from(photo.image));
-  fs.writeFileSync(path.join(out, 'clean.jpg'), Buffer.from(photo.clean));
   assert.ok(photo.top[0] > 180 && photo.top[1] < 90, 'photo is right way up');
-  assert.equal(photo.meta.rulers.length, 2);
+  assert.equal(photo.meta.rulers.length, 1);
+  assert.equal(photo.meta.rulers[0].reversed, true);
   assert.equal(photo.meta.camera.projectionMatrix.length, 16);
-  await page.click('#previewClose');
 
-  // Calibration against a known 24 inch edge that AR reads as 2% short.
+  // Typing the true length fixes this ruler exactly and carries over to the next one.
   await page.click('#units');
-  await page.click('#clear');
-  await page.click('#openCalibrate');
-  await shot('calibrate');
-  await page.fill('#customLength', '24');
-  await page.click('#customGo');
-  await place(-HALF / 1.02, 0);
-  await place(HALF / 1.02, 0);
-  assert.match(await text('toast'), /^Calibrated: \+1\./);
-
-  // Height mode: aim off to the side, the point stays on the vertical line.
-  await place(0, -0.4);
-  await page.click('#upright');
-  await place(0.3, 0.3);
-  assert.match(await text('reading'), /^2′ 3/);
+  await page.click('#redo');
+  await placed(0);
+  await measure(-HALF / 1.03, 0, HALF / 1.03, 0);
+  await page.click('#reading');
+  await shot('correct');
+  await page.fill('#feet', '2');
+  await page.click('#correct .primary');
+  await settle();
+  assert.equal(await text('length'), '2′ 0″');
+  assert.equal(await text('tolerance'), '');
+  await page.click('#redo');
+  await placed(0);
+  await measure(-HALF / 1.03, 0, HALF / 1.03, 0);
+  assert.match(await text('length'), /^1′ 11 (5|3|7)\/(8|4)″$/);
 
   await page.evaluate(() => { sim.tracking = false; });
   await page.waitForTimeout(100);
-  assert.match(await text('hint'), /Tracking lost/);
+  assert.match(await text('hint'), /Move slowly/);
   await page.click('#exit');
   await page.waitForSelector('#gallery article');
   await shot('gallery');

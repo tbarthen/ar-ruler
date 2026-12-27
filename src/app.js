@@ -5,25 +5,24 @@ import { savePhoto, listPhotos, deletePhoto } from './store.js';
 const $ = (id) => document.getElementById(id);
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
-const saved = JSON.parse(localStorage.getItem('settings') ?? '{}');
 const settings = {
-  system: saved.system ?? 'imperial',
-  loupe: saved.loupe ?? true,
-  upright: false,
-  style: { flat: false, side: 1, reversed: false },
+  system: 'imperial', reversed: false,
+  ...JSON.parse(localStorage.getItem('settings') ?? '{}'),
   flipCamera: new URLSearchParams(location.search).has('flip'),
 };
-const persist = () => localStorage.setItem('settings', JSON.stringify({ system: settings.system, loupe: settings.loupe }));
+const persist = () => localStorage.setItem('settings', JSON.stringify({ system: settings.system, reversed: settings.reversed }));
 
 let ar = null;
-let reference = null; // { length, name } while calibrating
-let toastTimer;
+let frame = null; // latest status from the AR session
+let busy = false;
+let toastTimer, savedTimer;
 
-function toast(text, ms = 3500) {
+function toast(text) {
+  $('saved').hidden = true;
   $('toast').textContent = text;
   $('toast').hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
 }
 
 // ---- home screen ----
@@ -32,135 +31,105 @@ async function checkSupport() {
   let ok = false;
   try { ok = !!(await navigator.xr?.isSessionSupported('immersive-ar')); } catch { /* unsupported */ }
   $('start').disabled = !ok;
-  $('support').textContent = ok ? ''
-    : 'This needs Chrome on an Android phone with Google Play Services for AR, opened over https.';
+  $('support').textContent = ok ? '' : 'This needs Chrome on an Android phone that supports AR.';
 }
 
 $('start').onclick = async () => {
-  ar = new ArMeasure(settings, { onFrame, onPlaced, onProblem: toast, onEnd });
+  ar = new ArMeasure(settings, { onFrame, onPlaced: () => navigator.vibrate?.(30), onProblem: toast, onEnd });
   $('start').disabled = true;
   try {
     await ar.start($('overlay'));
-    settings.upright = false;
     document.body.classList.add('in-ar');
-    refreshButtons();
   } catch (e) {
     console.error(e);
     onEnd();
-    $('support').textContent = `Could not start AR: ${e.message}`;
+    $('support').textContent = `Could not start: ${e.message}`;
   }
 };
 
 function onEnd() {
-  ar = null;
-  reference = null;
+  ar = frame = null;
   document.body.classList.remove('in-ar');
-  $('calibrate').hidden = $('preview').hidden = true;
+  $('correct').hidden = $('saved').hidden = $('toast').hidden = true;
   $('start').disabled = false;
   showGallery();
 }
 
-// ---- AR screen ----
+// ---- AR screen: one main button that always does the next thing ----
 
 function onFrame(s) {
-  $('crosshair').hidden = !s.tracking;
-  if (!s.tracking) {
-    setText($('hint'), 'Tracking lost. Move slowly over a well-lit, textured area.');
-    setText($('reading'), '');
-    return;
+  frame = s;
+  const done = s.placed === 2;
+  $('overlay').dataset.placed = s.placed ?? 0;
+  $('crosshair').hidden = !s.tracking || done;
+  if (s.crosshair) {
+    $('crosshair').style.left = `${(s.crosshair[0] + 1) * 50}%`;
+    $('crosshair').style.top = `${(1 - s.crosshair[1]) * 50}%`;
   }
-  $('crosshair').style.left = `${(s.crosshair[0] + 1) * 50}%`;
-  $('crosshair').style.top = `${(1 - s.crosshair[1]) * 50}%`;
-  $('crosshair').classList.toggle('ready', !!s.aim);
-  $('place').style.setProperty('--progress', s.sampling ?? 0);
-  $('photo').disabled = !s.canPhoto;
-
-  const what = reference ? reference.name : 'what you’re measuring';
+  $('main').disabled = !(done ? s.canPhoto && !busy : s.ready);
+  $('main').setAttribute('aria-label', done ? 'Take photo' : 'Mark this end');
+  $('main').style.setProperty('--progress', s.sampling ?? 0);
   setText($('hint'),
-    s.sampling !== null ? 'Hold still…'
-      : !s.aim ? (settings.upright && ar.pending ? 'Aim along the vertical line' : 'Move the phone slowly to find the surface')
-      : ar.pending ? `Aim at the other end of ${what}, tap +`
-      : s.current && !reference ? 'Take a photo, or tap + for another ruler'
-      : `Aim at one end of ${what}, tap +`);
-
-  const { system } = settings;
-  setText($('reading'),
-    s.liveLength !== null ? formatLength(s.liveLength, system)
-      : s.current && !reference
-        ? `${formatLength(s.current.length, system)}  (est. ${formatTolerance(s.current.tolerance, system)})` : '');
-  setText($('zero'), s.zero ? `0 at ${s.zero}` : 'Flip 0');
+    !s.tracking ? 'Move slowly'
+      : done ? (s.canPhoto ? '' : 'Chrome isn’t sharing the camera, so photos are off')
+      : s.sampling !== null ? 'Hold still'
+      : !s.ready ? 'Move the phone slowly'
+      : s.placed ? 'Now the other end' : 'Point at one end');
+  if (!done) return;
+  const { length, tolerance } = s.measured;
+  setText($('length'), formatLength(length, settings.system));
+  setText($('tolerance'), tolerance ? formatTolerance(tolerance, settings.system) : '');
+  setText($('units'), settings.system === 'imperial' ? 'cm' : 'ft');
 }
 
-function onPlaced(ruler) {
-  navigator.vibrate?.(30);
-  if (!ruler || !reference) return;
-  const { arLength } = ar.measure(ruler);
-  const accepted = ar.calibration.addReference(reference.length, arLength);
-  const { name } = reference;
-  reference = null;
-  ar.remove(ruler);
-  if (!accepted) return toast(`That didn’t match ${name}, so it wasn’t used. Try again.`, 5000);
-  const percent = (ar.calibration.scale - 1) * 100;
-  toast(`Calibrated: ${percent >= 0 ? '+' : ''}${percent.toFixed(2)}%. Lasts until you exit AR.`, 5000);
-  refreshButtons();
-}
-
-function refreshButtons() {
-  setText($('units'), settings.system === 'imperial' ? 'ft / in' : 'cm / m');
-  setText($('flat'), settings.style.flat ? 'Flat on surface' : 'Facing you');
-  setText($('upright'), settings.upright ? 'Height: on' : 'Height: off');
-  setText($('loupe'), settings.loupe ? 'Zoom: on' : 'Zoom: off');
-  setText($('openCalibrate'), ar?.calibration.count ? 'Calibrated ✓' : 'Calibrate');
-}
-
-const bind = (id, action) => { $(id).onclick = () => { action(); persist(); refreshButtons(); }; };
-// Style buttons change the newest ruler and the default for the next one.
-const restyle = (key, next) => {
-  const target = ar.current ?? settings.style;
-  const value = next(target[key]);
-  settings.style[key] = value;
-  if (ar.current) ar.current[key] = value;
+$('main').onclick = () => (frame?.placed === 2 ? photograph() : ar.place());
+$('redo').onclick = () => { ar.clear(); $('saved').hidden = $('correct').hidden = true; };
+$('exit').onclick = () => ar.stop();
+$('flip').onclick = () => {
+  settings.reversed = ar.ruler.reversed = !ar.ruler.reversed;
+  persist();
 };
-bind('place', () => ar.place());
-bind('undo', () => ar.undo());
-bind('clear', () => ar.clear());
-bind('units', () => { settings.system = settings.system === 'imperial' ? 'metric' : 'imperial'; });
-bind('zero', () => restyle('reversed', (v) => !v));
-bind('side', () => restyle('side', (v) => -v));
-bind('flat', () => restyle('flat', (v) => !v));
-bind('upright', () => { settings.upright = !settings.upright; });
-bind('loupe', () => { settings.loupe = !settings.loupe; });
-bind('exit', () => ar.stop());
-bind('openCalibrate', () => { $('calibrate').hidden = false; });
-bind('cancelCalibrate', () => { $('calibrate').hidden = true; });
-
-function beginCalibration(length, name) {
-  if (ar.pending) ar.undo();
-  settings.upright = false;
-  reference = { length, name };
-  $('calibrate').hidden = true;
-  refreshButtons();
-}
-for (const button of document.querySelectorAll('[data-mm]')) {
-  button.onclick = () => beginCalibration(button.dataset.mm / 1000, button.dataset.name);
-}
-$('customGo').onclick = () => {
-  const length = parseFloat($('customLength').value) * ($('customUnit').value === 'in' ? INCH : 0.01);
-  if (!(length >= 0.05 && length <= 10)) return toast('Enter a length between 2 inches and 30 feet.');
-  beginCalibration(length, 'your reference');
+$('units').onclick = () => {
+  settings.system = settings.system === 'imperial' ? 'metric' : 'imperial';
+  persist();
 };
 
-$('photo').onclick = async () => {
-  $('photo').disabled = true;
+async function photograph() {
+  busy = true;
   try {
     const shot = await ar.takePhoto();
     const photo = { id: shot.meta.takenAt, ...shot };
-    showPreview(photo);
     await savePhoto(photo);
+    download(photo);
+    $('toast').hidden = true;
+    $('savedShare').onclick = () => share(photo);
+    $('saved').hidden = false;
+    clearTimeout(savedTimer);
+    savedTimer = setTimeout(() => { $('saved').hidden = true; }, 8000);
   } catch (e) {
     console.error(e);
     toast(e.message);
   }
+  busy = false;
+}
+
+// Tapping the measurement lets someone who knows the true length type it in.
+$('reading').onclick = () => {
+  const metric = settings.system === 'metric';
+  $('correct').dataset.system = settings.system;
+  for (const id of ['feet', 'inches', 'cm']) $(id).value = '';
+  $('correct').hidden = false;
+  $(metric ? 'cm' : 'feet').focus();
+};
+$('correctCancel').onclick = () => { $('correct').hidden = true; };
+$('correct').onsubmit = (e) => {
+  e.preventDefault();
+  const value = (id) => Number($(id).value) || 0;
+  const length = settings.system === 'metric' ? value('cm') / 100 : (value('feet') * 12 + value('inches')) * INCH;
+  $('correct').hidden = true;
+  if (!length || !ar?.ruler) return;
+  toast(ar.correct(length) ? 'Got it. The next ones will be more accurate too.'
+    : 'That’s too far from what I measured. Tap Redo and try again.');
 };
 
 // ---- photos ----
@@ -180,19 +149,14 @@ function download(photo) {
 async function share(photo) {
   const files = [new File([photo.image], fileName(photo), { type: 'image/jpeg' })];
   if (!navigator.canShare?.({ files })) return download(photo);
-  try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') download(photo); }
+  try {
+    await navigator.share({ files });
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    if (ar) toast('Close the camera, then share it from the first screen.');
+    else download(photo);
+  }
 }
-
-let previewUrl;
-function showPreview(photo) {
-  URL.revokeObjectURL(previewUrl);
-  previewUrl = URL.createObjectURL(photo.image);
-  $('previewImage').src = previewUrl;
-  $('preview').hidden = false;
-  $('previewSave').onclick = () => download(photo);
-  $('previewShare').onclick = () => share(photo);
-}
-$('previewClose').onclick = () => { $('preview').hidden = true; };
 
 let galleryUrls = [];
 async function showGallery() {
@@ -205,12 +169,9 @@ async function showGallery() {
     const url = URL.createObjectURL(photo.image);
     galleryUrls.push(url);
     card.querySelector('img').src = url;
-    const lengths = photo.meta.rulers.map((r) => formatLength(r.length, photo.meta.system)).join(', ');
-    card.querySelector('p').textContent = lengths || 'No ruler';
-    card.querySelector('.save').onclick = () => download(photo);
     card.querySelector('.share').onclick = () => share(photo);
     card.querySelector('.delete').onclick = async () => {
-      if (!confirm('Delete this photo from the app?')) return;
+      if (!confirm('Delete this photo?')) return;
       await deletePhoto(photo.id);
       showGallery();
     };
@@ -220,5 +181,4 @@ async function showGallery() {
 
 checkSupport();
 showGallery();
-refreshButtons();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);

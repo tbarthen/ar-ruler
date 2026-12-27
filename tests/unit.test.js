@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLength, formatTolerance, INCH } from '../src/units.js';
-import { robustPoint, pickHit, uprightPoint, ScaleCalibration, tolerance } from '../src/accuracy.js';
-import { buildRuler, zeroSide } from '../src/ruler.js';
+import { robustPoint, pickHit, uprightPoint, heightAim, ScaleCalibration, tolerance } from '../src/accuracy.js';
+import { buildRuler } from '../src/ruler.js';
 import { cross, dot, dist, inverseRigidPoint, transformPoint } from '../src/math.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
@@ -41,11 +41,14 @@ test('height mode finds the aimed height', () => {
 
 test('long references correct the scale, short ones barely do, wrong ones are refused', () => {
   const card = new ScaleCalibration(), door = new ScaleCalibration();
-  card.addReference(0.0856, 0.0856 / 1.02);
-  door.addReference(2.032, 2.032 / 1.02);
+  card.addReference('a', 0.0856, 0.0856 / 1.02);
+  door.addReference('a', 2.032, 2.032 / 1.02);
   assert.ok(card.scale < 1.002);
   near(door.scale, 1.02, 0.002);
-  assert.equal(door.addReference(2, 1), false);
+  const once = door.scale;
+  door.addReference('a', 2.032, 2.032 / 1.02);
+  assert.equal(door.scale, once);
+  assert.equal(door.addReference('b', 2, 1), false);
   const end = { kind: 'plane', spread: 0.001 };
   assert.ok(tolerance(2, end, end, door) < tolerance(2, end, end, new ScaleCalibration()));
 });
@@ -76,11 +79,13 @@ test('zero label moves to the other end and text is never mirrored', () => {
   }
 });
 
-test('zero side names', () => {
-  assert.equal(zeroSide([-0.5, 0], [0.5, 0], false, 0.5), 'left');
-  assert.equal(zeroSide([-0.5, 0], [0.5, 0], true, 0.5), 'right');
-  assert.equal(zeroSide([0, -0.5], [0, 0.5], false, 0.5), 'bottom');
-  assert.equal(zeroSide([0, -0.5], [0, 0.5], true, 0.5), 'top');
+test('height is recognised without a setting', () => {
+  const up = [0, 1, 0], base = [0, 0, -2], eye = [0, 1.5, 0];
+  near(heightAim(base, up, eye, [0, 0.1, -1], [0, 2, -4], false)[1], 1.7); // wall behind it
+  near(heightAim(base, up, eye, [0, 0, -1], null, false)[1], 1.5); // nothing behind it
+  assert.equal(heightAim(base, up, eye, [0, -0.4, -1], [0, 0, -3.75], false), null); // further along the floor
+  assert.equal(heightAim(base, up, eye, [0.5, 0, -1], [1, 1.5, -2], false), null); // off to the side
+  assert.equal(heightAim(base, [0, 0, 1], eye, [0, 0, -1], [0, 1.5, -2], false), null); // on a wall
 });
 
 test('rigid inverse round-trips', () => {

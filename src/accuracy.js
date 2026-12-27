@@ -35,6 +35,20 @@ export function uprightPoint(base, origin, direction) {
   return [base[0], origin[1] + alongRay * b, base[2]];
 }
 
+/**
+ * Decides without asking whether the user is measuring a height: the first end is on something level,
+ * and they now aim straight above it rather than further along the same surface.
+ * `active` is the previous answer, and widens the zone so it does not flicker.
+ */
+export function heightAim(base, normal, origin, direction, hit, active) {
+  if (Math.abs(normal[1]) < 0.7) return null;
+  if (hit && Math.abs(hit[1] - base[1]) < 0.05) return null;
+  const point = uprightPoint(base, origin, direction);
+  if (!point || point[1] - base[1] < 0.05) return null;
+  const angle = Math.acos(Math.min(1, dot(norm(sub(point, origin)), norm(direction))));
+  return angle < (active ? 0.12 : 0.08) ? point : null;
+}
+
 // Assumed one-sigma errors. These are engineering estimates, not measured on a device.
 export const SIGMA = { plane: 0.003, point: 0.007, upright: 0.005, calibrationAim: 0.003, scale: 0.01 };
 
@@ -44,23 +58,24 @@ export const SIGMA = { plane: 0.003, point: 0.007, upright: 0.005, calibrationAi
  * so a credit card barely moves the scale and a door height nearly fixes it.
  */
 export class ScaleCalibration {
-  constructor() { this.reset(); }
-  reset() {
-    this.precision = 1 / SIGMA.scale ** 2;
-    this.weighted = this.precision;
-    this.count = 0;
+  constructor() { this.references = new Map(); }
+  get precision() {
+    return [...this.references.values()].reduce((t, r) => t + r.precision, 1 / SIGMA.scale ** 2);
   }
-  get scale() { return this.weighted / this.precision; }
+  get scale() {
+    const sum = [...this.references.values()].reduce((t, r) => t + r.precision * r.ratio, 1 / SIGMA.scale ** 2);
+    return sum / this.precision;
+  }
   get sigma() { return 1 / Math.sqrt(this.precision); }
-  /** Returns false, changing nothing, if the reading cannot plausibly be that object. */
-  addReference(known, measured) {
+  /**
+   * `key` identifies the measurement, so correcting it twice replaces the first correction.
+   * Returns false, changing nothing, if the reading cannot plausibly be that length.
+   */
+  addReference(key, known, measured) {
     const ratio = known / measured;
     const sigma = (SIGMA.calibrationAim * Math.SQRT2) / known;
     if (!Number.isFinite(ratio) || Math.abs(ratio - 1) > 0.06 + 2 * sigma) return false;
-    const p = 1 / sigma ** 2;
-    this.precision += p;
-    this.weighted += p * ratio;
-    this.count++;
+    this.references.set(key, { ratio, precision: 1 / sigma ** 2 });
     return true;
   }
 }

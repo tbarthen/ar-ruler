@@ -1,7 +1,7 @@
 // The WebXR session: tracking, aiming, placing points and drawing. Knows nothing about buttons.
-import { dist, sub, len, transformPoint, inverseRigidPoint, matMul, project } from './math.js';
-import { robustPoint, pickHit, uprightPoint, ScaleCalibration, tolerance } from './accuracy.js';
-import { buildRuler, zeroSide } from './ruler.js';
+import { dist, sub, len, transformPoint, inverseRigidPoint, matMul } from './math.js';
+import { robustPoint, pickHit, heightAim, ScaleCalibration, tolerance } from './accuracy.js';
+import { buildRuler } from './ruler.js';
 import { Renderer } from './renderer.js';
 
 const SAMPLES = 30;
@@ -15,7 +15,7 @@ export class ArMeasure {
     this.settings = settings;
     this.cb = callbacks;
     this.calibration = new ScaleCalibration();
-    this.rulers = [];
+    this.ruler = null;
     this.pending = null; // first end of an unfinished ruler
     this.sampling = null;
     this.photoRequest = null;
@@ -53,33 +53,26 @@ export class ArMeasure {
   // ---- actions ----
 
   place() {
-    if (this.sampling) return;
-    if (!this.aim) return this.cb.onProblem('No surface found here yet. Move the phone slowly.');
+    if (this.sampling || this.ruler || !this.aim) return;
     this.sampling = { points: [], kinds: [], start: performance.now(), hit: null, normal: null };
   }
 
-  undo() {
-    if (this.sampling) this.sampling = null;
-    else if (this.pending) { this.release(this.pending); this.pending = null; }
-    else this.remove(this.rulers.at(-1));
-  }
-
+  /** Forget the ruler, finished or not. Calibration stays. */
   clear() {
     this.sampling = null;
-    if (this.pending) { this.release(this.pending); this.pending = null; }
-    while (this.rulers.length) this.remove(this.rulers.at(-1));
+    if (this.pending) this.release(this.pending);
+    if (this.ruler) { this.release(this.ruler.endA); this.release(this.ruler.endB); }
+    this.pending = this.ruler = null;
   }
 
-  remove(ruler) {
-    if (!ruler) return;
-    this.release(ruler.endA);
-    this.release(ruler.endB);
-    this.rulers = this.rulers.filter((r) => r !== ruler);
+  /** The user knows the true length: use it for this ruler and to improve later ones. */
+  correct(length) {
+    if (!this.calibration.addReference(this.ruler, length, this.measure(this.ruler).arLength)) return false;
+    this.ruler.known = length;
+    return true;
   }
 
   release(end) { end.released = true; end.anchor?.delete(); end.anchor = null; }
-
-  get current() { return this.rulers.at(-1) ?? null; }
 
   /** Resolves with { image, clean, meta }. */
   takePhoto() {
@@ -92,8 +85,10 @@ export class ArMeasure {
 
   measure(ruler) {
     const arLength = dist(ruler.endA.world, ruler.endB.world);
-    const length = arLength * this.calibration.scale;
-    return { arLength, length, tolerance: tolerance(length, ruler.endA, ruler.endB, this.calibration) };
+    const length = ruler.known ?? arLength * this.calibration.scale;
+    return {
+      arLength, length, tolerance: ruler.known ? 0 : tolerance(length, ruler.endA, ruler.endB, this.calibration),
+    };
   }
 
   // ---- per frame ----
@@ -132,9 +127,9 @@ export class ArMeasure {
     };
     cam.viewProj = matMul(cam.projection, cam.view);
 
-    for (const r of this.rulers) { this.track(frame, r.endA); this.track(frame, r.endB); }
+    if (this.ruler) { this.track(frame, this.ruler.endA); this.track(frame, this.ruler.endB); }
     if (this.pending) this.track(frame, this.pending);
-    this.aim = this.findAim(frame, cam);
+    this.aim = this.ruler ? null : this.findAim(frame, cam);
     if (this.sampling) this.sample();
 
     // The aiming ray leaves along -z, which is off-centre if the projection is.
@@ -148,52 +143,47 @@ export class ArMeasure {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.layer.framebuffer);
     gl.viewport(vp.x, vp.y, vp.width, vp.height);
     this.renderer.begin();
-    this.drawRulers(cam);
+    this.drawRuler(cam);
     if (this.aim) {
       this.renderer.marker(this.aim.point, this.aim.normal, 0.018 * this.aim.distance, cam.viewProj,
         this.sampling ? [1, 0.8, 0.1, 1] : [1, 1, 1, 0.9]);
       if (this.pending) {
-        const live = { a: this.pending.world, b: this.aim.point, normal: this.pending.normal, ...this.settings.style };
+        const live = { a: this.pending.world, b: this.aim.point, normal: this.pending.normal };
         live.textAxis = this.liveTextAxis;
         if (dist(live.a, live.b) > 0.01) this.renderer.ruler(this.geometry(live, cam), cam.viewProj);
         this.liveTextAxis = live.textAxis;
       }
     }
-    if (image && this.settings.loupe) {
+    if (image && !this.ruler) {
       const h = 0.15, zoom = 4;
       this.renderer.camera(image, {
-        rect: [0, 0.58, h / aspect, h],
+        rect: [0, 0.6, h / aspect, h],
         src: [cross[0], cross[1], h / aspect / zoom, h / zoom],
         loupe: true,
       });
     }
 
-    const c = this.current;
-    const a = c && project(cam.viewProj, c.endA.world);
-    const b = c && project(cam.viewProj, c.endB.world);
     this.cb.onFrame({
       tracking: true,
-      aim: this.aim,
+      ready: !!this.aim,
       crosshair: cross,
       canPhoto: !!image,
       sampling: this.sampling ? this.sampling.points.length / SAMPLES : null,
-      liveLength: this.pending && this.aim
-        ? dist(this.pending.world, this.aim.point) * this.calibration.scale : null,
-      current: c ? this.measure(c) : null,
-      zero: a && b ? zeroSide(a, b, c.reversed, aspect) : null,
+      placed: this.ruler ? 2 : this.pending ? 1 : 0,
+      measured: this.ruler ? this.measure(this.ruler) : null,
     });
   }
 
   geometry(m, cam) {
-    return buildRuler(m, cam, { system: this.settings.system, scale: this.calibration.scale });
+    return buildRuler(m, cam, { system: this.settings.system, scale: m.known ? m.known / dist(m.a, m.b) : this.calibration.scale });
   }
 
-  drawRulers(cam) {
-    for (const r of this.rulers) {
-      r.a = r.endA.world;
-      r.b = r.endB.world;
-      this.renderer.ruler(this.geometry(r, cam), cam.viewProj);
-    }
+  drawRuler(cam) {
+    const r = this.ruler;
+    if (!r) return;
+    r.a = r.endA.world;
+    r.b = r.endB.world;
+    this.renderer.ruler(this.geometry(r, cam), cam.viewProj);
   }
 
   /** Follow the anchor, so the point moves with ARCore's corrections to its map. */
@@ -206,13 +196,6 @@ export class ArMeasure {
   }
 
   findAim(frame, cam) {
-    if (this.pending && this.settings.upright) {
-      const forward = [-1, -1, -1].map((s, i) => s * cam.view[2 + i * 4]);
-      const point = uprightPoint(this.pending.world, cam.position, forward);
-      return point && {
-        point, kind: 'upright', normal: this.pending.normal, distance: dist(point, cam.position), hit: null,
-      };
-    }
     const read = (kind) => {
       const hit = this.sources[kind] && frame.getHitTestResults(this.sources[kind])[0];
       const m = hit?.getPose(this.space)?.transform.matrix;
@@ -220,7 +203,12 @@ export class ArMeasure {
       const point = [m[12], m[13], m[14]];
       return { point, normal: [m[4], m[5], m[6]], kind, hit, distance: len(sub(point, cam.position)) };
     };
-    return pickHit(read('plane'), read('point'));
+    const aim = pickHit(read('plane'), read('point'));
+    if (!this.pending) return aim;
+    const { world: base, normal } = this.pending;
+    const forward = [-cam.view[2], -cam.view[6], -cam.view[10]];
+    const point = heightAim(base, normal, cam.position, forward, aim?.point, this.aim?.kind === 'upright');
+    return point ? { point, kind: 'upright', normal, hit: null, distance: dist(point, cam.position) } : aim;
   }
 
   sample() {
@@ -242,19 +230,18 @@ export class ArMeasure {
     if (!this.pending) {
       this.pending = end;
       this.attach(end, s.hit);
-      return this.cb.onPlaced(null);
+      return this.cb.onPlaced();
     }
     if (dist(this.pending.world, point) < 0.01) {
       return this.cb.onProblem('That is the same spot. Aim at the other end.');
     }
     this.attach(end, s.hit);
-    const ruler = {
+    this.ruler = {
       endA: this.pending, endB: end, a: this.pending.world, b: end.world,
-      normal: this.pending.normal, ...this.settings.style,
+      normal: this.pending.normal, reversed: this.settings.reversed,
     };
     this.pending = null;
-    this.rulers.push(ruler);
-    this.cb.onPlaced(ruler);
+    this.cb.onPlaced();
   }
 
   attach(end, hit) {
@@ -272,7 +259,7 @@ export class ArMeasure {
     const { width, height } = view.camera;
     const k = Math.max(1, Math.min(2, 2560 / Math.max(width, height)));
     const w = Math.round(width * k), h = Math.round(height * k);
-    const shot = this.renderer.capture(w, h, () => { this.renderer.camera(image); this.drawRulers(cam); });
+    const shot = this.renderer.capture(w, h, () => { this.renderer.camera(image); this.drawRuler(cam); });
     const clean = this.renderer.capture(width, height, () => this.renderer.camera(image));
     const meta = {
       version: 1,
@@ -281,9 +268,9 @@ export class ArMeasure {
       camera: { width, height, projectionMatrix: [...cam.projection], viewMatrix: [...cam.view] },
       system: this.settings.system,
       scale: this.calibration.scale,
-      rulers: this.rulers.map((r) => ({
+      rulers: [this.ruler].filter(Boolean).map((r) => ({
         a: r.endA.world, b: r.endB.world, normal: [...r.normal],
-        flat: r.flat, side: r.side, reversed: r.reversed, ...this.measure(r),
+        reversed: r.reversed, ...this.measure(r),
       })),
     };
     const blob = (c, q) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Could not save the image'))), 'image/jpeg', q));

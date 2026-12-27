@@ -17,8 +17,12 @@ If photos or the zoom circle appear upside down on a device, open the app with `
 - Each point averages about 30 readings, with outliers dropped, and is refused if the phone moved too much.
 - Detected planes are preferred over single feature points.
 - Points are attached to anchors, so they follow ARCore's corrections.
-- Calibrating against a known length corrects the session's scale error. References are weighted by length, so long ones count most. It resets with each session because the error does too.
-- The "est. ±" figure comes from assumed error sizes (`SIGMA`), not from device measurements. Tune it by comparing with a tape measure.
+- Tapping a measurement and typing its true length corrects that ruler and the session's scale error. Corrections are weighted by length, so long ones count most. It resets with each session because the error does too.
+- The "±" figure comes from assumed error sizes (`SIGMA`), not from device measurements. Tune it by comparing with a tape measure.
+
+## Interface rule
+
+One main button always does the next thing: mark one end, mark the other, take the photo. Prefer working something out (such as when a height is being measured, `heightAim`) over adding a control for it.
 
 ## Layout
 
