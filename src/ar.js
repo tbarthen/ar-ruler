@@ -19,9 +19,10 @@ const SLIDE = 0.1; // metres the phone must have moved sideways before a picture
 const WAIT_MS = 900; // longest wait for the phone to be still after the tap
 
 export class ArCamera {
-  /** callbacks: onFrame(status), onProblem(text), onEnd() */
+  /** callbacks: onFrame(status), onProblem(text), onEnd(). `slide`: metres to move sideways before each picture. */
   /** `screenAngle` is how far the phone had turned its display, or null if it never does. */
-  constructor({ up, flipCamera, screenAngle }, callbacks) {
+  constructor({ up, flipCamera, screenAngle, slide = SLIDE }, callbacks) {
+    this.slide = slide;
     this.held = { up: screenAngle === null ? up : upFromScreen(screenAngle), facing: null };
     this.certain = screenAngle !== null;
     this.flipCamera = flipCamera;
@@ -191,10 +192,12 @@ export class ArCamera {
       else if (moved < 0.6 * last.speed && dist(last.position, position) < VIEW_GAP / 3) this.views[this.views.length - 1] = look(moved);
       if (this.views.length > VIEW_MAX) this.views.shift();
     }
-    const slid = Math.max(0, ...this.views.map((v) => sideways(world, v.position)));
-    const strayed = Math.max(0, ...this.views.map((v) => dist(v.position, position)));
+    // Only pictures looking the same way count: turning to another wall is not sliding.
+    const alike = this.views.filter((v) => v.world[8] * world[8] + v.world[9] * world[9] + v.world[10] * world[10] > 0.85);
+    const slid = Math.max(0, ...alike.map((v) => sideways(world, v.position)));
+    const strayed = Math.max(0, ...alike.map((v) => dist(v.position, position)));
     this.cb.onFrame({
-      tracking: true, ready: slid >= SLIDE, wrongWay: strayed > SLIDE && slid < 0.6 * strayed, up: this.held.up, busy: !!this.request,
+      tracking: true, ready: slid >= this.slide, wrongWay: strayed > this.slide && slid < 0.6 * strayed, up: this.held.up, busy: !!this.request,
       status: `moved ${Math.round(slid * 100)} cm · pictures ${this.views.length} · camera ${view.camera ? 'yes' : 'no'}`,
     });
 

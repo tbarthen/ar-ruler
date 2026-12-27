@@ -102,7 +102,7 @@ function fakePhone() {
       }
       c.fillStyle = '#d33'; c.fillRect(0, 0, scene.width, 40);
       const gl = this.gl;
-      tex ??= gl.createTexture();
+      if (tex?.gl !== gl) tex = Object.assign(gl.createTexture(), { gl }); // each session has its own context
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scene);
@@ -281,6 +281,38 @@ function fakePhone() {
   await page.click('#exit');
   await page.waitForSelector('#gallery article');
   await shot('gallery');
+
+  // A room: no ruler, each photo saves itself, and the next wall needs its own slide.
+  await set({ tracking: true, planes: false, points: false, depth: false, plain: false, x: 0, roll: 0 });
+  await page.click('#startRoom');
+  await page.waitForFunction(() => /Face a wall/.test(document.getElementById('hint').textContent));
+  assert.ok(await page.isHidden('#done'));
+  for (let wall = 1; wall <= 2; wall++) {
+    await slide(page);
+    await set({ x: -0.1 });
+    await page.waitForFunction(() => !document.getElementById('shoot').disabled);
+    if (wall === 1) await shot('room-live');
+    await page.click('#shoot');
+    await page.waitForFunction((n) => document.getElementById('done').textContent === `Done · ${n}`, wall);
+    await mode('live');
+    await page.waitForFunction((n) => document.getElementById('hint').textContent === `Photo ${n} saved`, wall);
+    await page.waitForFunction(() => /next wall/.test(document.getElementById('hint').textContent));
+    assert.ok(await page.isDisabled('#shoot'), 'the next wall needs a new slide');
+  }
+  await shot('room-next');
+  await page.click('#done');
+  await page.waitForSelector('#gallery .room img');
+  await shot('room-card');
+  assert.match(await page.textContent('#gallery .room b'), /2 photos/);
+  const walls = await page.evaluate(async () => { const { listPhotos } = await import('/src/store.js'); return (await listPhotos()).filter((p) => p.meta.room).map((p) => p.meta); });
+  assert.equal(new Set(walls.map((w) => w.room.id)).size, 1);
+  assert.deepEqual(walls.map((w) => w.room.wall), [2, 1]);
+  assert.ok(walls.every((w) => !w.ruler && w.pictures.length > 4 && w.evidence.sightCount > 25), 'no ruler, but the measurement data');
+  // Measuring one thing still has its ruler afterwards.
+  await page.click('#start');
+  await take();
+  assert.ok(await page.isVisible('#reading'));
+  await page.click('#exit');
 
   // Phones that turn the AR view itself: a wide screen, with everything level and within reach.
   const wide = await context.newPage();

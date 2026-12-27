@@ -5,10 +5,16 @@ button, input { font: inherit; color: inherit; border: 0; border-radius: 14px; p
 button:disabled { opacity: .4; }
 button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 #home { max-width: 560px; margin: auto; padding: 24px 20px; }
-#start { width: 100%; font-size: 30px; min-height: 38vh; border-radius: 28px; }
+#modes { display: grid; gap: 14px; }
+#modes button { font-size: 30px; min-height: 24vh; border-radius: 28px; }
+#modes small { display: block; font-size: 17px; font-weight: 500; opacity: .75; }
 #support { color: #ffb4a8; }
 #gallery { display: grid; gap: 24px; }
 #gallery img { width: 100%; border-radius: 14px; display: block; margin-bottom: 8px; }
+#gallery .room { background: #1b1e27; border-radius: 18px; padding: 16px; }
+#gallery .room p { margin: 4px 0 12px; font-size: 16px; opacity: .8; }
+#gallery .room section { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#gallery .room .delete { width: 100%; margin-top: 8px; background: none; opacity: .7; }
 #gallery div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 #overlay { display: none; }
@@ -16,6 +22,7 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 .in-ar #home { display: none; }
 .in-ar #overlay { display: block; position: fixed; inset: 0; }
 #overlay[data-mode="live"] .still, #overlay[data-mode="still"] .live { display: none; }
+#overlay.room .still:not(#photo) { display: none; }
 #overlay > *, footer { position: absolute; }
 #overlay > button, footer button, #hint { background: rgba(18, 20, 26, .82); }
 #overlay button.primary { background: #ffdb40; }
@@ -40,6 +47,7 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 #saved button { background: #ffdb40; }
 #shoot { left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); width: 100px; height: 100px; margin-left: -50px; border-radius: 50%; padding: 0; font-size: 38px; }
 #overlay > #shoot { background: radial-gradient(#ffdb40 58%, rgba(255, 255, 255, .85) 59%); }
+#done { right: 14px; top: max(14px, env(safe-area-inset-top)); }
 footer { left: 14px; right: 14px; bottom: max(24px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 10px; }
 footer button { padding-inline: 6px; min-height: 60px; }
 /* Phone held sideways while the screen stays upright. */

@@ -11,10 +11,16 @@
 </head>
 <body>
 <main id="home">
-  <button id="start" class="primary" disabled>Measure</button>
+  <div id="modes">
+    <button id="start" class="primary" disabled>Measure<small>one thing</small></button>
+    <button id="startRoom" class="primary" disabled>Room<small>every wall</small></button>
+  </div>
   <p id="support" role="status"></p>
   <section id="gallery" aria-label="Photos"></section>
 </main>
+<template id="roomCard">
+  <article class="room"><b></b><p>Send these to Claude to get a floor plan and design ideas.</p><section></section><div><button class="share primary">Share all</button><button class="download">Download all</button></div><button class="delete">Delete room</button></article>
+</template>
 <template id="photoCard">
   <article><img alt="Photo with ruler"><div><button class="share">Share</button><button class="delete">Delete</button></div></article>
 </template>
@@ -33,6 +39,7 @@
   <div id="toast" class="note" role="status" hidden></div>
   <div id="saved" class="note" role="status" hidden>Photo saved <button id="savedShare">Share</button></div>
   <button id="shoot" class="live" aria-label="Take the picture" disabled>📷</button>
+  <button id="done" class="live" hidden></button>
   <footer class="still"><button id="retake">Retake</button><button id="save" class="primary">Save</button><button id="flip">Flip 0</button></footer>
   <form id="correct" hidden>
     <label for="feet">Know the real length?</label>

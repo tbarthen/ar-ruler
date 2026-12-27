@@ -17,7 +17,9 @@ const persist = () => localStorage.setItem('settings', JSON.stringify({ system: 
 let ar = null;
 let still = null;
 let calibration;
+let room = null; // { id, count, notice } while photographing a room, else null
 let readyAt = 0; // last time there was a surface to measure
+const PLAIN = 25; // fewer details than this in a wall are too few to place it
 let toastTimer, savedTimer, hintTimer;
 
 function toast(text) {
@@ -33,17 +35,25 @@ function toast(text) {
 async function checkSupport() {
   let ok = false;
   try { ok = !!(await navigator.xr?.isSessionSupported('immersive-ar')); } catch { /* unsupported */ }
-  $('start').disabled = !ok;
+  $('start').disabled = $('startRoom').disabled = !ok;
   $('support').textContent = ok ? '' : 'This needs Chrome on an Android phone that supports AR.';
 }
 
-$('start').onclick = async () => {
+const ROOM_SLIDE = 0.2; // walls are far away, so they need a longer slide than a thing does
+
+$('start').onclick = () => begin(null);
+$('startRoom').onclick = () => begin({ id: new Date().toISOString(), count: 0 });
+
+async function begin(newRoom) {
+  room = newRoom;
+  $('overlay').classList.toggle('room', !!room);
+  showDone();
   calibration = new ScaleCalibration();
   // The phone already knows how it is held if it turns this page. If it never has, rotation is locked.
   const angle = screen.orientation?.angle ?? 0;
   if (angle && !settings.turns) { settings.turns = true; persist(); }
-  ar = new ArCamera({ ...settings, screenAngle: settings.turns ? angle : null }, { onFrame, onProblem: toast, onEnd });
-  $('start').disabled = true;
+  ar = new ArCamera({ ...settings, screenAngle: settings.turns ? angle : null, slide: room ? ROOM_SLIDE : undefined }, { onFrame, onProblem: toast, onEnd });
+  $('start').disabled = $('startRoom').disabled = true;
   try {
     await ar.start($('overlay'));
     readyAt = performance.now();
@@ -55,13 +65,20 @@ $('start').onclick = async () => {
     $('support').textContent = e.name === 'NotSupportedError' || e.name === 'NotAllowedError'
       ? 'The camera couldn’t start. Allow camera access for this site, then try again.' : `Could not start: ${e.message}`;
   }
-};
+}
+
+function showDone() {
+  $('done').hidden = !room?.count;
+  $('exit').hidden = !$('done').hidden; // they do the same, so show one
+  setText($('done'), `Done · ${room?.count ?? 0}`);
+}
+$('done').onclick = () => ar.stop();
 
 function onEnd() {
   ar = null;
   document.body.classList.remove('in-ar');
   $('toast').hidden = true;
-  $('start').disabled = false;
+  $('start').disabled = $('startRoom').disabled = false;
   showGallery();
 }
 
@@ -88,9 +105,12 @@ function onFrame(s) {
   const stuck = now - readyAt;
   $('shoot').disabled = !s.ready || s.busy;
   setText($('hint'), s.busy ? 'Hold still'
+    : now < room?.notice?.until ? room.notice.text
     : !s.tracking ? 'Move slowly'
-    : stuck > 300 ? (s.wrongWay ? 'Slide sideways, not closer or farther' : 'Slide the phone side to side')
-    : 'Fit the whole object in view, then tap');
+    : stuck > 300 ? (s.wrongWay ? 'Slide sideways, not closer or farther'
+      : !room ? 'Slide the phone side to side'
+      : room.count ? 'Turn to the next wall, then step sideways' : 'Face a wall, then step sideways')
+    : room ? 'Now tap to take this wall' : 'Fit the whole object in view, then tap');
   setText($('status'), stuck > 10000 ? s.status ?? 'not tracking' : '');
 }
 
@@ -101,12 +121,13 @@ async function shoot() {
   try {
     const shot = await ar.freeze();
     still ??= new Still($('photo'));
-    still.open(shot, settings, calibration);
+    still.open(shot, settings, calibration, !!room);
     navigator.vibrate?.(30);
     holding(shot.up);
     setText($('status'), '');
-    setText($('hint'), 'Measuring…');
+    setText($('hint'), room ? 'Saving…' : 'Measuring…');
     show('still');
+    if (room) return await keepWall(shot);
     refresh();
     if (!await still.ready()) return;
     setText($('hint'), still.found ? 'Drag the red lines to the edges' : 'Tap Retake, and slide the phone side to side over it');
@@ -118,6 +139,23 @@ async function shoot() {
   }
 }
 $('shoot').onclick = shoot;
+
+/** Room: saves the picture by itself and goes straight on to the next wall. */
+async function keepWall(shot) {
+  try {
+    if (!await still.ready()) return;
+    const made = await still.export();
+    made.meta.room = { id: room.id, wall: room.count + 1 };
+    await savePhoto({ id: made.meta.takenAt, ...made });
+    room.count++;
+    showDone();
+    const plain = shot.sight.length < PLAIN;
+    room.notice = { text: plain ? 'Too plain to measure. Tape up printed paper and take it again' : `Photo ${room.count} saved`, until: performance.now() + (plain ? 6000 : 1500) };
+  } finally {
+    readyAt = performance.now() - 1000; // straight to what to do next
+    if (ar) show('live');
+  }
+}
 
 // ---- still: two lines to drag ----
 
@@ -143,6 +181,7 @@ let drag = null;
 $('picture').onpointerdown = (e) => {
   if (!e.isPrimary) return;
   if ($('overlay').dataset.mode === 'live') return shoot();
+  if (room) return;
   $('picture').setPointerCapture(e.pointerId);
   $('correct').hidden = $('saved').hidden = true;
   // Anywhere will do: the nearer line follows the finger's movement.
@@ -222,7 +261,7 @@ $('correct').onsubmit = (e) => {
 
 // ---- photos ----
 
-const fileName = (photo) => `ruler-${photo.id.slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
+const fileName = (photo) => `${photo.meta.room ? `room-wall-${photo.meta.room.wall}` : 'ruler'}-${photo.id.slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
 
 function download(photo) {
   const a = document.createElement('a');
@@ -234,9 +273,9 @@ function download(photo) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
-async function share(photo) {
-  const files = [new File([photo.image], fileName(photo), { type: 'image/jpeg' })];
-  if (!navigator.canShare?.({ files })) return download(photo);
+async function share(...photos) {
+  const files = photos.map((photo) => new File([photo.image], fileName(photo), { type: 'image/jpeg' }));
+  if (!navigator.canShare?.({ files })) return photos.forEach(download);
   try {
     await navigator.share({ files });
   } catch (e) {
@@ -251,7 +290,32 @@ async function showGallery() {
   try { photos = await listPhotos(); } catch (e) { console.error(e); }
   galleryUrls.forEach((u) => URL.revokeObjectURL(u));
   galleryUrls = [];
-  $('gallery').replaceChildren(...photos.map((photo) => {
+  const rooms = new Map();
+  const single = photos.filter((photo) => {
+    const id = photo.meta.room?.id;
+    if (id) rooms.set(id, [photo, ...(rooms.get(id) ?? [])]); // newest come first, so this puts wall 1 first
+    return !id;
+  });
+  const roomCards = [...rooms.values()].map((walls) => {
+    const card = $('roomCard').content.cloneNode(true);
+    card.querySelector('b').textContent = `Room · ${walls.length} photo${walls.length > 1 ? 's' : ''}`;
+    card.querySelector('section').append(...walls.map((photo) => {
+      const image = document.createElement('img');
+      image.src = URL.createObjectURL(photo.image);
+      image.alt = `Wall ${photo.meta.room.wall}`;
+      galleryUrls.push(image.src);
+      return image;
+    }));
+    card.querySelector('.share').onclick = () => share(...walls);
+    card.querySelector('.download').onclick = () => walls.forEach(download);
+    card.querySelector('.delete').onclick = async () => {
+      if (!confirm('Delete this room’s photos?')) return;
+      for (const photo of walls) await deletePhoto(photo.id);
+      showGallery();
+    };
+    return card;
+  });
+  $('gallery').replaceChildren(...roomCards, ...single.map((photo) => {
     const card = $('photoCard').content.cloneNode(true);
     const url = URL.createObjectURL(photo.image);
     galleryUrls.push(url);

@@ -13,10 +13,10 @@ export class Still {
     this.texture = this.gl.createTexture();
   }
 
-  /** settings: { system, reversed } is read live. */
-  open(shot, settings, calibration) {
+  /** settings: { system, reversed } is read live. `plain`: only the picture, no ruler. */
+  open(shot, settings, calibration, plain = false) {
     shot.sighting = true;
-    Object.assign(this, { shot, settings, calibration, ratio: null, textAxis: undefined, found: null });
+    Object.assign(this, { shot, settings, calibration, plain, ratio: null, textAxis: undefined, found: null });
     const gl = this.gl, { width, height } = shot.picture;
     const k = Math.max(1, Math.min(2, 2560 / Math.max(width, height)));
     this.canvas.width = Math.round(width * k);
@@ -64,7 +64,7 @@ export class Still {
   }
 
   update() {
-    this.found = this.shot.sighting ? null : locate(this.shot, ...this.marks);
+    this.found = this.plain || this.shot.sighting ? null : locate(this.shot, ...this.marks);
     this.draw();
   }
 
