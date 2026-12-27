@@ -100,7 +100,7 @@ function holding(up) {
 
 const STEPS = {
   thing: ['Slide the phone sideways', 'Point at the thing you want to measure. Then slide the phone slowly to one side, about a hand’s width.\n\nThis is how the app sees how far away it is. A green bar shows when it’s enough.'],
-  wall: ['1. Take the wall', 'Fit the whole wall in view, corners too.\n\nThen tap.'],
+  wall: ['1. Take the wall', 'Fit the whole wall in view, corners too. Turn the phone sideways if that fits better.\n\nThen tap.'],
   side: ['2. Take one step sideways', 'Got the picture! Now keep pointing at the same wall and take one step to the left or right.\n\nThis is how the app measures the wall. A green bar shows when it’s enough.'],
   turn: ['3. Turn to the next wall', 'That wall is saved. Do the same for each wall: tap, then step sideways.\n\nTap Done when you’ve been all the way round.'],
 };

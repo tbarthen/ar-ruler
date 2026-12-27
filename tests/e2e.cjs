@@ -298,6 +298,19 @@ function fakePhone() {
   await page.click('#startRoom');
   const step = async (t) => { await page.waitForFunction((t) => !document.getElementById('step').hidden && document.querySelector('#step b').textContent.startsWith(t), t); await shot(`step-${t[0]}`); await page.click('#step button'); };
   const hint = (t) => page.waitForFunction((t) => document.getElementById('hint').textContent === t, t);
+  // The way out is there on a step's screen too, and turning the phone turns its words.
+  await page.waitForSelector('#step');
+  await page.click('#exit');
+  await page.waitForSelector('#home', { state: 'visible' });
+  await page.click('#startRoom');
+  await page.waitForSelector('#step');
+  await set({ roll: Math.PI / 2 });
+  await page.waitForFunction(() => /left|right/.test(document.getElementById('overlay').dataset.up));
+  await shot('step-turned');
+  const turnedCard = await page.locator('#step > div').boundingBox();
+  assert.ok(turnedCard.x >= 0 && turnedCard.x + turnedCard.width <= 412, 'a step fits when the phone is turned');
+  await set({ roll: 0 });
+  await page.waitForFunction(() => document.getElementById('overlay').dataset.up === 'top');
   await step('1. Take the wall');
   assert.ok(await page.isHidden('#done'));
   for (let wall = 1; wall <= 2; wall++) {
@@ -368,6 +381,19 @@ function fakePhone() {
   await wide.setViewportSize({ width: 915, height: 412 });
   await wide.addInitScript(fakePhone);
   await wide.goto(page.url());
+  await wide.click('#start');
+  await wide.waitForSelector('body.in-ar', { state: 'attached' });
+  await wide.evaluate(() => { document.querySelector('#step').hidden = true; });
+  await wide.click('#exit');
+  await wide.click('#startRoom');
+  await wide.waitForSelector('#step');
+  await wide.click('#step button');
+  await wide.click('#shoot');
+  await wide.waitForFunction(() => /^2/.test(document.querySelector('#step b').textContent));
+  const card = await wide.locator('#step > div').boundingBox();
+  assert.ok(card.y >= 0 && card.y + card.height <= 412, 'a step fits a wide screen');
+  await wide.screenshot({ path: path.join(out, 'wide-step.png') });
+  await wide.click('#exit');
   await wide.click('#start');
   await wide.waitForSelector('body.in-ar', { state: 'attached' });
   await slide(wide);

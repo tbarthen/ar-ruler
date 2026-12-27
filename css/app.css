@@ -59,15 +59,18 @@ footer button { padding-inline: 6px; min-height: 60px; }
 #correct div { display: flex; gap: 10px; align-items: center; } #correct input, #correct button { flex: 1; min-width: 0; width: 0; }
 #correct[data-system="metric"] .imperial, #correct[data-system="imperial"] .metric { display: none; }
 /* One step at a time: covers everything until OK. */
-#overlay > #step { inset: 0; z-index: 4; background: #000; display: grid; place-items: center; }
-#step > div { width: min(86vw, 440px); text-align: center; font-size: 21px; }
+#overlay > #step { inset: 0; z-index: 4; background: #000; }
+#exit, #done { z-index: 5; } /* always a way out, also from a step */
+#step > div { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(86vw, 440px); text-align: center; font-size: 21px; }
 #step b { font-size: 32px; line-height: 1.2; }
 #step p { margin: 18px 0 30px; white-space: pre-line; }
 #step button { width: 100%; min-height: 72px; font-size: 26px; border-radius: 20px; }
-#overlay[data-up="right"] #step > div { transform: rotate(90deg); width: min(70vh, 560px); }
-#overlay[data-up="left"] #step > div { transform: rotate(-90deg); width: min(70vh, 560px); }
+#overlay[data-up="right"] #step > div { transform: translate(-50%, -50%) rotate(90deg); width: min(70vh, 560px); }
+#overlay[data-up="left"] #step > div { transform: translate(-50%, -50%) rotate(-90deg); width: min(70vh, 560px); }
 /* Phones that turn the AR view itself. */
 @media (orientation: landscape) {
+  #step > div { width: min(72vw, 640px); }
+  #step p { margin: 12px 0 18px; }
   #overlay #hint { top: 76px; bottom: auto; }
   footer { bottom: 12px; }
   footer button { min-height: 48px; }

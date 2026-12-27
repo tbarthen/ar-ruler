@@ -208,7 +208,7 @@ export class ArCamera {
     }
     // Only pictures looking the same way count: turning to another wall is not sliding.
     const from = this.after?.shot ?? { world, position };
-    const alike = this.views.filter((v) => [8, 9, 10].reduce((sum, i) => sum + v.world[i] * from.world[i], 0) > this.need.alike);
+    const alike = this.views.filter((v) => (!this.after || v.width === this.after.shot.main.width) && [8, 9, 10].reduce((sum, i) => sum + v.world[i] * from.world[i], 0) > this.need.alike);
     const slid = Math.max(0, ...alike.map((v) => sideways(from.world, v.position)));
     const strayed = Math.max(0, ...alike.map((v) => dist(v.position, from.position)));
     this.enough = slid >= this.need.slide * (this.enough ? KEEP : 1);
