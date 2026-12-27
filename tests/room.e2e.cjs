@@ -10,6 +10,7 @@ const server = http.createServer((q, r) => {
   r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f));
 });
 
+const PHONE = 'Mozilla/5.0 (Linux; Android 15; Pixel) Chrome/150 Mobile';
 function fakePhone() {
   // Stands 1.45 m above the floor of a turned room, 3.9 by 3.4 by 2.44 m.
   const T = 0.4, W = 3.9, D = 3.4, H = 2.44, EYE = 1.45;
@@ -38,7 +39,7 @@ function fakePhone() {
 (async () => {
   await new Promise((r) => server.listen(0, r));
   const base = `http://localhost:${server.address().port}/`, browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const errors = [], context = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
+  const errors = [], context = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, userAgent: PHONE, permissions: ['clipboard-read', 'clipboard-write'] });
   await context.addInitScript(fakePhone);
   const page = await context.newPage(); page.setDefaultTimeout(25000);
   page.on('pageerror', (e) => errors.push(e.stack)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -68,8 +69,8 @@ function fakePhone() {
     // ---- questions ----
     await page.fill('#roomName', 'Our place: upstairs'); await click('#askNext'); await click('[data-bed=queen]'); await click('#askNext'); await click('[data-more="thing.tall"]'); await click('#askNext');
     // Measure the tall dresser, 1.06 m wide, 0.48 deep and 1.32 high: too high to look down on, so its back is marked at the floor.
-    const box = async (name, h, up) => { await click(`[data-measure=${name}]`); await click('.step [data-do=ok]'); await page.waitForFunction(() => /Now the/.test(document.querySelector('.step h2').textContent)); await shot(`piece-${name}`); await click('.step [data-do=ok]'); await mark(0.6, 2.5, 0); await mark(1.66, 2.5, 0); await mark(1.66, 2.5, h); assert.match(await text('.hint'), up ? /on top/ : /at the floor/); await page.evaluate((p) => sim.aim(...p), [1.66, 2.98, up ? h : 0]); await wait(250); await shot(`piece-${name}-2`); await mark(1.66, 2.98, up ? h : 0); await wait(200); };
-    await box('tall', 1.32, false); await box('low', 0.76, true); await shot('sizes'); await click('[data-type=nightstand]'); await click('[data-less="piece.nightstand.w"]'); await click('#askNext'); await shot('now'); await click('#askNext'); await ready();
+    const measure = async (name, h, up) => { await click(`[data-measure=${name}]`); await click('.step [data-do=ok]'); await page.waitForFunction(() => /Now the/.test(document.querySelector('.step h2').textContent)); await shot(`piece-${name}`); await click('.step [data-do=ok]'); await mark(0.6, 2.5, 0); await mark(1.66, 2.5, 0); await mark(1.66, 2.5, h); assert.match(await text('.hint'), up ? /on top/ : /at the floor/); await page.evaluate((p) => sim.aim(...p), [1.66, 2.98, up ? h : 0]); await wait(250); await shot(`piece-${name}-2`); await mark(1.66, 2.98, up ? h : 0); await wait(200); };
+    await measure("tall", 1.32, false); await measure("low", 0.76, true); await shot('sizes'); await click('[data-type=nightstand]'); await click('[data-less="piece.nightstand.w"]'); await click('#askNext'); await shot('now'); await click('#askNext'); await ready();
     let [room] = await rooms(); const near = (a, b, t = 1) => assert.ok(Math.abs(a - b) <= t, `${a} is not ${b}`);
     near(room.size.w, W / 0.0254); near(room.size.d, D / 0.0254); near(room.size.h, H / 0.0254);
     const [door, win] = room.openings; near(door.width, 0.8 / 0.0254); near(door.top, 2.03 / 0.0254); near(win.width, 1.1 / 0.0254); near(win.bottom, 1 / 0.0254); assert.equal(Math.abs(door.wall - win.wall), 2, 'they are on opposite walls');
@@ -86,6 +87,12 @@ function fakePhone() {
     // ---- moving things: the bed goes against another wall, and its nightstands go along ----
     await click('[data-do=move]'); const bed = (await rooms())[0].items.find((i) => i.kind === 'bed'), from = await at(`[data-item="${bed.id}"]`), to = await page.evaluate(() => { const r = document.querySelector('#floor .floor').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
     await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(to[0] + 5, to[1] + 5, { steps: 4 }); await shot('dragging'); await page.mouse.up(); await click('#tools [data-do=turn]'); await click('#floor', { position: { x: 5, y: 5 } }); await page.waitForSelector('[data-do=layout]', { timeout: 3000 }).catch(async (e) => { await shot('stuck'); throw new Error(`${await text('#tools')} ${e.message}`); }); await click('[data-do=layout]'); assert.match(await text('#fits'), /fits|walk/i);
+    // Zooming in and out, by button, wheel and two fingers. A pinch that starts on a piece does not move it.
+    const box = () => page.evaluate(() => document.querySelector('#floor').getAttribute('viewBox').split(' ').map(Number)), full = await box(), places = () => page.evaluate(() => [...document.querySelectorAll('#floor .item > rect:first-child')].map((r) => r.getAttribute('x') + r.getAttribute('y')).join()), stood = await places();
+    await click('#plan [data-do=closer]'); near(full[2] / (await box())[2], 1.35, 0.01); await click('#plan [data-do=farther]'); assert.deepEqual(await box(), full);
+    const [bx, by] = await at('#floor .item'), cdp = await context.newCDPSession(page), touch = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y], id) => ({ x, y, id })) });
+    await touch('touchStart', [bx, by]); await touch('touchMove', [bx, by + 14]); await touch('touchStart', [bx, by + 14], [bx + 40, by + 14]); await touch('touchMove', [bx - 30, by + 14], [bx + 70, by + 14]); await touch('touchEnd'); await wait(100); const close = await box(); near(full[2] / close[2], 2.5, 0.05); assert.equal(await places(), stood); await shot('plan-close');
+    await page.mouse.move(206, 400); await page.mouse.wheel(0, 900); await wait(100); assert.deepEqual(await box(), full);
     await click('[data-do=add]'); await click('[data-add=plant]'); await shot('added'); await click('[data-do=planDone]'); await wait(400); [room] = await rooms(); assert.equal(room.items.length, 6);
     // ---- ask Claude, and open its answer ----
     await click('[data-do=ai]'); await click('[data-word=Cozier]'); await wait(500); await click('[data-do=aiSend]'); await wait(200);
@@ -98,7 +105,7 @@ function fakePhone() {
     await click('.top [data-do=share]'); await click('[data-do=shop]'); assert.match(await text('#sheet'), /Curtains/); assert.doesNotMatch(await text('#sheet'), /undefined|NaN/); await click('[data-do=closeSheet]');
     await click('.top [data-do=share]'); await click('[data-do=sendRoom]'); await wait(300); const link = await page.evaluate(() => sent.at(-1).url); assert.ok(link.length < 4000, `link is ${link.length} long`);
     // The other phone.
-    const other = await browser.newContext({ viewport: { width: 412, height: 860 } }); await other.addInitScript(fakePhone); const two = await other.newPage(); two.on('pageerror', (e) => errors.push(e.stack)); await two.goto(link); await two.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); assert.equal(new URL(two.url()).hash, '');
+    const other = await browser.newContext({ viewport: { width: 412, height: 860 }, userAgent: PHONE }); await other.addInitScript(fakePhone); const two = await other.newPage(); two.on('pageerror', (e) => errors.push(e.stack)); await two.goto(link); await two.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); assert.equal(new URL(two.url()).hash, '');
     await two.click('[data-look="look.meadow"]'); await two.click('[data-do=ideas]'); await two.waitForTimeout(500); await two.click('[data-do=ideas]'); await two.click('dialog [data-do=sendRoom]'); await two.waitForTimeout(300); const picks = await two.evaluate(() => sent.at(-1).url); assert.match(picks, /#pick=/); await other.close();
     await load(picks); await ready(); assert.match(await text('#sheet'), /Loved/); await shot('picks'); [room] = await rooms(); assert.ok(room.saved.length >= 2); assert.equal(room.saved.filter((i) => i.loved).length, 1); await click('[data-do=closeSheet]');
     // ---- home, backup, delete, bring back ----

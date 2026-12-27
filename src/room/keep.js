@@ -45,11 +45,13 @@ export function download(file) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+/** Phones have a share menu with the apps people use. On a computer, copying and saving work better. */
+export const onPhone = () => /Android|iPhone|iPad|Mobile/.test(navigator.userAgent);
 /** Android's own share menu, which offers messages, Google Drive and so on. Returns what happened: 'sent', 'saved', 'copied' or ''. */
 export async function send({ title, text, url, file }) {
   const data = { title, ...(text ? { text } : {}), ...(url ? { url } : {}), ...(file ? { files: [file] } : {}) };
   try {
-    if (navigator.share && (!file || navigator.canShare?.({ files: [file] }))) { await navigator.share(data); return 'sent'; }
+    if (onPhone() && navigator.share && (!file || navigator.canShare?.({ files: [file] }))) { await navigator.share(data); return 'sent'; }
   } catch (e) { if (e.name === 'AbortError') return ''; }
   if (file) { download(file); return 'saved'; }
   await navigator.clipboard.writeText([text, url].filter(Boolean).join('\n')); return 'copied';

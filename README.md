@@ -16,6 +16,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `light.js`, `studio.js` | WebGL 2 renderer with bounced light that settles in over a second or two; looking around and tapping |
 | `keep.js`, `shopping.js` | Storage, links, backup, folders; and the shopping list |
 
+- Phones, tablets and computers: the panel sits under the room on tall screens and beside it on wide ones. Zoom with two fingers, the wheel, + and −, or the buttons. Measuring needs an Android phone.
 - **Ask Claude** sends a picture and a question through Android's share menu to the AI app the user already has, so no key or bill is involved. The question explains how to answer with a link like `#ideas=Name:cream.vineblue.linen…`, which opens the ideas in the room. Any AI that can write a link works.
 - A shared room is packed into the part of the link after `#`, which browsers do not send to the server.
 - Walls that are "not repainted" keep their color; a look's wall color then goes on the wall behind the bed only.

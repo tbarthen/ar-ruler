@@ -8,16 +8,30 @@ const COLOUR = { bed: '#e9d9bd', nightstand: '#8a624a', tall: '#7a5340', low: '#
 export class FloorPlan {
   /** `onChange(done)`: things moved; `done` once let go. `onPick(thing)`: { item } or { opening } or null. */
   constructor(svg, { onChange, onPick }) {
-    this.svg = svg; this.onChange = onChange; this.onPick = onPick; this.picked = null;
+    this.svg = svg; this.onChange = onChange; this.onPick = onPick; this.picked = null; this.view = { k: 1, x: 0, y: 0 }; this.fingers = new Map();
+    svg.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY / 500), [e.clientX, e.clientY]); }, { passive: false });
     svg.addEventListener('pointerdown', this.down); svg.addEventListener('pointermove', this.move);
     for (const e of ['pointerup', 'pointercancel']) svg.addEventListener(e, this.up);
   }
-  show(room, picked = this.picked) { this.room = room; this.picked = picked; this.draw(); }
+  show(room, picked = this.picked) { this.view = { k: 1, x: 0, y: 0 }; this.fingers.clear(); this.drag = null; this.room = room; this.picked = picked; this.draw(); }
   y(v) { return this.room.size.d - v; } // the screen's y goes down
+
+  /** What part of the plan shows: `view` holds how close, and how far its middle is from the room's. */
+  frame() {
+    const { w, d } = this.room.size, v = this.view, W = w + 2 * M, H = d + 2 * M;
+    v.x = Math.max(-w / 2, Math.min(w / 2, v.x)); v.y = Math.max(-d / 2, Math.min(d / 2, v.y)); if (v.k <= 1) v.x = v.y = 0;
+    this.svg.setAttribute('viewBox', `${w / 2 + v.x - W / v.k / 2} ${d / 2 + v.y - H / v.k / 2} ${W / v.k} ${H / v.k}`);
+  }
+  /** Zooms, keeping what is under `at` (a place on the screen) where it is. */
+  zoomBy(k, at) {
+    const p = at && this.at({ clientX: at[0], clientY: at[1] }); this.view.k = Math.max(1, Math.min(5, this.view.k * k)); this.frame();
+    if (p) { const q = this.at({ clientX: at[0], clientY: at[1] }); this.pan(p[0] - q[0], q[1] - p[1]); }
+  }
+  pan(x, y) { this.view.x += x; this.view.y += y; this.frame(); }
 
   draw() {
     const { size: { w, d }, openings, items } = this.room, bad = this.bad = troubles(this.room), svg = this.svg;
-    svg.setAttribute('viewBox', `${-M} ${-M} ${w + 2 * M} ${d + 2 * M}`);
+    this.frame();
     const rect = (f, at) => el('rect', { x: f.x0, y: this.y(f.y1), width: Math.max(0, f.x1 - f.x0), height: Math.max(0, f.y1 - f.y0), ...at });
     const text = (x, y, s, at = {}) => { const t = el('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', ...at }); t.textContent = s; return t; };
     const out = [el('rect', { x: -5, y: -5, width: w + 10, height: d + 10, class: 'walls' }), el('rect', { x: 0, y: 0, width: w, height: d, class: 'floor' })];
@@ -65,25 +79,43 @@ export class FloorPlan {
   }
 
   at(e) { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(this.svg.getScreenCTM().inverse()); return [p.x, this.room.size.d - p.y]; }
+  pinch() { const [a, b] = [...this.fingers.values()]; return { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], apart: Math.hypot(a[0] - b[0], a[1] - b[1]) }; }
   down = (e) => {
+    this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (this.fingers.size === 2) { // a pinch: whatever the first finger was moving goes back
+      const g = this.drag; if (g?.moved) { Object.assign(this.room, structuredClone(g.before)); this.draw(); this.onChange(false); }
+      if (g?.was !== undefined && this.picked !== g.was) { this.picked = g.was; const i = this.room.items.find((x) => x.id === g.was), o = this.room.openings.find((x) => x.id === g.was); this.onPick(i ? { item: i } : o ? { opening: o } : null); this.draw(); }
+      this.drag = null; this.spread = this.pinch(); this.svg.setPointerCapture(e.pointerId); return;
+    }
     if (!e.isPrimary) return;
     const g = e.target.closest('[data-item],[data-opening]'), p = this.at(e);
-    if (!g) { if (this.picked) { this.picked = null; this.onPick(null); this.draw(); } return; }
+    if (!g) { this.svg.setPointerCapture(e.pointerId); this.drag = { pan: [e.clientX, e.clientY], from: p }; return; }
     e.preventDefault(); this.svg.setPointerCapture(e.pointerId);
     const item = this.room.items.find((i) => i.id === g.dataset.item), opening = this.room.openings.find((o) => o.id === g.dataset.opening), thing = item ?? opening;
     const f = item && footprint(item);
-    this.drag = { item, opening, from: p, moved: false, centre: f && [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2], start: opening && { at: opening.at } };
+    this.drag = { item, opening, from: p, moved: false, was: this.picked, before: structuredClone({ items: this.room.items, openings: this.room.openings }), centre: f && [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2], start: opening && { at: opening.at } };
     this.picked = thing.id; this.onPick(item ? { item } : { opening }); this.draw();
   };
   move = (e) => {
+    if (this.fingers.has(e.pointerId)) this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (this.fingers.size === 2 && this.spread) {
+      const now = this.pinch(), a = this.at({ clientX: this.spread.at[0], clientY: this.spread.at[1] }), b = this.at({ clientX: now.at[0], clientY: now.at[1] });
+      this.pan(a[0] - b[0], b[1] - a[1]); this.zoomBy(now.apart / this.spread.apart, now.at); this.spread = now; return;
+    }
     const g = this.drag; if (!g || !e.isPrimary) return;
-    const p = this.at(e), dx = p[0] - g.from[0], dy = p[1] - g.from[1];
+    const p = this.at(e);
+    if (g.pan) { if (!g.moved && Math.hypot(e.clientX - g.pan[0], e.clientY - g.pan[1]) < 6) return; g.moved = true; this.pan(g.from[0] - p[0], p[1] - g.from[1]); return; }
+    const dx = p[0] - g.from[0], dy = p[1] - g.from[1];
     if (!g.moved && Math.hypot(dx, dy) < 2.5) return;
     g.moved = true;
     if (g.item) this.place(g.item, [g.centre[0] + dx, g.centre[1] + dy]); else this.slide(g.opening, p, g);
     this.draw(); this.onChange(false);
   };
-  up = () => { const g = this.drag; this.drag = null; if (g?.moved) { this.draw(); this.onChange(true); } };
+  up = (e) => {
+    this.fingers.delete(e.pointerId); this.spread = null; const g = this.drag; this.drag = null;
+    if (g?.pan) { if (!g.moved && this.picked) { this.picked = null; this.onPick(null); this.draw(); } return; }
+    if (g?.moved) { this.draw(); this.onChange(true); }
+  };
 
   /** Puts a piece with its middle near `c`. Close to a wall it turns its back to it and stands against it. */
   place(item, c) {

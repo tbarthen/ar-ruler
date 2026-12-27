@@ -14,6 +14,8 @@
 <svg hidden><defs>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.200A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.200C20 15 12 20 12 20z"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2"/></symbol>
@@ -47,7 +49,7 @@
 </main>
 
 <main id="studio" class="screen" hidden>
-  <canvas id="view" aria-label="Your room. Drag to look around, tap something to change it."></canvas>
+  <div class="stage"><canvas id="view" aria-label="Your room. Drag to look around, tap something to change it."></canvas>
   <div id="cover"><p>Getting your room ready…</p><i><b></b></i></div>
   <nav class="top">
     <button class="round" data-do="leave" aria-label="Back"><svg><use href="#i-back"/></svg></button><span></span>
@@ -57,12 +59,13 @@
     <button class="round" data-do="share" aria-label="Share"><svg><use href="#i-share"/></svg></button>
   </nav>
   <p id="tip" hidden></p>
+  <div class="zoom"><button class="round" data-do="closer" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button><button class="round" data-do="farther" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button></div></div>
   <div id="panel"></div>
 </main>
 
 <main id="plan" class="screen" hidden>
   <header><h2></h2><p></p></header>
-  <svg id="floor" role="img" aria-label="Your room from above"></svg>
+  <div class="stage"><svg id="floor" role="img" aria-label="Your room from above"></svg><div class="zoom"><button class="round" data-do="closer" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button><button class="round" data-do="farther" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button></div></div>
   <p id="fits" role="status"></p>
   <div id="tools"></div>
   <button class="primary" data-do="planDone">Done</button>

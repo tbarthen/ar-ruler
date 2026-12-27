@@ -40,12 +40,16 @@ export class Studio {
     this.spot = i % this.spots.length; const s = this.spots[this.spot];
     this.yaw = s.yaw; this.pitch = s.pitch; this.zoom = 1; this.dirty = true;
   }
+  /** Zooms in a few small steps, so it is clear what happened. */
+  glide(k) { let n = 8; const go = () => { this.zoomBy(k ** (1 / 8)); if (--n) requestAnimationFrame(go); }; go(); }
+  /** Turns by an angle. */
+  turnBy(x, y) { this.yaw += x; this.pitch = clamp(this.pitch + y, -1.2, 0.9); this.dirty = true; }
   next() { this.stand(this.spot + 1); }
 
   camera() {
     const s = this.spots[this.spot], aspect = this.canvas.width / this.canvas.height;
     // Wide enough to take in the room, also when the picture is tall and narrow.
-    const across = 84 / this.zoom, tall = 2 * Math.atan(Math.tan(across * Math.PI / 360) / aspect) * 180 / Math.PI, fov = Math.min(tall, 86 / this.zoom);
+    const across = 84 / this.zoom, tall = 2 * Math.atan(Math.tan(across * Math.PI / 360) / aspect) * 180 / Math.PI, fov = Math.min(tall, 86 / this.zoom, 104);
     const c = Math.cos(this.pitch);
     return { eye: s.eye, dir: [Math.cos(this.yaw) * c, Math.sin(this.yaw) * c, Math.sin(this.pitch)], fov };
   }
@@ -82,18 +86,19 @@ export class Studio {
   move = (e) => {
     const old = this.fingers.get(e.pointerId); if (!old) return;
     this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (this.fingers.size === 2) { const now = this.apart(); this.zoomBy(now / this.spread); this.spread = now; return; }
+    if (this.fingers.size === 2) { const now = this.apart(); this.zoomBy(now / this.spread); this.spread = now; this.drag(e, old, 0.5); return; } // each finger does half of the turning
     if (this.tap && Math.hypot(e.clientX - this.tap.x, e.clientY - this.tap.y) < 9) return;
     if (this.tap) { this.tap = null; this.on.onLook?.(); }
-    const cam = this.camera(), k = cam.fov * Math.PI / 180 / this.canvas.clientHeight;
-    this.yaw += (e.clientX - old[0]) * k; this.pitch = clamp(this.pitch + (e.clientY - old[1]) * k, -1.2, 0.9); this.dirty = true;
+    this.drag(e, old, 1);
   };
+  /** Turns the view so that the room follows the finger, however close it is. */
+  drag(e, old, part) { const k = part * this.camera().fov * Math.PI / 180 / this.canvas.clientHeight; this.turnBy((e.clientX - old[0]) * k, (e.clientY - old[1]) * k); }
   up = (e) => {
     this.fingers.delete(e.pointerId);
     if (e.type === 'pointerup' && this.tap && performance.now() - this.tap.at < 600) this.touch(this.tap.x, this.tap.y);
     this.tap = null; if (this.fingers.size === 2) this.spread = this.apart();
   };
-  zoomBy(k) { this.zoom = clamp(this.zoom * k, 0.85, 3.2); this.dirty = true; }
+  zoomBy(k) { this.zoom = clamp(this.zoom * k, 0.7, 4); this.dirty = true; }
 
   touch(x, y) {
     if (!this.painter.rounds) return;

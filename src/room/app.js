@@ -116,7 +116,7 @@ async function open(r, fresh) {
   show(false); $('#cover').classList.add('gone');
   if (here !== 'studio') { studio.stop(); return; }
   let seen; try { seen = localStorage.roomTip; localStorage.roomTip = '1'; } catch { /* private window */ }
-  if (!seen) { tip('Drag to look around'); setTimeout(() => { if (here === 'studio') tip('Tap anything to change it', 6000); }, 5200); }
+  if (!seen) { tip(keep.onPhone() ? 'Drag to look around, pinch to zoom' : 'Drag to look around, scroll to zoom'); setTimeout(() => { if (here === 'studio') tip('Tap anything to change it', 6000); }, 5200); }
 }
 function trouble() { $('#cover').classList.remove('gone'); $('#cover').innerHTML = '<p>Your phone stopped drawing the room.</p><button class="primary" onclick="location.reload()">Open it again</button>'; }
 function show(stay = true) { studio.show(room, { stay }); $('[data-do=undo]').hidden = !past.length; $('[data-do=day] use').setAttribute('href', room.day ? '#i-moon' : '#i-sun'); }
@@ -128,7 +128,7 @@ const same = (a, b) => ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps
 const sets = () => [...(room.fresh ?? []).map((i, n) => ({ ...i, key: `fresh.${n}` })), ...LOOKS.map((l) => ({ name: l.name, set: l.set, key: `look.${l.id}` }))].map((l) => ({ ...l, set: dress(room, l.set) }));
 
 function drawPanel() {
-  const p = $('#panel'), left = $('.strip', p)?.dataset.of === (slot ?? 'looks') ? $('.strip', p).scrollLeft : null;
+  const p = $('#panel'), left = $('.strip', p)?.dataset.of === (slot ?? 'looks') ? [$('.strip', p).scrollLeft, $('.strip', p).scrollTop] : null;
   if (slot) {
     const s = SLOTS[slot], stay = room.keep.includes(slot);
     p.innerHTML = `<div class="head"><div><h3>${slot === 'wood' && picked ? esc(ITEMS[picked.kind].name) : s.name}</h3><small>${stay ? 'Stays like this in every idea' : esc(choice(slot, room.set[slot]).name)}</small></div>${switcher(slot, stay, slot === 'walls' ? 'Don’t repaint' : 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div><div class="strip wrap" data-of="${slot}">${chips(slot, room.set[slot])}</div>${slot === 'wood' && picked ? `<div class="bar" style="grid-template-columns:1fr"><button data-do="move">Move or resize it</button></div>` : ''}`;
@@ -136,7 +136,7 @@ function drawPanel() {
     p.innerHTML = `<div class="head"><h3>${room.guest ? 'Pick what you love' : room.fresh ? 'New ideas first' : 'Try a look'}</h3>${switcher('walls', room.keep.includes('walls'), 'Don’t repaint the room')}</div><div class="strip" data-of="looks">${sets().map((l) => `<button class="look${same(l.set, room.set) ? ' on' : ''}" data-look="${l.key}">${lookCard(l.set)}<span>${esc(l.name)}</span></button>`).join('')}</div>
     <div class="bar"><button class="ask" data-do="ai">${icon('ask')}Ask Claude</button><button data-do="surprise">${icon('dice')}Surprise me</button><button data-do="move">${icon('move')}Move things</button><button data-do="ideas">${icon('heart')}${room.saved.length ? `Saved (${room.saved.length})` : 'Save this'}</button></div>`;
   }
-  const strip = $('.strip', p); if (left !== null) strip.scrollLeft = left; else { const on = $('.on', strip); if (on) strip.scrollLeft = on.offsetLeft - 80; }
+  const strip = $('.strip', p); if (left) [strip.scrollLeft, strip.scrollTop] = left; else { const on = $('.on', strip); if (on) { strip.scrollLeft = on.offsetLeft - 80; strip.scrollTop = on.offsetTop - strip.offsetTop - 60; } }
 }
 let picked = null;
 function onTap({ slot: s, item }) {
@@ -182,7 +182,7 @@ function finishPlan() {
 }
 function moveThings() {
   const before = snapshot(), start = JSON.stringify([room.items, room.openings, room.size]);
-  planScreen({ title: 'Move things', text: 'Drag anything. Red means it’s too tight.', room, button: 'Done', done: () => { if (start !== JSON.stringify([room.items, room.openings, room.size])) past.push(before); go('studio', true); slot = null; show(start === JSON.stringify([room.items, room.openings, room.size])); drawPanel(); keep.saveRoom(room).catch(() => {}); } });
+  planScreen({ title: 'Move things', text: `Drag anything. ${keep.onPhone() ? 'Pinch' : 'Scroll'} to zoom. Red means it’s too tight.`, room, button: 'Done', done: () => { if (start !== JSON.stringify([room.items, room.openings, room.size])) past.push(before); go('studio', true); slot = null; show(start === JSON.stringify([room.items, room.openings, room.size])); drawPanel(); keep.saveRoom(room).catch(() => {}); } });
 }
 function layout() {
   const r = plan.room; plan.layouts ??= arrange(r).filter((l) => l.left.length === 0 || r.items.length > 8); plan.nth = (plan.nth ?? 0) + 1;
@@ -232,14 +232,14 @@ async function saveIdea() {
 }
 let wish = '';
 function aiSheet() {
-  sheet(`<h2>What would you like?</h2><p>This sends a picture of your room to the Claude app on your phone, using your own account. ChatGPT and Gemini work too.</p><textarea id="wish" placeholder="Like: a getaway for the two of us">${esc(wish)}</textarea><div class="words">${['Cozier', 'Lighter', 'Uses navy', 'Softer, more romantic', 'Surprise us'].map((w) => `<button data-word="${w}">${w}</button>`).join('')}</div><button class="primary" data-do="aiSend">Send to Claude</button><button class="outline" data-do="paste">Paste Claude’s answer</button>`);
+  sheet(`<h2>What would you like?</h2><p>This sends a picture of your room to Claude, using your own account. ChatGPT and Gemini work too.</p><textarea id="wish" placeholder="Like: a getaway for the two of us">${esc(wish)}</textarea><div class="words">${['Cozier', 'Lighter', 'Uses navy', 'Softer, more romantic', 'Surprise us'].map((w) => `<button data-word="${w}">${w}</button>`).join('')}</div><button class="primary" data-do="aiSend">Send to Claude</button><button class="outline" data-do="paste">Paste Claude’s answer</button>`);
 }
 async function aiSend() {
   wish = $('#wish').value.trim(); const s = room.size, text = askText({ wish, set: room.set, keep: room.keep, address: location.origin + location.pathname, about: `It is ${feet(s.w)} by ${feet(s.d)}, ${feet(s.h)} high. Furniture that stays: ${room.items.map((i) => ITEMS[i.kind].name.toLowerCase()).join(', ')}.` });
   // The share menu must open right after the tap, so the picture was made when the sheet opened.
   const file = aiSend.file; navigator.clipboard?.writeText(text).catch(() => {});
   const how = await keep.send({ title: 'My room', text, file }); if (!how) return;
-  sheet(`<h2>${how === 'sent' ? 'Now look at Claude’s answer' : 'Almost there'}</h2><p>${how === 'sent' ? 'Your question was copied too. If only the picture arrived, paste it in Claude and send.' : 'The picture was saved and your question is copied. Open Claude, add the picture, and paste.'}</p><p>Then tap the link in Claude’s answer, and the ideas show up here in your room.</p><button class="primary" data-do="paste">Paste Claude’s answer instead</button>`);
+  sheet(`<h2>${how === 'sent' ? 'Now look at Claude’s answer' : 'Almost there'}</h2><p>${how === 'sent' ? 'Your question was copied too. If only the picture arrived, paste it in Claude and send.' : 'The picture is in your downloads and your question is copied. In Claude, paste, drop the picture in, and send.'}</p>${how === 'sent' ? '' : '<a class="primary link" target="_blank" rel="noreferrer" href="https://claude.ai/new">Open Claude</a>'}<p>Then tap the link in Claude’s answer, and the ideas show up here in your room.</p><button class="primary" data-do="paste">Paste Claude’s answer instead</button>`);
 }
 async function paste() {
   let text = ''; try { text = await navigator.clipboard.readText(); } catch { /* ask below */ }
@@ -248,15 +248,19 @@ async function paste() {
 }
 function takeIdeas(text) {
   const list = readIdeas(text ?? '', room.set); if (!list.length) return false;
-  room.fresh = list; change(() => { room.set = dress(room, list[0].set); }); slot = null; drawPanel(); $('#panel .strip').scrollLeft = 0; toast(`${list.length} new idea${list.length > 1 ? 's' : ''}. This is the first`); return true;
+  room.fresh = list; change(() => { room.set = dress(room, list[0].set); }); slot = null; drawPanel(); $('#panel .strip').scrollTo(0, 0); toast(`${list.length} new idea${list.length > 1 ? 's' : ''}. This is the first`); return true;
 }
 function shareSheet() {
-  sheet(`<h2>Share</h2><button class="row" data-do="sendPicture"><b>A picture</b><small>What you see now, in high quality</small></button><button class="row" data-do="sendRoom"><b>${room.guest ? 'My picks' : 'The whole room'}</b><small>${room.guest ? 'Send back the ideas you saved' : 'A link. They look around, save what they love, and send it back'}</small></button><button class="row" data-do="shop"><b>Shopping list</b><small>Everything in this look, sized for this room</small></button><button class="row" data-do="rename"><b>Rename this room</b><small>${esc(room.name)}</small></button>`);
+  sheet(`<h2>Share</h2><button class="row" data-do="sendPicture"><b>A picture</b><small>What you see now, in high quality</small></button><button class="row" data-do="sendRoom"><b>${room.guest ? 'My picks' : 'The whole room'}</b><small>${room.guest ? 'Send back the ideas you saved' : 'A link. They look around, save what they love, and send it back'}</small></button>${room.guest ? '' : '<button class="row" data-do="sendMine"><b>My other phone or computer</b><small>A link that opens this room there, as yours</small></button>'}<button class="row" data-do="shop"><b>Shopping list</b><small>Everything in this look, sized for this room</small></button><button class="row" data-do="rename"><b>Rename this room</b><small>${esc(room.name)}</small></button>`);
 }
 async function sendPicture() {
   closeSheet(); const c = $('#view'), k = Math.min(3, 2400 / Math.max(c.width, c.height));
   const blob = await studio.picture({ width: Math.round(c.width * k), height: Math.round(c.height * k) });
   sheet('<h2>Your picture is ready</h2><button class="primary" data-do="sendNow">Send it</button>'); sendPicture.file = new File([blob], 'my-room.jpg', { type: 'image/jpeg' });
+}
+async function sendMine() {
+  const how = await keep.send({ title: room.name, url: `${location.origin}${location.pathname}?own${await keep.toLink(room)}` });
+  if (how) { closeSheet(); if (how === 'copied') toast('Link copied. Open it on the other one', 5000); }
 }
 async function sendRoom() {
   if (room.guest && !room.saved.length) { closeSheet(); return toast('Save an idea you love first'); }
@@ -291,6 +295,15 @@ async function openLink() {
   await open({ ...got.room, ...theirs, guest: !own }, true); return true;
 }
 
+// ---- zoom and keys ----
+const zoom = (k) => (here === 'plan' ? plan.zoomBy(k) : studio?.glide(k));
+addEventListener('keydown', (e) => {
+  if ($('#sheet').open || /INPUT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || !['studio', 'plan'].includes(here)) return;
+  const look = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.09], ArrowDown: [0, -0.09] }[e.key];
+  if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (look && here === 'studio' && studio) studio.turnBy(look[0] / studio.zoom, look[1] / studio.zoom); else if (e.key === 'Escape' && here === 'studio' && slot) actions.closeSlot(); else if (e.key === 'Delete' && here === 'plan' && plan.picked) actions.remove(); else return;
+  e.preventDefault();
+});
+
 // ---- every tap ----
 const actions = {
   scan: startScan, type: () => { begin(); draft.openings = [{ id: newId(), kind: 'window', wall: 3, at: 50, width: 44, bottom: 36, top: 80 }, { id: newId(), kind: 'door', wall: 2, at: 8, width: 32, bottom: 0, top: 80 }]; ask('size'); },
@@ -301,7 +314,7 @@ const actions = {
   move: moveThings, ideas, save: saveIdea, ai: async () => { aiSheet(); aiSend.file = null; const blob = await studio.picture(); aiSend.file = new File([blob], 'my-room.jpg', { type: 'image/jpeg' }); }, aiSend, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, remove: () => { const r = plan.room; r.items = r.items.filter((i) => i.id !== plan.picked); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
   turn: () => { const i = plan.room.items.find((q) => q.id === plan.picked), was = i.turn; const h = was % 2 === 0, cx = h ? i.x : i.x + (was === 3 ? i.d : -i.d) / 2, cy = h ? i.y + (was === 0 ? i.d : -i.d) / 2 : i.y; i.turn = (was + 1) % 4; const L = wallLength(plan.room, i.turn), along = Math.max(i.w / 2, Math.min(L - i.w / 2, i.turn % 2 ? cy : cx)), off = Math.max(1, [cy, plan.room.size.w - cx, plan.room.size.d - cy, cx][i.turn] - i.d / 2); if (i.kind === 'bed') { plan.back(i, along); return redraw(); } [i.x, i.y] = onWall(plan.room, i.turn, along, off); redraw(); },
-  sendPicture, sendNow: async () => { const how = await keep.send({ title: 'My room', file: sendPicture.file }); if (how) { closeSheet(); if (how === 'saved') toast('Picture saved'); } }, sendRoom, shop, sendList: async () => { if (await keep.send({ title: 'Shopping list', text: shop.text }) === 'copied') toast('List copied'); },
+  sendPicture, sendNow: async () => { const how = await keep.send({ title: 'My room', file: sendPicture.file }); if (how) { closeSheet(); if (how === 'saved') toast('Picture saved'); } }, sendRoom, sendMine, shop, closer: () => zoom(1.35), farther: () => zoom(1 / 1.35), sendList: async () => { if (await keep.send({ title: 'Shopping list', text: shop.text }) === 'copied') toast('List copied'); },
   rename: () => { sheet(`<h2>Name this room</h2><textarea id="newName" maxlength="40">${esc(room.name)}</textarea><button class="primary" data-do="named">Save</button>`); }, named: () => { room.name = $('#newName').value.trim().slice(0, 40) || room.name; keep.saveRoom(room).catch(() => {}); closeSheet(); },
   backup: async () => { const how = await keep.send({ title: 'Room Ideas backup', file: keep.backup(await keep.listRooms()) }); if (how === 'saved') toast('Backup saved to your downloads'); }, folders: async () => { try { await keep.saveFolders(await keep.listRooms(), listText); toast('Saved in your Room Ideas folder. It stays up to date from now on', 5000); await home(); } catch (e) { if (e.name !== 'AbortError') throw e; } }, restore: async () => { if (await keep.knownFolder()) sheet('<h2>Bring rooms back</h2><button class="primary" data-do="fromFolder">From my Room Ideas folder</button><button class="outline" data-do="pickFile">Pick another file</button>'); else $('#file').click(); }, pickFile: () => { closeSheet(); $('#file').click(); }, fromFolder: async () => { const n = await keep.restoreFolder(); closeSheet(); if (n) { toast(`${n} room${n === 1 ? '' : 's'} back`); await home(); } },
 };
