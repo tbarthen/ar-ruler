@@ -1,0 +1,63 @@
+// Small pictures of looks and choices, drawn as SVG and CSS so they show at once.
+import { choice, SLOTS } from './style.js';
+
+const shade = (hex, k) => `#${[1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('')}`;
+const LEAVES = [[14, 10, 40], [22, 22, -30], [12, 34, 40], [24, 46, -30], [44, 8, -30], [36, 20, 40], [46, 32, -30], [34, 44, 40], [66, 12, 40], [76, 24, -30], [64, 36, 40], [96, 10, -30], [88, 22, 40], [98, 34, -30], [118, 12, 40], [126, 26, -30]];
+
+function wallArt(f, wall) {
+  if (f.kind === 'plain') return `<rect width="160" height="78" fill="${wall}"/>`;
+  if (f.kind === 'panels') return `<rect width="160" height="78" fill="${wall}"/><g fill="none" stroke="${shade(wall, 0.86)}" stroke-width="1.5"><path d="M8 8h26v60H8zM42 8h62v60H42z"/></g>`;
+  let s = `<rect width="160" height="78" fill="${f.c}"/>`;
+  if (f.kind === 'planks') for (let x = 0; x < 116; x += 11) s += `<rect x="${x}" width="10.2" height="78" fill="${x / 11 % 3 === 1 ? f.c2 : shade(f.c, x / 11 % 2 ? 1.05 : 0.95)}"/>`;
+  if (f.kind === 'slats') for (let x = 0; x < 116; x += 5) s += `<rect x="${x}" width="1.8" height="78" fill="#1d1713"/>`;
+  if (f.kind === 'paper') {
+    if (f.paper === 'vine' || f.paper === 'branches') { const k = f.paper === 'vine' ? 1 : 1.7; s += LEAVES.map(([x, y, a], i) => `<ellipse cx="${x}" cy="${y}" rx="${5 * k}" ry="${2 * k}" transform="rotate(${a - 60} ${x} ${y})" fill="${f.c2}"/>${i % 4 === 1 ? `<circle cx="${x + 7}" cy="${y - 4}" r="2.4" fill="${f.c3}"/>` : ''}`).join(''); }
+    if (f.paper === 'arches') for (let y = 12; y < 80; y += 13) for (let x = 6; x < 116; x += 14) s += `<path d="M${x - 5} ${y}a5 5 0 0 1 10 0" fill="none" stroke="${f.c2}" stroke-width="1.4"/>`;
+    if (f.paper === 'stripe') for (let x = 0; x < 116; x += 12) s += `<rect x="${x}" width="5" height="78" fill="${f.c2}" opacity=".45"/>`;
+    if (f.paper === 'grass') for (let y = 1; y < 78; y += 3) s += `<rect y="${y}" width="160" height="1" fill="${f.c2}" opacity=".6"/>`;
+  }
+  return s;
+}
+
+/** A look as a tiny room. */
+export function lookCard(set) {
+  const p = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, choice(k, set[k])])), wall = p.walls.c, b = p.bedding, cu = p.curtains.c;
+  let s = wallArt(p.feature, wall);
+  if (p.art.kind === 'moon') s += '<circle cx="73" cy="22" r="13" fill="#ffd9a0" opacity=".6"/><circle cx="73" cy="22" r="10.5" fill="#c79d66"/>';
+  else if (!p.art.none) { const i = p.art.inks; s += `<rect x="51" y="9" width="44" height="25" fill="#8d6238"/><rect x="52.5" y="10.500" width="41" height="22" fill="${i[0]}"/>${p.art.three ? `<path d="M66 10v23M80 10v23" stroke="${wall}" stroke-width="3"/><path d="M59 30V16M73 30V16M87 30V16" stroke="${i[2]}" stroke-width="4" stroke-linecap="round"/>` : `<circle cx="82" cy="18" r="3.400" fill="${i[2]}"/><path d="M52.500 23q10-4 20 0t21-1v10.500h-41z" fill="${i[3]}"/><path d="M52.500 27.500q12-3 22 0t19-.5v5.500h-41z" fill="${i[5] ?? i[4]}"/>`}`; }
+  s += `<rect x="116" width="44" height="80" fill="${cu}"/>`; for (let x = 118; x < 160; x += 7) s += `<rect x="${x}" width="3" height="80" fill="${shade(cu, 0.84)}"/>`;
+  if (p.curtains.hang === 'glow') s += '<rect x="116" width="44" height="14" fill="#ffd9a0" opacity=".55"/>';
+  s += `<rect y="78" width="160" height="32" fill="${p.floor.c}"/>`;
+  if (!p.rug.none) s += `<path d="M18 96h112l12 14H4z" fill="${p.rug.c}"/>${p.rug.edge ? `<path d="M22 98.500h104l8 9.500H12z" fill="none" stroke="${p.rug.edge}" stroke-width="1.600"/>` : ''}`;
+  s += `<rect x="42" y="44" width="62" height="24" rx="2" fill="${p.wood.c}"/><rect x="46" y="47" width="54" height="18" rx="2" fill="#cdbb9d"/>
+  <rect x="48" y="52" width="23" height="13" rx="4" fill="${b.back}"/><rect x="75" y="52" width="23" height="13" rx="4" fill="${b.back}"/><rect x="50" y="57" width="21" height="11" rx="4" fill="${b.front}"/><rect x="75" y="57" width="21" height="11" rx="4" fill="${b.front}"/>
+  <path d="M42 68h62l7 30q-38 5-76 0z" fill="${b.c}"/>`;
+  if (b.pattern === 'plaid' || b.pattern === 'stripes' || b.pattern === 'ticking') s += `<path d="M53 68l-5 31M66 68l-2 32M80 68l2 32M93 68l5 31" stroke="${b.c2}" stroke-width="${b.pattern === 'ticking' ? 1.4 : 5}" opacity=".85"/>`;
+  if (b.pattern === 'plaid') s += `<path d="M41 76h64M39 88h69" stroke="${b.c2}" stroke-width="5" opacity=".5"/>`;
+  if (b.pattern === 'sprigs') s += [[50, 78], [64, 88], [76, 76], [90, 86], [58, 95], [98, 95]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="4" ry="1.600" fill="${b.c2}"/><circle cx="${x + 4}" cy="${y - 1}" r="1.500" fill="${b.c3}"/>`).join('');
+  const l = p.lamps; if (!l.none) for (const x of [30, 112]) s += l.kind === 'table' ? `<circle cx="${x}" cy="50" r="13" fill="#ffe2b0" opacity=".45"/><path d="M${x - 5} 44h10l2 9h-14z" fill="#fff1d6"/><ellipse cx="${x}" cy="59" rx="4" ry="6" fill="${l.c}"/>` : `<circle cx="${x}" cy="${l.kind === 'globe' ? 59 : 38}" r="12" fill="#ffe2b0" opacity=".45"/><circle cx="${x}" cy="${l.kind === 'globe' ? 59 : 38}" r="4.500" fill="#fff4de"/>${l.kind === 'hang' ? `<path d="M${x} 0v34" stroke="#2a2320" stroke-width=".8"/>` : ''}`;
+  for (const x of [22, 104]) s += `<rect x="${x + (x > 60 ? 2 : 0)}" y="65" width="15" height="16" rx="1" fill="${p.wood.c}"/>`;
+  return `<svg viewBox="0 0 160 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`;
+}
+
+/** The background of a choice's button. */
+export function swatch(slot, o) {
+  const stripes = (c, w = 9) => `repeating-linear-gradient(90deg, ${shade(c, 0.82)} 0, ${c} ${w * 0.45}px, ${shade(c, 1.08)} ${w * 0.6}px, ${shade(c, 0.82)} ${w}px)`;
+  if (o.none) return 'background:linear-gradient(135deg, transparent 48.500%, #b4a898 48.500% 51.500%, transparent 51.500%), #f4ecdf';
+  if (slot === 'feature') return `background:url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 78 78">${wallArt(o, '#e6d8c0')}</svg>`)}") center/cover`;
+  if (slot === 'curtains') return `background:${o.hang === 'glow' ? 'linear-gradient(#ffe3b3cc, transparent 45%), ' : ''}${stripes(o.c, 14)}`;
+  if (slot === 'wood' || (slot === 'floor' && !o.carpet)) return `background:repeating-linear-gradient(${slot === 'floor' ? 0 : 90}deg, ${o.c} 0 11px, ${o.c2} 11px 12px, ${shade(o.c, 0.93)} 12px 23px, ${o.c2} 23px 24px)`;
+  if (slot === 'bedding') {
+    const base = o.pattern === 'stripes' ? `repeating-linear-gradient(90deg, ${o.c2} 0 9px, ${o.c} 9px 18px)` : o.pattern === 'ticking' ? `repeating-linear-gradient(90deg, ${o.c2} 0 2px, ${o.c} 2px 9px)`
+      : o.pattern === 'plaid' ? `repeating-linear-gradient(90deg, ${o.c2}99 0 9px, transparent 9px 22px), repeating-linear-gradient(${o.c2}99 0 9px, transparent 9px 22px), linear-gradient(${o.c}, ${o.c})`
+        : o.pattern === 'sprigs' ? `radial-gradient(circle at 30% 35%, ${o.c2} 0 5px, transparent 6px), radial-gradient(circle at 70% 70%, ${o.c3} 0 4px, transparent 5px), linear-gradient(${o.c}, ${o.c})`
+          : o.pattern === 'quilt' ? `repeating-linear-gradient(45deg, transparent 0 11px, ${shade(o.c, 0.86)} 11px 12px), repeating-linear-gradient(-45deg, transparent 0 11px, ${shade(o.c, 0.86)} 11px 12px), linear-gradient(${o.c}, ${o.c})` : `linear-gradient(${o.c}, ${o.c})`;
+    return `background:linear-gradient(90deg, ${o.back} 50%, ${o.front} 50%) top/100% 34% no-repeat, ${base}`;
+  }
+  if (slot === 'rug' && o.edge) return `background:${o.c};box-shadow:inset 0 0 0 7px ${o.c}, inset 0 0 0 11px ${o.edge}`;
+  if (slot === 'art') return o.kind === 'moon' ? 'background:radial-gradient(circle, #c79d66 38%, #ffd9a0 42%, #5a4032 64%)' : `background:linear-gradient(${o.inks[0]} 0 38%, ${o.inks[3]} 38% 56%, ${o.inks[4]} 56% 74%, ${o.inks[5] ?? o.inks[4]} 74%)`;
+  if (slot === 'lamps') return `background:radial-gradient(circle at 50% 34%, #fff6e2 24%, #ffe2ae 27%, transparent 52%), linear-gradient(${shade(o.c, 0.9)}, ${o.c})`;
+  if (slot === 'light') return o.kind === 'woven' ? `background:repeating-conic-gradient(${o.c} 0 25%, ${shade(o.c, 0.72)} 0 50%) 0 0/10px 10px` : `background:radial-gradient(circle, #fffaf0 40%, ${o.c} 72%)`;
+  if (o.match) return 'background:linear-gradient(135deg, #8b6a51 50%, #a9b097 50%)';
+  return `background:${o.c}`;
+}

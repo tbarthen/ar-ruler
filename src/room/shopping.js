@@ -1,0 +1,32 @@
+// What a look takes to do for real, with sizes worked out from the room. Shopping words only: no shop is favoured.
+import { choice } from './style.js';
+import { BEDS, curtainOn, feet, wallLength } from './plan.js';
+
+const upTo = (list, v) => list.find((n) => n >= v) ?? list.at(-1);
+export function shopping(room) {
+  const { size, openings, items, set } = room, p = (k) => choice(k, set[k]), out = [], have = new Set(room.keep ?? []), add = (what, size2, find) => out.push({ what, size: size2, find });
+  if (set.walls === room.now?.walls) have.add('walls'); // already that color
+  const bed = items.find((i) => i.kind === 'bed'), head = bed?.turn ?? 0, holes = (k) => openings.filter((o) => k === undefined || o.wall === k).reduce((t, o) => t + o.width * (o.top - o.bottom), 0) / 144;
+  const wall = (k) => wallLength(room, k) * size.h / 144, f = p('feature'), special = bed && f.kind !== 'plain' && f.kind !== 'panels';
+  const area = [0, 1, 2, 3].reduce((t, k) => t + (special && k === head ? 0 : wall(k) - holes(k)), 0), gallons = Math.ceil(area * 2 / 375);
+  if (!have.has('walls')) add(`Wall paint: ${p('walls').name}`, `${gallons} gallon${gallons > 1 ? 's' : ''} for two coats on ${Math.round(area)} sq ft`, `${p('walls').name} matte interior wall paint`);
+  if (have.has('feature')) { /* nothing to buy */ } else if (special) {
+    const own = Math.max(0, wall(head) - holes(head)), rolls = Math.ceil(own * 1.15 / 28);
+    if (f.kind === 'paper') add(`Wallpaper: ${f.name}`, `${rolls} rolls of 28 sq ft, for the wall behind the bed (${feet(wallLength(room, head))} wide)`, `${f.name} wallpaper`);
+    else if (f.kind === 'lime') add(`Paint behind the bed: ${f.name}`, `${Math.ceil(own * 2 / 375)} gallon for ${Math.round(own)} sq ft`, `${f.name} limewash paint`);
+    else add(`Wall behind the bed: ${f.name}`, `${Math.round(own * 1.1)} sq ft of boards`, `${f.name} wall panels wood`);
+  } else if (f.kind === 'panels') add('Wall moulding', `About ${feet(wallLength(room, head) * 4)} of strips for the wall behind the bed`, 'picture frame wall moulding kit');
+  const cu = p('curtains');
+  for (let k = 0; k < 4; k++) {
+    const c = curtainOn(room, k); if (!c || have.has('curtains')) continue;
+    const wide = c.to - c.from, long = upTo([63, 72, 84, 90, 96, 108, 120, 144], size.h - 9), panels = Math.ceil(wide * 2 / 52 / 2) * 2;
+    add(`Curtains: ${cu.name}`, `${panels} panels, each 52″ wide and ${long}″ long, blackout lined. Hem to ${Math.round(size.h - 8.5)}″`, `${cu.name} blackout curtains ${long} inch`);
+    if (cu.hang === 'glow') add('Hidden light and track above the curtains', `${feet(wide)} of ceiling track and warm white LED strip`, 'ceiling curtain track and warm white led strip'); else add('Curtain rod', `${feet(wide)} long, with rings`, `${Math.round(wide)} inch curtain rod with rings`);
+  }
+  const r = p('rug'); if (!r.none && bed && !have.has('rug')) { const w = Math.min(bed.w + 48, wallLength(room, head) - 16), fit = w > 118 ? '9′ × 12′' : w > 92 ? '8′ × 10′' : w > 68 ? '6′ × 9′' : '5′ × 8′'; add(`Rug: ${r.name}`, r.round ? 'Round, about 7′ across' : `${fit}, two thirds under the bed`, `${r.name} rug ${r.round ? 'round 7 ft' : fit.replace(/′/g, '').replace('×', 'x')}`); }
+  const b = p('bedding'); if (bed && !have.has('bedding')) add(`Bedding: ${b.name}`, `${BEDS[bed.bed].name} duvet cover and pillow covers`, `${b.name} duvet cover ${BEDS[bed.bed].name}`);
+  const l = p('lamps'), stands = items.filter((i) => i.kind === 'nightstand').length; if (!l.none && stands && !have.has('lamps')) add(`Bedside lamps: ${l.name}`, `${stands}, with warm bulbs (2700K)`, `${l.name} bedside lamp`);
+  const c = p('light'); if (!c.none && !have.has('light')) add(`Ceiling light: ${c.name}`, c.r ? `About ${c.r * 2}″ across` : 'About 18″ across', `${c.name} ceiling light`);
+  const a = p('art'); if (!a.none && bed && !have.has('art')) add(`Over the bed: ${a.name}`, a.three ? 'Three, each about 18″ × 26″' : a.kind === 'moon' ? `About ${Math.round(Math.min(34, bed.w * 0.54))}″ across` : `About ${Math.round(Math.min(bed.w * 0.86, 62))}″ wide`, `${a.name} wall art`);
+  return out;
+}

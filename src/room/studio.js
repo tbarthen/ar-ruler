@@ -1,0 +1,149 @@
+// The room on screen: looking around, tapping things, and the light settling in.
+import { Painter } from './light.js';
+import { build, loadDuvet, ITEM } from './build.js';
+import { SLOTS, choice } from './style.js';
+import { curtainOn, footprint } from './plan.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export class Studio {
+  /** `onTap({ slot, item })`; either may be missing. `onSettled()` when the light is done. */
+  constructor(canvas, { onTap, onSettled, onProblem }) {
+    this.canvas = canvas; this.on = { onTap, onSettled, onProblem };
+    this.yaw = 0; this.pitch = 0; this.zoom = 1; this.speed = 6; this.picked = 0; this.pick = -1; this.running = false;
+    this.fingers = new Map();
+    canvas.addEventListener('pointerdown', this.down); canvas.addEventListener('pointermove', this.move);
+    for (const e of ['pointerup', 'pointercancel']) canvas.addEventListener(e, this.up);
+    canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY / 600)); }, { passive: false });
+    new ResizeObserver(() => { this.dirty = true; }).observe(canvas);
+  }
+
+  async start(progress) {
+    build.mapSize = Studio.mapSize;
+    this.painter = new Painter(this.canvas, { mapSize: Studio.mapSize, onLost: () => this.on.onProblem?.() });
+    await Promise.all([this.painter.load(progress), loadDuvet()]);
+  }
+
+  /** Shows a room. `stay` keeps looking from the same place. */
+  show(room, { stay = true } = {}) {
+    const moved = !this.room || this.room.id !== room.id || !stay;
+    this.room = room;
+    this.scene = build(room);
+    this.painter.setScene(this.scene, Studio.quality);
+    if (moved) { this.spots = standpoints(room); this.stand(0); }
+    this.told = false; this.pick = -1; this.picked = 0; this.dirty = true;
+    if (!this.running) { this.running = true; requestAnimationFrame(this.frame); }
+  }
+  stop() { this.running = false; }
+
+  stand(i) {
+    this.spot = i % this.spots.length; const s = this.spots[this.spot];
+    this.yaw = s.yaw; this.pitch = s.pitch; this.zoom = 1; this.dirty = true;
+  }
+  next() { this.stand(this.spot + 1); }
+
+  camera() {
+    const s = this.spots[this.spot], aspect = this.canvas.width / this.canvas.height;
+    // Wide enough to take in the room, also when the picture is tall and narrow.
+    const across = 84 / this.zoom, tall = 2 * Math.atan(Math.tan(across * Math.PI / 360) / aspect) * 180 / Math.PI, fov = Math.min(tall, 86 / this.zoom);
+    const c = Math.cos(this.pitch);
+    return { eye: s.eye, dir: [Math.cos(this.yaw) * c, Math.sin(this.yaw) * c, Math.sin(this.pitch)], fov };
+  }
+
+  fit() {
+    const r = this.canvas.getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2, Math.sqrt(Studio.dots / Math.max(1, r.width * r.height)));
+    const w = Math.max(2, Math.round(r.width * k)), h = Math.max(2, Math.round(r.height * k));
+    if (w !== this.canvas.width || h !== this.canvas.height) { this.canvas.width = w; this.canvas.height = h; this.dirty = true; }
+  }
+
+  frame = (time) => {
+    if (!this.running) return;
+    requestAnimationFrame(this.frame);
+    const p = this.painter; if (p.lost) return;
+    try {
+      // As many tiny lights per frame as this phone can do smoothly.
+      const took = time - (this.last ?? time); this.last = time;
+      if (!p.settled) { if (took > 45) this.speed = Math.max(1, this.speed * 0.7); else if (took < 24) this.speed = Math.min(24, this.speed + 0.5); }
+      const holding = this.fingers.size > 0;
+      if (p.bake(Math.round(holding ? Math.max(1, this.speed / 2) : this.speed)) && p.rounds > 1) this.dirty = true;
+      if (this.picked > 0) { this.picked = Math.max(0, this.picked - took / 900); this.dirty = true; }
+      if (this.dirty && (p.rounds > 1 || p.settled)) { this.fit(); p.render(this.camera(), { pick: this.pick, picked: Math.min(1, this.picked * 1.6) }); this.dirty = false; }
+      if (p.settled && !this.told && this.picked === 0 && !holding) { this.told = true; this.on.onSettled?.(); }
+    } catch (e) { this.running = false; console.error(e); this.on.onProblem?.(e); }
+  };
+
+  // ---- fingers ----
+  down = (e) => {
+    this.canvas.setPointerCapture(e.pointerId);
+    this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (this.fingers.size === 1) this.tap = { x: e.clientX, y: e.clientY, at: performance.now() }; else { this.tap = null; this.spread = this.apart(); }
+  };
+  apart() { const [a, b] = [...this.fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  move = (e) => {
+    const old = this.fingers.get(e.pointerId); if (!old) return;
+    this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (this.fingers.size === 2) { const now = this.apart(); this.zoomBy(now / this.spread); this.spread = now; return; }
+    if (this.tap && Math.hypot(e.clientX - this.tap.x, e.clientY - this.tap.y) < 9) return;
+    if (this.tap) { this.tap = null; this.on.onLook?.(); }
+    const cam = this.camera(), k = cam.fov * Math.PI / 180 / this.canvas.clientHeight;
+    this.yaw += (e.clientX - old[0]) * k; this.pitch = clamp(this.pitch + (e.clientY - old[1]) * k, -1.2, 0.9); this.dirty = true;
+  };
+  up = (e) => {
+    this.fingers.delete(e.pointerId);
+    if (e.type === 'pointerup' && this.tap && performance.now() - this.tap.at < 600) this.touch(this.tap.x, this.tap.y);
+    this.tap = null; if (this.fingers.size === 2) this.spread = this.apart();
+  };
+  zoomBy(k) { this.zoom = clamp(this.zoom * k, 0.85, 3.2); this.dirty = true; }
+
+  touch(x, y) {
+    if (!this.painter.rounds) return;
+    const r = this.canvas.getBoundingClientRect(), { object } = this.painter.find(this.camera(), (x - r.x) / r.width, (y - r.y) / r.height);
+    this.dirty = true;
+    const slot = Object.keys(SLOTS).find((k) => SLOTS[k].object === object), item = this.room.items[object - ITEM];
+    if (!slot && !item) return;
+    this.highlight(object); this.on.onTap?.({ slot, item });
+  }
+  highlight(object) { this.pick = object; this.picked = 1; this.dirty = true; }
+  showSlot(slot) { this.highlight(SLOTS[slot].object); }
+
+  /** A picture of what is on screen, or of the room at a size asked for. */
+  async picture({ width, height, quality = 0.92, type = 'image/jpeg' } = {}) {
+    const c = this.canvas, w = c.width, h = c.height;
+    if (width) { c.width = width; c.height = height; }
+    const first = { ...this.camera() };
+    this.painter.render(first);
+    const blob = await new Promise((resolve) => c.toBlob(resolve, type, quality));
+    if (width) { c.width = w; c.height = h; this.painter.render(this.camera()); }
+    return blob;
+  }
+  async small() {
+    const c = this.canvas, out = new OffscreenCanvas(480, 330), k = Math.max(480 / c.width, 330 / c.height), w = 480 / k, h = 330 / k;
+    this.painter.render(this.camera());
+    out.getContext('2d').drawImage(c, (c.width - w) / 2, (c.height - h) / 2, w, h, 0, 0, 480, 330);
+    return out.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+  }
+}
+Studio.mapSize = 1280; Studio.quality = 0.9; try { Studio.quality = +localStorage.roomQuality || 0.9; } catch { /* private window */ } Studio.dots = 1.5e6;
+
+/** Good places to stand, best first: across from the head of the bed, on the side that shows the curtains too. */
+function standpoints(room) {
+  const { w, d, h } = room.size, z = Math.min(62, h - 24), bed = room.items.find((i) => i.kind === 'bed'), m = 12;
+  const corners = [[m, m], [w - m, m], [w - m, d - m], [m, d - m]], hung = [0, 1, 2, 3].filter((k) => curtainOn(room, k));
+  const away = ([x, y], wall) => [y, w - x, d - y, x][wall]; // how far a spot is from a wall
+  const head = bed?.turn ?? 0, aim = bed ? [bed.x + [0, -1, 0, 1][head] * 24, bed.y + [1, 0, -1, 0][head] * 24] : [w / 2, d / 2];
+  const tall = room.items.filter((i) => i.kind !== 'bed' && i.kind !== 'tv' && i.h > 22).map((i) => footprint(i));
+  const list = corners.map((c) => {
+    const score = away(c, head) * 2 + hung.reduce((t, k) => t + away(c, k), 0);
+    const front = away(c, head) > 40, side = hung[0];
+    let t = front ? aim : [w - c[0], d - c[1]];
+    if (front && side !== undefined && side !== head && away(c, side) > 40) { const s = side % 2 ? [side === 1 ? w : 0, aim[1] + (d / 2 - aim[1]) * 0.6] : [aim[0], side === 2 ? d : 0]; t = [aim[0] * 0.72 + s[0] * 0.28, aim[1] * 0.72 + s[1] * 0.28]; }
+    // Not behind a dresser: step forward until nothing stands right in front.
+    const line = Math.hypot(t[0] - c[0], t[1] - c[1]), step = [(t[0] - c[0]) / line, (t[1] - c[1]) / line], start = [...c]; let on = 0;
+    for (let s = 0; s <= 44; s += 2) { const q = [start[0] + step[0] * s, start[1] + step[1] * s]; if (tall.some((f) => q[0] > f.x0 - 5 && q[0] < f.x1 + 5 && q[1] > f.y0 - 5 && q[1] < f.y1 + 5)) on = s + 2; }
+    c = [start[0] + step[0] * on, start[1] + step[1] * on];
+    const eye = [c[0], c[1], z], to = [t[0] - c[0], t[1] - c[1]], l = Math.hypot(...to);
+    return { eye, yaw: Math.atan2(to[1], to[0]), pitch: Math.atan2(36 - z, l), score };
+  });
+  return list.sort((a, b) => b.score - a.score);
+}
+export const nameOf = (slot, id) => choice(slot, id).name;

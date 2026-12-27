@@ -1,0 +1,208 @@
+// Everything a room can be dressed in. Each part of the room ("slot") has a list of choices; a look is one
+// choice per slot. Ids are stored in saved rooms and shared links, so never rename one.
+
+/** '#rrggbb' to the linear colours light works with. */
+export const rgb = (hex) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+
+const paint = (id, name, c) => ({ id, name, c });
+export const PAINTS = [
+  paint('cream', 'Warm cream', '#e6d8c0'), paint('white', 'Soft white', '#ece6da'), paint('sand', 'Sand', '#d9c4a3'), paint('oat', 'Oatmeal', '#cdbda3'),
+  paint('blush', 'Blush', '#dfc0ae'), paint('rose', 'Dusty rose', '#c79a8b'), paint('clay', 'Terracotta', '#b9785a'), paint('honey', 'Honey', '#d6ac6b'),
+  paint('sage', 'Sage', '#a9b097'), paint('olive', 'Olive', '#7d7d5a'), paint('forest', 'Forest', '#46574a'), paint('mist', 'Misty blue', '#b3bfc4'),
+  paint('slate', 'Slate blue', '#6d8093'), paint('navy', 'Navy', '#2f3f5c'), paint('mocha', 'Mocha', '#8b6a51'), paint('cocoa', 'Deep brown', '#5a4032'), paint('plum', 'Plum', '#6b4a55'),
+];
+
+const wood = (id, name, c, c2) => ({ id, name, c, c2 });
+export const WOODS = [
+  wood('walnut', 'Dark walnut', '#472c22', '#331d16'), wood('chestnut', 'Chestnut', '#6f452c', '#57331f'), wood('oak', 'Honey oak', '#ad7d4c', '#94643a'),
+  wood('pale', 'Pale oak', '#cdb08a', '#b99a72'), wood('white', 'Painted white', '#e9e4d9', '#e9e4d9'), wood('black', 'Black', '#2a2724', '#211e1c'),
+];
+export const FLOORS = [
+  { id: 'oak', name: 'Honey oak', c: '#b48653', c2: '#966a3e' }, { id: 'pale', name: 'Pale oak', c: '#d0b48d', c2: '#bd9d73' }, { id: 'brown', name: 'Brown oak', c: '#86592f', c2: '#6b4322' },
+  { id: 'dark', name: 'Dark wood', c: '#4c3124', c2: '#392319' }, { id: 'grey', name: 'Grey wood', c: '#a39a8d', c2: '#8a8175' },
+  { id: 'carpet', name: 'Beige carpet', c: '#c9b99e', carpet: true }, { id: 'carpetgrey', name: 'Grey carpet', c: '#a8a49c', carpet: true },
+];
+
+/** The wall behind the bed. kind: plain | lime | planks | slats | panels | paper */
+export const FEATURES = [
+  { id: 'same', name: 'Same as the walls', kind: 'plain' },
+  { id: 'planks', name: 'Warm wood planks', kind: 'planks', c: '#a07650', c2: '#855d3b' },
+  { id: 'planksdark', name: 'Dark wood planks', kind: 'planks', c: '#5d3a26', c2: '#4a2c1c' },
+  { id: 'plankspale', name: 'Pale wood planks', kind: 'planks', c: '#cfae84', c2: '#bd986b' },
+  { id: 'plankswhite', name: 'White planks', kind: 'planks', c: '#e6dfd1', c2: '#ddd4c3' },
+  { id: 'slats', name: 'Wood slats', kind: 'slats', c: '#8d6442', c2: '#745033' },
+  { id: 'slatspale', name: 'Pale wood slats', kind: 'slats', c: '#c4a079', c2: '#b08a61' },
+  { id: 'panels', name: 'Classic panels', kind: 'panels' },
+  { id: 'vineblue', name: 'Blue flowering vine', kind: 'paper', paper: 'vine', c: '#e4d5bb', c2: '#6e7f9c', c3: '#f6eee0' },
+  { id: 'vinesage', name: 'Sage flowering vine', kind: 'paper', paper: 'vine', c: '#ece4d2', c2: '#8a9a78', c3: '#f0d8cc' },
+  { id: 'vinenavy', name: 'Vine on navy', kind: 'paper', paper: 'vine', c: '#2f3d58', c2: '#9fb0bf', c3: '#ecd9c2' },
+  { id: 'branchgreen', name: 'Leafy branches', kind: 'paper', paper: 'branches', c: '#ebe2cf', c2: '#7c8c6d', c3: '#e2b79f' },
+  { id: 'branchrose', name: 'Rose branches', kind: 'paper', paper: 'branches', c: '#ecdccb', c2: '#b58676', c3: '#f7efe3' },
+  { id: 'branchdark', name: 'Branches at night', kind: 'paper', paper: 'branches', c: '#3e4a44', c2: '#8d9c84', c3: '#e2c7a6' },
+  { id: 'arches', name: 'Soft arches', kind: 'paper', paper: 'arches', c: '#e7d8c0', c2: '#c4a27d', c3: '#e7d8c0' },
+  { id: 'stripe', name: 'Fine stripe', kind: 'paper', paper: 'stripe', c: '#ebe2d1', c2: '#a9a08f', c3: '#ebe2d1' },
+  { id: 'grass', name: 'Woven grass', kind: 'paper', paper: 'grass', c: '#c9ab7e', c2: '#a98857', c3: '#c9ab7e' },
+  ...PAINTS.filter((p) => ['clay', 'rose', 'sage', 'olive', 'forest', 'slate', 'navy', 'mocha', 'cocoa', 'plum'].includes(p.id)).map((p) => ({ id: `lime${p.id}`, name: p.name, kind: 'lime', c: p.c })),
+];
+
+const drape = (id, name, fabric, c, hang = 'rod') => ({ id, name, fabric, c, hang });
+export const CURTAINS = [
+  drape('linen', 'Natural linen', 'linen', '#d6c3a4'), drape('ivory', 'Ivory linen', 'linen', '#e6dcc9'), drape('oat', 'Oatmeal linen', 'linen', '#bda887'), drape('sage', 'Sage linen', 'linen', '#a4ac92'),
+  drape('blush', 'Blush linen', 'linen', '#dcbcab'), drape('mist', 'Misty blue linen', 'linen', '#aebbc1'), drape('brown', 'Chocolate velvet', 'velvet', '#5b3a2a'), drape('caramel', 'Caramel velvet', 'velvet', '#a8713f'),
+  drape('rust', 'Rust velvet', 'velvet', '#994f2d'), drape('rose', 'Dusty rose velvet', 'velvet', '#a9746a'), drape('green', 'Forest velvet', 'velvet', '#3d5142'), drape('navy', 'Navy velvet', 'velvet', '#2c3b59'),
+  drape('glowlinen', 'Linen with hidden light', 'linen', '#cdb48f', 'glow'), drape('glowbrown', 'Brown with hidden light', 'linen', '#8a6549', 'glow'), drape('glownavy', 'Navy with hidden light', 'velvet', '#33435f', 'glow'),
+];
+
+const bed = (id, name, c, back, front, more = {}) => ({ id, name, c, back, front, ...more });
+export const BEDDING = [
+  bed('white', 'White', '#efe9de', '#efe9de', '#efe9de'), bed('cream', 'Cream', '#e4d7bf', '#efe7d8', '#e4d7bf'), bed('oat', 'Oatmeal', '#cbb592', '#ede4d3', '#cbb592'),
+  bed('navy', 'Navy, brown and white', '#26344f', '#ece6da', '#7d5236'), bed('navywhite', 'White with navy pillows', '#ede7dc', '#7d5236', '#2a3854'),
+  bed('navystripe', 'Navy stripe', '#ece5d8', '#ece5d8', '#2a3854', { pattern: 'stripes', c2: '#2f3e5b', c3: '#8a6144', scale: 26 }),
+  bed('navyplaid', 'Navy and brown plaid', '#e8dfcf', '#ece5d8', '#7d5236', { pattern: 'plaid', c2: '#33425f', c3: '#8a5d3c', scale: 30 }),
+  bed('ticking', 'Blue ticking stripe', '#ebe4d6', '#ebe4d6', '#5e7088', { pattern: 'ticking', c2: '#5e7088', scale: 16 }),
+  bed('sprigs', 'Little sprigs', '#ede5d6', '#ede5d6', '#a9b097', { pattern: 'sprigs', c2: '#8a9878', c3: '#d19c88', scale: 23 }),
+  bed('sprigsblue', 'Blue sprigs', '#ece6da', '#ece6da', '#7587a0', { pattern: 'sprigs', c2: '#6f819b', c3: '#d8b08c', scale: 23 }),
+  bed('quilt', 'Stitched cream quilt', '#ddceb2', '#ede4d3', '#ddceb2', { pattern: 'quilt', scale: 34 }), bed('quiltsage', 'Stitched sage quilt', '#a5ad92', '#ece6da', '#a5ad92', { pattern: 'quilt', scale: 34 }),
+  bed('blush', 'Blush', '#d9b5a3', '#efe7da', '#d9b5a3'), bed('clay', 'Terracotta', '#b0714f', '#eadfcc', '#b0714f'), bed('sage', 'Sage', '#9ea88b', '#ece6da', '#9ea88b'),
+  bed('mist', 'Misty blue', '#a5b3bd', '#ece8df', '#a5b3bd'), bed('brown', 'Cocoa', '#6d4c39', '#dccab0', '#6d4c39'), bed('plum', 'Plum', '#6f4c57', '#e3d3c6', '#6f4c57'),
+];
+
+const mat = (id, name, c, more = {}) => ({ id, name, c, ...more });
+export const RUGS = [
+  mat('cream', 'Cream', '#d9ccb4'), mat('creamnavy', 'Cream with navy edge', '#d9ccb4', { edge: '#2d3b58' }), mat('creambrown', 'Cream with brown edge', '#d9ccb4', { edge: '#7a5138' }), mat('creamsage', 'Cream with sage edge', '#ddd2bc', { edge: '#8a9678' }),
+  mat('oat', 'Thick oatmeal', '#b7a282', { pattern: 'boucle' }), mat('jute', 'Woven jute', '#b8935c', { pattern: 'weave' }), mat('rust', 'Rust', '#a35d3a'), mat('rose', 'Dusty rose', '#bd9184'), mat('sage', 'Sage', '#98a187'),
+  mat('navy', 'Navy', '#35435f', { edge: '#d9ccb4' }), mat('grey', 'Soft grey', '#aaa59b'), mat('round', 'Round cream', '#dccfb8', { round: true, pattern: 'boucle' }), { id: 'none', name: 'No rug', none: true },
+];
+/** kind: table | globe | hang | wall */
+export const LAMPS = [
+  mat('tablecream', 'Cream table lamps', '#d8c8ac', { kind: 'table' }), mat('tablenavy', 'Navy table lamps', '#2b3b60', { kind: 'table', shiny: true }), mat('tablesage', 'Sage table lamps', '#8b9a7c', { kind: 'table', shiny: true }),
+  mat('tableclay', 'Terracotta table lamps', '#a9623f', { kind: 'table' }), mat('tablerose', 'Rose table lamps', '#c08f82', { kind: 'table', shiny: true }), mat('globe', 'Glowing globes', '#f2dfc0', { kind: 'globe' }),
+  mat('hang', 'Hanging globes', '#c39a56', { kind: 'hang' }), mat('wall', 'Wall lights', '#c39a56', { kind: 'wall' }), { id: 'none', name: 'No lamps', none: true },
+];
+export const LIGHTS = [
+  mat('woven', 'Big woven light', '#b98a4c', { kind: 'woven', r: 15 }), mat('wovensmall', 'Small woven light', '#b98a4c', { kind: 'woven', r: 10 }), mat('paper', 'Paper lantern', '#f3e6cc', { kind: 'paper' }),
+  mat('drum', 'Linen drum', '#efe3cc', { kind: 'drum' }), mat('flush', 'Small flush light', '#f1e7d4', { kind: 'flush' }), { id: 'none', name: 'No ceiling light', none: true },
+];
+/** inks: sky, low sky, sun or first shape, then front to back. */
+export const ARTS = [
+  mat('sunset', 'Desert sunset', '#c4703a', { kind: 'hills', inks: ['#efe2c8', '#ecd2ac', '#cf6f30', '#ddbd92', '#c98f5b', '#a9683a', '#6f4227'] }),
+  mat('sea', 'Sunset over the sea', '#5e7898', { kind: 'sea', inks: ['#efe3cc', '#ecd4b0', '#d0733a', '#a9b7c4', '#6b83a3', '#40577e', '#26365a', '#d2ab7c'] }),
+  mat('mist', 'Misty hills', '#9aa89f', { kind: 'mist', inks: ['#e9e6da', '#e2dccb', '#c3cbc0', '#a3b0a6', '#7e9087', '#56685f', '#3a4942'] }),
+  mat('bluemist', 'Blue morning', '#93a5b5', { kind: 'mist', inks: ['#ece9e1', '#ecd9c6', '#c4ced6', '#9fb0bf', '#7690a7', '#50698a', '#33476a'] }),
+  mat('leaves', 'Three leaf prints', '#8a9a78', { kind: 'botanical', three: true, inks: ['#efe8d8', '#efe8d8', '#8c9a76', '#6d7d5c', '#b4b795', '#c98f72'] }),
+  mat('leavesblue', 'Three blue leaf prints', '#6f819b', { kind: 'botanical', three: true, inks: ['#efe9dc', '#efe9dc', '#7f93ad', '#5a6e8c', '#a9b8c4', '#c79a72'] }),
+  mat('shapes', 'Soft shapes', '#c79a82', { kind: 'shapes', inks: ['#efe5d3', '#efe5d3', '#d9b295', '#b9785a', '#e4cda8', '#8c6a55', '#5d4437'] }),
+  mat('moon', 'Glowing moon', '#caa06a', { kind: 'moon' }), { id: 'none', name: 'Nothing', none: true },
+];
+export const TRIMS = [mat('white', 'White', '#ece6da'), mat('match', 'Same as the walls', null, { match: true })];
+
+/** What a tap on each part of the room changes. `object` numbers are what Shapes tags things with. */
+export const SLOTS = {
+  walls: { object: 1, name: 'Walls', list: PAINTS },
+  feature: { object: 2, name: 'Wall behind the bed', list: FEATURES },
+  curtains: { object: 3, name: 'Curtains', list: CURTAINS },
+  bedding: { object: 4, name: 'Bedding', list: BEDDING },
+  rug: { object: 5, name: 'Rug', list: RUGS },
+  lamps: { object: 6, name: 'Bedside lamps', list: LAMPS },
+  light: { object: 7, name: 'Ceiling light', list: LIGHTS },
+  art: { object: 8, name: 'Picture', list: ARTS },
+  floor: { object: 9, name: 'Floor', list: FLOORS },
+  trim: { object: 10, name: 'Ceiling and trim', list: TRIMS },
+  wood: { object: 11, name: 'Furniture wood', list: WOODS },
+};
+/** A choice by id. An id may carry its own colours, as in 'navy-26344f': that is how any colour at all can be asked for. */
+export function choice(slot, id = '') {
+  const [name, ...own] = String(id).split('-'), { list } = SLOTS[slot], o = list.find((q) => q.id === name) ?? list[0];
+  const colours = own.filter((c) => /^[0-9a-f]{6}$/i.test(c)).map((c) => `#${c.toLowerCase()}`);
+  if (!colours.length || o.none) return o;
+  if (slot === 'feature' && o.kind === 'plain') return { ...o, id, kind: 'lime', name: 'Your color', c: colours[0] };
+  return { ...o, id, own: true, c: colours[0], ...(colours[1] ? { c2: colours[1] } : {}), ...(colours[2] ? { c3: colours[2] } : {}) };
+}
+const known = (slot, id) => SLOTS[slot].list.some((o) => o.id === String(id).split('-')[0]);
+
+const look = (id, name, walls, feature, curtains, bedding, rug, lamps, light, art, trim = 'white') => ({ id, name, set: { walls, feature, curtains, bedding, rug, lamps, light, art, trim } });
+/** Complete looks. They leave the floor and furniture alone, since those are usually staying. */
+export const LOOKS = [
+  look('seasunset', 'Sea sunset', 'cream', 'same', 'linen', 'navy', 'creamnavy', 'tablenavy', 'woven', 'sea'),
+  look('vine', 'Garden vine', 'cream', 'vineblue', 'linen', 'navywhite', 'creamnavy', 'tablenavy', 'woven', 'none'),
+  look('hideaway', 'Desert hideaway', 'sand', 'same', 'linen', 'cream', 'cream', 'globe', 'woven', 'sunset'),
+  look('meadow', 'Meadow', 'white', 'vinesage', 'ivory', 'sprigs', 'creamsage', 'tablesage', 'paper', 'none'),
+  look('cocoon', 'Cocoon', 'cocoa', 'same', 'glowbrown', 'oat', 'oat', 'globe', 'flush', 'moon', 'match'),
+  look('rose', 'Rose dusk', 'blush', 'limerose', 'blush', 'blush', 'cream', 'tablerose', 'paper', 'shapes'),
+  look('cabin', 'Cabin', 'sand', 'planks', 'brown', 'oat', 'cream', 'hang', 'wovensmall', 'none'),
+  look('morning', 'Morning coast', 'white', 'plankswhite', 'mist', 'ticking', 'jute', 'globe', 'woven', 'bluemist'),
+  look('sagewood', 'Quiet sage', 'oat', 'limesage', 'linen', 'quilt', 'creamsage', 'tablecream', 'paper', 'leaves'),
+  look('branches', 'Under the branches', 'cream', 'branchgreen', 'oat', 'white', 'oat', 'tableclay', 'woven', 'none'),
+  look('terracotta', 'Warm terracotta', 'cream', 'limeclay', 'linen', 'clay', 'jute', 'tablecream', 'woven', 'moon'),
+  look('midnight', 'Midnight garden', 'mist', 'vinenavy', 'glowlinen', 'navy', 'cream', 'hang', 'paper', 'none'),
+  look('forest', 'Forest cabin', 'olive', 'branchdark', 'green', 'quilt', 'oat', 'hang', 'wovensmall', 'none'),
+  look('classic', 'Soft classic', 'cream', 'panels', 'ivory', 'white', 'creambrown', 'tablecream', 'drum', 'sunset'),
+];
+
+/** Which choices go well together, for "Surprise me". Each family shares a mood. */
+const FAMILIES = [
+  { walls: ['cream', 'white', 'sand'], feature: ['same', 'vineblue', 'panels', 'plankswhite', 'limeslate', 'stripe'], curtains: ['linen', 'ivory', 'mist', 'glowlinen'], bedding: ['navy', 'navystripe', 'navyplaid', 'navywhite', 'ticking', 'sprigsblue', 'mist'], rug: ['creamnavy', 'cream', 'jute'], lamps: ['tablenavy', 'globe', 'tablecream'], light: ['woven', 'paper', 'drum'], art: ['sea', 'bluemist', 'leavesblue'] },
+  { walls: ['white', 'cream', 'oat', 'sage'], feature: ['same', 'vinesage', 'branchgreen', 'limesage', 'limeolive', 'plankspale', 'grass'], curtains: ['linen', 'ivory', 'oat', 'sage'], bedding: ['sprigs', 'quilt', 'quiltsage', 'sage', 'white', 'cream'], rug: ['creamsage', 'cream', 'jute', 'round'], lamps: ['tablesage', 'tablecream', 'globe'], light: ['paper', 'woven', 'wovensmall'], art: ['leaves', 'mist'] },
+  { walls: ['cream', 'sand', 'blush'], feature: ['same', 'branchrose', 'limerose', 'limeclay', 'arches', 'planks', 'slatspale'], curtains: ['linen', 'blush', 'oat', 'caramel', 'rose'], bedding: ['cream', 'blush', 'clay', 'oat', 'quilt'], rug: ['cream', 'oat', 'rose', 'creambrown', 'round'], lamps: ['tableclay', 'tablerose', 'tablecream', 'globe'], light: ['woven', 'paper', 'wovensmall'], art: ['sunset', 'shapes', 'moon'] },
+  { walls: ['mocha', 'cocoa', 'slate', 'forest', 'plum'], feature: ['same', 'slats', 'planksdark', 'branchdark', 'vinenavy', 'panels'], curtains: ['glowbrown', 'glowlinen', 'glownavy', 'brown', 'green'], bedding: ['oat', 'cream', 'brown', 'plum', 'navy'], rug: ['oat', 'cream', 'creambrown'], lamps: ['globe', 'hang', 'wall'], light: ['wovensmall', 'flush', 'paper'], art: ['moon', 'sunset', 'mist'], trim: ['match', 'white'] },
+];
+/** A new mix that hangs together. `keep` lists slots to leave as they are. `random` gives 0..1. */
+export function surprise(now, keep = [], random = Math.random) {
+  const of = (list) => list[Math.floor(random() * list.length)];
+  // A family that already has what is being kept.
+  const fits = FAMILIES.filter((f) => keep.every((k) => !f[k] || f[k].includes(now[k])));
+  const family = of(fits.length ? fits : FAMILIES), out = { ...now };
+  for (const [slot, list] of Object.entries({ trim: ['white'], ...family })) if (!keep.includes(slot)) out[slot] = of(list);
+  // A patterned wall is its own picture.
+  const busy = ['paper', 'slats'].includes(choice('feature', out.feature).kind);
+  if (busy && !keep.includes('art')) out.art = 'none';
+  return out;
+}
+
+// ---- what stays as it is ----
+
+/**
+ * A look on a room where some things stay. Walls that stay unpainted keep their colour on three sides:
+ * the look's colour goes on the wall behind the bed alone.
+ */
+export function dress(room, set) {
+  const out = { ...room.set, ...set }, keep = room.keep ?? [];
+  for (const k of keep) out[k] = room.now?.[k] ?? room.set[k];
+  if (keep.includes('walls')) {
+    out.trim = room.now?.trim ?? 'white';
+    const accent = `lime${set.walls}`;
+    if (!keep.includes('feature') && set.walls !== out.walls && choice('feature', set.feature).kind === 'plain' && SLOTS.feature.list.some((o) => o.id === accent)) out.feature = accent;
+  }
+  return out;
+}
+
+// ---- ideas from an AI, written as a link it can make by hand ----
+
+const ORDER = ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', 'trim'];
+export const writeIdea = ({ name, set }) => `${name.replace(/[^\w '&-]/g, '').trim().replace(/ /g, '_')}:${ORDER.map((k) => set[k]).join('.')}`;
+/** Reads '#ideas=Name:cream.vineblue.…/Name:…'. Leaves out what makes no sense, and keeps the rest. */
+export function readIdeas(text, now) {
+  const m = /#ideas=([^\s)"'<>\]]+)/.exec(text); if (!m) return [];
+  let raw = m[1]; try { raw = decodeURIComponent(raw); } catch { /* as it is */ }
+  return raw.split('/').slice(0, 12).map((part) => {
+    const [name, list = ''] = part.split(':'), ids = list.split('.'), set = { ...now }; let found = 0;
+    ORDER.forEach((k, i) => { const id = (ids[i] ?? '').trim(); if (id && known(k, id)) { set[k] = id; found++; } });
+    return found >= 4 ? { name: name.replace(/[_+]/g, ' ').trim().slice(0, 40) || 'Idea', set } : null;
+  }).filter(Boolean);
+}
+
+/** What to ask an AI. It needs no knowledge of this app. */
+export function askText({ wish, set, about, address, keep = [] }) {
+  const lists = ORDER.map((k) => `${k}: ${SLOTS[k].list.map((o) => `${o.id} (${o.name})`).join(', ')}`).join('\n');
+  return `Please be my interior designer. The picture shows my bedroom in the Room Ideas app.
+What I’d like: ${wish || 'fresh ideas that suit this room'}
+${about}
+${keep.length ? `These stay exactly as they are, so repeat their ids: ${keep.map((k) => SLOTS[k].name.toLowerCase()).join(', ')}.${keep.includes('walls') ? ' I don’t want to paint the whole room. Paint, wood or wallpaper on just the wall behind the bed (“feature”) is welcome.' : ''}\n` : ''}It looks like this now: ${writeIdea({ name: 'Now', set })}
+
+Give me 4 different ideas. Keep words to one short line each. Then put them all in ONE link that I can tap to see them in my room, in exactly this form:
+${address}#ideas=First_name:${ORDER.join('.')}/Second_name:${ORDER.join('.')}
+
+Replace each word after the : with one id from its list below, in that order. Use _ for spaces in names. For any other color, add - and a hex code after an id, such as linen-a4b0b8 for curtains, or same-c9a58f for the wall behind the bed.
+
+${lists}`;
+}

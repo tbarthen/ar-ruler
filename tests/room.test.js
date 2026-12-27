@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { arrange, checkRoom, fitIn, makeItem, curtainOn, footprint, keepClear, makeRoom, overlap, troubles } from '../src/room/plan.js';
+import { fitRoom, heightAbove, INCH, onLevel, onWalls, opening, steady, toRoom, toWorld } from '../src/room/measure.js';
+import { askText, choice, dress, LOOKS, readIdeas, SLOTS, surprise, writeIdea } from '../src/room/style.js';
+import { fromLink, toLink } from '../src/room/keep.js';
+import { shopping } from '../src/room/shopping.js';
+import { lookCard, swatch } from '../src/room/swatch.js';
+
+const NOW = { walls: 'cream', floor: 'oak', wood: 'walnut', trim: 'white' };
+const OPEN = [{ kind: 'window', wall: 3, at: 48, width: 54, bottom: 36, top: 82 }, { kind: 'door', wall: 2, at: 6, width: 32, bottom: 0, top: 80 }, { kind: 'closet', wall: 2, at: 78, width: 60, bottom: 0, top: 80 }];
+const room = (more) => makeRoom({ size: { w: 156, d: 144, h: 96 }, openings: OPEN, things: ['nightstand', 'nightstand', 'wide', 'petbed'], set: { ...NOW, ...LOOKS[0].set }, now: NOW, ...more });
+
+test('furniture is placed clear of doors, closets and other furniture', () => {
+  for (const things of [['nightstand', 'nightstand', 'low'], ['nightstand', 'tall', 'low', 'petbed', 'petbed'], ['desk', 'shelf']]) for (const bed of ['twin', 'full', 'queen', 'king']) {
+    const r = room({ things, bed }), clear = keepClear(r);
+    assert.ok(r.items.some((i) => i.kind === 'bed'));
+    for (const i of r.items) {
+      const f = footprint(i);
+      assert.ok(f.x0 > -1 && f.y0 > -1 && f.x1 < 157 && f.y1 < 145, `${i.kind} is inside`);
+      for (const c of clear) assert.ok(!overlap(f, c), `${i.kind} blocks a ${c.opening.kind}`);
+      for (const j of r.items) if (j !== i) assert.ok(!overlap(f, footprint(j)), `${i.kind} is on ${j.kind}`);
+    }
+    if (bed !== 'king') assert.deepEqual(troubles(r).filter((t) => t.kind !== 'tight'), []);
+  }
+});
+test('a tight way past the bed is pointed out', () => {
+  const r = room({ things: ['bench'] }), bed = r.items.find((i) => i.kind === 'bed'), bench = r.items.find((i) => i.kind === 'bench');
+  bed.turn = 0; bed.x = 78; bed.y = 1; Object.assign(bench, { turn: 0, x: 78, y: footprint(bed).y1 + 14 });
+  assert.match(troubles(r)[0].text, /Only 14″ to walk between the bed and the bench/);
+});
+test('other layouts each use another wall', () => { const l = arrange(room()); assert.ok(l.length > 1); assert.equal(new Set(l.map((o) => o.wall)).size, l.length); assert.ok(l[0].score >= l[1].score); });
+test('one more thing goes where there is room', () => {
+  const r = room({ things: ['nightstand', 'nightstand', 'low'] });
+  for (const kind of ['plant', 'petbed', 'lamp', 'tv']) { const p = fitIn(r, makeItem(kind)); assert.ok(p, kind); r.items.push(p); }
+  assert.deepEqual(troubles(r).filter((t) => t.kind !== 'tight'), []);
+});
+test('curtains stop at a door in use', () => {
+  const r = room({ openings: [{ kind: 'window', wall: 0, at: 80, width: 40, bottom: 36, top: 80 }, { kind: 'door', wall: 0, at: 10, width: 32, bottom: 0, top: 80 }] });
+  assert.deepEqual(curtainOn(r, 0), { from: 45, to: 155 }); assert.equal(curtainOn(r, 1), null);
+});
+
+// A pretend room, turned 25 degrees, measured from where a person stands in it.
+const T = 25 * Math.PI / 180, W = 3.9, D = 3.4, H = 2.44, FLOOR = -1.45;
+const world = (x, y, up) => [Math.cos(T) * (x - 1.8) - Math.sin(T) * (y - 1.5), FLOOR + up, -(Math.sin(T) * (x - 1.8) + Math.cos(T) * (y - 1.5))];
+const aim = (p, from = [0, 0, 0]) => { const d = p.map((v, i) => v - from[i]), l = Math.hypot(...d); return { from, dir: d.map((v) => v / l) }; };
+test('a room comes out right from where the phone was aimed', () => {
+  const foot = onLevel(aim(world(2, D, 0)), FLOOR); assert.ok(Math.abs(heightAbove(aim(world(2, D, H)), foot) - H) < 1e-6);
+  for (const order of [[[0, D], [W, D], [W, 0], [0, 0]], [[W, 0], [W, D], [0, D], [0, 0]]]) {
+    const fit = fitRoom(order.map(([x, y]) => onLevel(aim(world(x, y, H)), FLOOR + H)));
+    assert.ok(fit.off < 1e-6); assert.deepEqual([fit.w, fit.d].map((v) => v.toFixed(3)).sort(), ['3.400', '3.900']);
+    const p = toRoom(fit, toWorld(fit, 1.2, 0.7, 0)); assert.ok(Math.abs(p[0] - 1.2) < 1e-9 && Math.abs(p[1] - 0.7) < 1e-9);
+    const a = onWalls(aim(world(1, D, 2.03)), fit, FLOOR), b = onWalls(aim(world(1.8, D, 2.03)), fit, FLOOR, a.wall), o = opening('door', a, b, fit);
+    assert.ok(Math.abs(o.width - 0.8 / INCH) <= 1 && Math.abs(o.top - 2.03 / INCH) <= 1 && o.bottom === 0, JSON.stringify(o));
+  }
+});
+test('corners that make no room are noticed, small slips are not', () => {
+  const at = (list) => fitRoom(list.map(([x, y]) => [x, 0, -y])).off;
+  assert.ok(at([[0, 3.4], [3.9, 3.5], [3.95, 0], [0, 0.05]]) < 0.1); assert.ok(at([[0, 3.4], [3.9, 3.4], [2, 0], [0, 0]]) > 0.16);
+});
+test('the jolt of a tap is ignored', () => {
+  const rays = [250, 200, 150, 100].map((ago) => ({ from: [0, 0, 0], dir: [0, 0, -1], time: 1000 - ago })); rays.push({ from: [0, 0, 0], dir: [0.3, 0, -0.95], time: 990 });
+  assert.deepEqual(steady(rays, 1000).dir.map((v) => Math.round(v * 1e6) / 1e6 + 0), [0, 0, -1]);
+});
+
+test('walls that are not repainted keep their color, and a look may still use the wall behind the bed', () => {
+  const r = room({ keep: ['walls', 'floor', 'wood'] });
+  for (const l of [...LOOKS, ...Array.from({ length: 40 }, () => ({ id: 'any', set: surprise(r.set, ['floor', 'wood']) }))]) { const s = dress(r, l.set); assert.equal(s.walls, 'cream', l.id); assert.equal(s.floor, 'oak'); assert.equal(s.wood, 'walnut'); assert.equal(s.trim, 'white'); }
+  const all = { ...LOOKS[0].set, walls: 'rose', feature: 'same' }; // a look that wants every wall painted
+  assert.equal(dress(r, all).feature, 'limerose');
+  assert.equal(dress(r, LOOKS.find((l) => l.id === 'vine').set).feature, LOOKS.find((l) => l.id === 'vine').set.feature);
+  assert.deepEqual([dress({ ...r, keep: [] }, all).walls, dress({ ...r, keep: [] }, all).feature], ['rose', 'same']);
+});
+test('ideas from an AI come back as a link', () => {
+  const set = { ...NOW, ...LOOKS[1].set, trim: 'white' }, link = `Here you go: https://x.io/#ideas=${writeIdea({ name: 'Sea mist', set })}/${writeIdea({ name: 'Two', set: { ...set, curtains: 'linen-a4b0b8' } })}). Enjoy!`, got = readIdeas(link, NOW);
+  assert.deepEqual(got.map((i) => i.name), ['Sea mist', 'Two']); for (const k of Object.keys(set)) assert.equal(got[0].set[k], set[k]);
+  assert.equal(choice('curtains', got[1].set.curtains).c, '#a4b0b8');
+  assert.equal(readIdeas('#ideas=Bad:what.is.this', NOW).length, 0); assert.equal(readIdeas('#ideas=Part:cream.nonsense.linen.navy.navyedge', NOW).length <= 1, true);
+  const ask = askText({ wish: 'cozy', set, keep: ['walls'], about: '', address: 'https://x.io/' }); for (const s of ['walls', 'feature', 'bedding']) for (const o of SLOTS[s].list) assert.ok(ask.includes(o.id)); assert.match(ask, /don’t want to paint the whole room/);
+});
+test('a room survives being a link, and nonsense is refused', async () => {
+  const r = room({ keep: ['walls'] }), { kind, room: back } = await fromLink(await toLink(r)); assert.equal(kind, 'room');
+  assert.deepEqual([back.size, back.set, back.keep, back.now, back.items.length, back.openings.length], [r.size, r.set, r.keep, r.now, r.items.length, 3]);
+  assert.throws(() => checkRoom({ size: { w: 'x' } })); await assert.rejects(fromLink('#room=abcd')); assert.equal(await fromLink('#other'), null);
+  assert.equal(checkRoom({ size: { w: 100, d: 100, h: 96 }, items: [{ kind: '<b>' }, { kind: 'bed', bed: 'huge', x: 1e9 }] }).items.length, 1);
+});
+test('the shopping list leaves out what is kept', () => {
+  const all = shopping({ ...room(), now: { walls: 'clay' } }).map((l) => l.what).join(); assert.match(all, /Wall paint/); assert.match(all, /Curtains/);
+  const less = shopping({ ...room(), keep: ['walls', 'curtains'] }).map((l) => l.what).join(); assert.doesNotMatch(less, /Wall paint|Curtain/); assert.match(less, /Rug/);
+});
+test('every look and choice can be drawn', () => { for (const l of LOOKS) assert.doesNotMatch(lookCard({ ...NOW, ...l.set }), /undefined|NaN/, l.id); for (const [k, s] of Object.entries(SLOTS)) for (const o of s.list) assert.doesNotMatch(swatch(k, o), /undefined|NaN/, `${k} ${o.id}`); });

@@ -130,7 +130,7 @@ function fakePhone() {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.addInitScript(fakePhone);
-  await page.goto(`http://localhost:${server.address().port}/`);
+  await page.goto(`http://localhost:${server.address().port}/ruler.html`);
   const shot = (n) => page.screenshot({ path: path.join(out, `${n}.png`) });
   const text = (id) => page.textContent(`#${id}`);
   const HALF = 12 * 0.0254;

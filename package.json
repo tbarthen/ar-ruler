@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8080",
-    "test": "node --test tests/unit.test.js tests/stereo.test.js",
-    "test:e2e": "node tests/e2e.cjs"
+    "test": "node --test tests/unit.test.js tests/stereo.test.js tests/room.test.js",
+    "test:e2e": "node tests/e2e.cjs && node tests/room.e2e.cjs"
   }
 }

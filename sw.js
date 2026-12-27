@@ -1,7 +1,8 @@
 // Network first so updates arrive at once; the cache is for offline use.
-const CACHE = 'ar-ruler-v6';
-const FILES = ['./', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  ...['app', 'ar', 'accuracy', 'math', 'path', 'renderer', 'ruler', 'stereo', 'stereo-worker', 'still', 'store', 'surface', 'units'].map((n) => `src/${n}.js`)];
+const CACHE = 'ar-ruler-v7';
+const FILES = ['./', 'ruler.html', 'css/app.css', 'css/room.css', 'assets/duvet.bin', 'assets/hero.jpg', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+  ...['app', 'ar', 'accuracy', 'math', 'path', 'renderer', 'ruler', 'stereo', 'stereo-worker', 'still', 'store', 'surface', 'units'].map((n) => `src/${n}.js`),
+  ...['app', 'build', 'floor', 'keep', 'light', 'measure', 'plan', 'scan', 'shapes', 'shopping', 'studio', 'style', 'swatch', 'textures'].map((n) => `src/room/${n}.js`)];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));

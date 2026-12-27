@@ -3,53 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#12141a">
-<title>AR Ruler</title>
+<meta name="theme-color" content="#f7f0e6">
+<meta name="description" content="Measure your bedroom with your phone, then try looks on it.">
+<title>Room Ideas</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/room.css">
 </head>
 <body>
-<main id="home">
-  <div id="modes">
-    <button id="start" class="primary" disabled>Measure<small>one thing</small></button>
-    <button id="startRoom" class="primary" disabled>Room<small>every wall</small></button>
-  </div>
-  <p id="support" role="status"></p>
-  <details id="photos" hidden><summary></summary><section id="gallery"></section></details>
-</main>
-<template id="roomCard">
-  <article class="room"><b></b><p>Send these to Claude to get a floor plan and design ideas.</p><section></section><div><button class="share primary">Share all</button><button class="download">Download all</button></div><button class="delete">Delete room</button></article>
-</template>
-<template id="photoCard">
-  <article><img alt="Photo with ruler"><div><button class="share">Share</button><button class="delete">Delete</button></div></article>
-</template>
+<svg hidden><defs>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.200A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.200C20 15 12 20 12 20z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4M9 12h6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.500A7.500 7.500 0 0 1 9.500 5 7.500 7.500 0 1 0 19 14.500z"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 24 24"><path d="M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM18.500 15.500l.8 2.200 2.200.8-2.200.8-.8 2.200-.8-2.200-2.200-.8 2.200-.8z"/></symbol>
+  <symbol id="i-ask" viewBox="0 0 24 24"><path d="M5 5h14v11h-8l-4 4v-4H5zM9 9h6M9 12h4"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9.500 5.500M12 3l2.500 2.500M12 21l-2.500-2.500M12 21l2.500-2.500M3 12l2.500-2.500M3 12l2.500 2.500M21 12l-2.500-2.500M21 12l-2.500 2.500"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.500-5.400M17 3v4h-4"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
+</defs></svg>
 
-<div id="overlay" data-mode="live">
-  <canvas id="photo" class="still"></canvas>
-  <div id="knob0" class="knob still"></div>
-  <div id="knob1" class="knob still"></div>
-  <div id="picture"></div>
-  <button id="exit" aria-label="Close">✕</button>
-  <p id="status"></p>
-  <p id="hint" role="status"></p>
-  <button id="reading" class="still" aria-label="Correct this length"><b id="length"></b> <small id="tolerance"></small></button>
-  <button id="units" class="still" aria-label="Change units"></button>
-  <button id="turn" class="still" aria-label="Turn the ruler">⟳</button>
-  <div id="toast" class="note" role="status" hidden></div>
-  <div id="saved" class="note" role="status" hidden>Photo saved <button id="savedShare">Share</button></div>
-  <button id="shoot" class="live" aria-label="Take the picture" disabled>📷</button>
-  <button id="done" class="live" hidden></button>
-  <footer class="still"><button id="retake">Retake</button><button id="save" class="primary">Save</button><button id="flip">Flip 0</button></footer>
-  <div id="step" hidden><div><b></b><p></p><button class="primary">OK</button></div></div>
-  <form id="correct" hidden>
-    <label for="feet">Know the real length?</label>
-    <div class="imperial"><input id="feet" type="number" inputmode="numeric" min="0" aria-label="Feet"> ft
-      <input id="inches" type="number" inputmode="decimal" min="0" step="any" aria-label="Inches"> in</div>
-    <div class="metric"><input id="cm" type="number" inputmode="decimal" min="0" step="any" aria-label="Centimetres"> cm</div>
-    <div><button type="button" id="correctCancel">Cancel</button><button class="primary">OK</button></div>
-  </form>
+<main id="home" class="screen">
+  <header><h1>Room Ideas</h1><p>See your bedroom in a new way, before you buy or paint anything.</p></header>
+  <section id="rooms"></section>
+  <section id="start"></section>
+  <details id="more"><summary>Backup and more</summary>
+    <a class="row" href="ruler.html"><b>Measure one thing</b><small>A ruler on a photo</small></a>
+    <button class="row" data-do="backup"><b>Back up my rooms</b><small>One small file. Send it to Google Drive or anywhere</small></button>
+    <button class="row" data-do="folders"><b>Save to a folder</b><small>A Room Ideas folder, with a folder for each room</small></button>
+    <button class="row" data-do="restore"><b>Bring back a backup</b><small>Open a backup file</small></button>
+    <p>Your rooms stay on this phone. Nothing is sent anywhere unless you send it.</p>
+  </details>
+</main>
+
+<main id="ask" class="screen" hidden>
+  <button class="round" data-do="askBack" aria-label="Back"><svg><use href="#i-back"/></svg></button>
+  <div id="askBody"></div>
+  <button id="askNext" class="primary" data-do="askNext">Next</button>
+</main>
+
+<main id="studio" class="screen" hidden>
+  <canvas id="view" aria-label="Your room. Drag to look around, tap something to change it."></canvas>
+  <div id="cover"><p>Getting your room ready…</p><i><b></b></i></div>
+  <nav class="top">
+    <button class="round" data-do="leave" aria-label="Back"><svg><use href="#i-back"/></svg></button><span></span>
+    <button class="round" data-do="undo" aria-label="Undo" hidden><svg><use href="#i-undo"/></svg></button>
+    <button class="round" data-do="day" aria-label="Day or evening"><svg><use href="#i-sun"/></svg></button>
+    <button class="round" data-do="stand" aria-label="Look from another spot"><svg><use href="#i-eye"/></svg></button>
+    <button class="round" data-do="share" aria-label="Share"><svg><use href="#i-share"/></svg></button>
+  </nav>
+  <p id="tip" hidden></p>
+  <div id="panel"></div>
+</main>
+
+<main id="plan" class="screen" hidden>
+  <header><h2></h2><p></p></header>
+  <svg id="floor" role="img" aria-label="Your room from above"></svg>
+  <p id="fits" role="status"></p>
+  <div id="tools"></div>
+  <button class="primary" data-do="planDone">Done</button>
+</main>
+
+<div id="scan" hidden>
+  <canvas></canvas><div class="ring"></div>
+  <button class="round" data-do="leave" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+  <button class="undo" data-do="undo">Undo</button>
+  <p class="oops" role="alert" hidden></p><p class="hint" role="status"></p>
+  <button class="mark" data-do="mark" aria-label="Mark"></button>
+  <div class="kinds"><button data-kind="door">Door</button><button data-kind="closet">Closet</button><button data-kind="window">Window</button><button class="primary" data-do="done">That’s all</button></div>
+  <section class="step"><div class="pic"></div><h2></h2><p></p><button class="primary" data-do="ok">OK</button></section>
 </div>
-<script type="module" src="src/app.js"></script>
+
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" hidden></div>
+<input id="file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
+<script type="module" src="src/room/app.js"></script>
 </body>
 </html>

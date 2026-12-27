@@ -1,6 +1,30 @@
-# AR Ruler
+# Room Ideas
 
-A web app for Android Chrome that measures through the camera, draws a ruler along the distance, and takes photos with the ruler in them. No build step and no dependencies.
+A web app for Android Chrome that measures a bedroom with the phone, shows it in realistic 3D, and lets you try looks on it. It also keeps the ruler it started as (`ruler.html`). No build step, no dependencies, no server and no accounts: it is a set of files, and rooms stay on the phone.
+
+## Room Ideas (`index.html`, `src/room/`)
+
+Scan the four ceiling corners → what stays (furniture with its sizes, walls, floor) → swipe looks, or tap anything to change it → move furniture → save, share, shopping list.
+
+| File | Role |
+| --- | --- |
+| `app.js` | The screens and every button |
+| `scan.js`, `measure.js` | Measuring the room or one piece of furniture with WebXR; the geometry is in `measure.js` |
+| `plan.js`, `floor.js` | The room as numbers: layouts, walkways, doors; and the view from above |
+| `style.js`, `swatch.js` | Looks and choices, "Don't repaint the room" (`dress`), ideas from an AI; and their small pictures |
+| `build.js`, `shapes.js`, `textures.js` | Turns a room and its choices into shapes and materials |
+| `light.js`, `studio.js` | WebGL 2 renderer with bounced light that settles in over a second or two; looking around and tapping |
+| `keep.js`, `shopping.js` | Storage, links, backup, folders; and the shopping list |
+
+- **Ask Claude** sends a picture and a question through Android's share menu to the AI app the user already has, so no key or bill is involved. The question explains how to answer with a link like `#ideas=Name:cream.vineblue.linen…`, which opens the ideas in the room. Any AI that can write a link works.
+- A shared room is packed into the part of the link after `#`, which browsers do not send to the server.
+- Walls that are "not repainted" keep their color; a look's wall color then goes on the wall behind the bed only.
+- `assets/duvet.bin` is a cloth simulation of a duvet on a queen bed.
+- Add new files to the list in `sw.js`.
+
+# The ruler
+
+Measures through the camera, draws a ruler along the distance, and takes photos with the ruler in them.
 
 ## Running it
 
@@ -8,7 +32,7 @@ WebXR needs **https** (or `localhost`), Chrome on Android, and Google Play Servi
 
 - `npm start` serves the app on port 8080. With the phone on USB, forward that port in `chrome://inspect` and open `localhost:8080` on the phone.
 - Any static https host works, including GitHub Pages from the root of `main`.
-- `npm test` runs the unit tests. `npm run test:e2e` runs the app against a simulated AR phone and needs Playwright.
+- `npm test` runs the unit tests. `npm run test:e2e` runs both apps against a simulated AR phone and needs Playwright.
 
 If photos appear upside down on a device, open the app with `?flip` and report it. The WebXR spec does not state the camera image's orientation.
 
