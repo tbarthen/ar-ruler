@@ -12,7 +12,7 @@ const CLOUD_MAX = 4000;
 const CLOUD_MS = 30000; // forget points not seen for this long
 const SMALL = 640; // longest side of the pictures used for measuring by sight
 const VIEW_GAP = 0.012; // metres between those pictures
-const VIEW_MS = 20000; // tracked positions drift, so older pictures are dropped
+const VIEW_MS = 30000; // older pictures are dropped
 const VIEW_MAX = 40;
 const SLIDE = 0.1; // metres the phone must have moved sideways before a picture can be measured
 const WAIT_MS = 900; // longest wait for the phone to be still after the tap
@@ -184,10 +184,10 @@ export class ArCamera {
       return { gray: this.renderer.grey(image, width, height), width, height, projection: this.projection, view: viewMatrix, world, position, now, speed };
     };
     if (image) {
-      // One picture per place, the least blurred.
-      const same = this.views.findIndex((v) => dist(v.position, position) < VIEW_GAP);
-      if (same < 0) this.views.push(look(moved));
-      else if (moved < 0.6 * this.views[same].speed) this.views[same] = look(moved);
+      // One picture per step along the way, there and back, the least blurred.
+      const last = this.views.at(-1);
+      if (!last || dist(last.position, position) >= VIEW_GAP) this.views.push(look(moved));
+      else if (moved < 0.6 * last.speed && dist(last.position, position) < VIEW_GAP / 3) this.views[this.views.length - 1] = look(moved);
       if (this.views.length > VIEW_MAX) this.views.shift();
     }
     const slid = Math.max(0, ...this.views.map((v) => sideways(world, v.position)));
@@ -236,7 +236,7 @@ export class ArCamera {
         if (!data || data.error) console.warn('Measuring by sight failed:', data?.error ?? message);
         worker.removeEventListener('message', done);
         worker.removeEventListener('error', done);
-        resolve({ points: data?.points ?? [], positions: views.map((v) => v.position) });
+        resolve({ points: data?.points ?? [], positions: data?.positions ?? [], ms: data?.ms });
       };
       worker.addEventListener('message', done);
       worker.addEventListener('error', done);

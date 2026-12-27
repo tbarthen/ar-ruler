@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { triangulate } from '../src/stereo.js';
+import { correctPath } from '../src/path.js';
 import { locate } from '../src/surface.js';
 import { dist, norm, cross } from '../src/math.js';
 
@@ -88,4 +89,25 @@ test('stays within 4% when tracked positions are off by 2 mm and pictures are bl
   }
   console.log('errors', errors.map((e) => e === null ? 'none' : `${(e * 100).toFixed(1)}%`).join(' '));
   assert.ok(errors.every((e) => e !== null && Math.abs(e) < 0.04));
+});
+
+test('recovers the path when early positions have drifted by centimetres', () => {
+  // As measured on a real phone: right step by step, but 3 cm off 19 seconds before the shot.
+  const main = { ...render(camera([0.01, 0.306, 0.05], [0.01, 0, 0.0]), 1), now: 20000 };
+  const views = [0.02, 0.045, 0.07, 0.095, 0.07, 0.04, 0.015, -0.01, 0.005].map((x, k) => {
+    const seen = render(camera([0.01 + x, 0.31, 0.05 + 0.002 * k], [0.01 + x * 0.8, 0, 0]), k + 2);
+    const off = [0.02, 0.012, 0.022].map((v) => v * ((8 - k) / 8) ** 1.5);
+    const world = seen.world.slice(), view = seen.view.slice();
+    off.forEach((o, i) => { world[12 + i] += o; });
+    for (let r = 0; r < 3; r++) view[12 + r] -= view[r] * off[0] + view[4 + r] * off[1] + view[8 + r] * off[2];
+    return { ...seen, world, view, position: seen.position.map((v, i) => v + off[i]), now: 1000 + k * 800 };
+  });
+  const mark = (x) => { const v = [0, 1, 2].map((r) => main.view[r] * x + main.view[r + 8] * 0.03 + main.view[r + 12]); return [P[0] * v[0] / -v[2], P[5] * v[1] / -v[2]]; };
+  const measure = (sight) => { const r = locate({ ...main, planes: [], points: [], sight, depth: null }, mark(-HALF), mark(HALF)); return r && dist(r.a, r.b) / (2 * HALF) - 1; };
+  const { views: corrected, range } = correctPath(main, views);
+  const before = measure(triangulate(main, views)), after = measure(triangulate(main, corrected, range));
+  console.log('drift: error before', before, 'after', after);
+  assert.ok(corrected.length >= 7);
+  assert.ok(Math.abs(after) < 0.04);
+  assert.ok(before === null || Math.abs(before) > Math.abs(after));
 });

@@ -16,7 +16,8 @@ If photos appear upside down on a device, open the app with `?flip` and report i
 
 - Lengths are measured on a still picture, so nothing moves while the edges are marked. The picture is taken once the phone is still.
 - Both ends are placed on one surface, chosen from what lies *between* the marks (`src/surface.js`). Readings at an object's edges often belong to the floor behind it.
-- Distance is worked out by sight (`src/stereo.js`): the app keeps small pictures as the phone slides, finds the same details in them, and triangulates. That is why the phone must move about 10 cm sideways first; moving closer or farther shows no depth. Level surfaces take their tilt from gravity. The error is mostly the phone's tracked movement being off by a millimetre or two.
+- Distance is worked out by sight (`src/stereo.js`): the app keeps small pictures as the phone slides, finds the same details in them, and triangulates. That is why the phone must move about 10 cm sideways first; moving closer or farther shows no depth. Level surfaces take their tilt from gravity. 
+- Tracking is still settling in the first seconds, and old positions can be centimetres off, so the path is first corrected by following details from picture to picture (`src/path.js`). On a real photo this took a 14.26″ laptop from 17″ to 14.3″.
 - If too little detail is found, detected planes and feature points are used. ARCore reports the floor right through a table. A plane only counts if feature points (gathered while the phone moves) or the depth map agree with it. The depth map alone read 60% too far on a dark laptop, so it is never used by itself; the app gives no number instead.
 - Saved photos carry the measurement data as JSON in a JPEG comment, to explain a wrong reading, and up to 17 small grey pictures from the slide in further comments (`tests/unpack.py` takes them out).
 - Tapping a measurement and typing its true length corrects that photo and, if plausible, the session's scale error. It resets with each session because the error does too.
@@ -34,6 +35,7 @@ Fit the whole object in view and tap, then drag two lines to its edges on the st
 | `src/still.js` | A frozen shot with two marks: length, drawing, export |
 | `src/surface.js` | Which surface the marked object is on |
 | `src/stereo.js` | Distances from pictures taken in different places (run by `stereo-worker.js`) |
+| `src/path.js` | Corrects where each picture was taken |
 | `src/ruler.js` | Ruler geometry, independent of AR and WebGL |
 | `src/renderer.js` | WebGL drawing |
 | `src/accuracy.js` | Calibration, error estimate, how the phone is held |

@@ -48,14 +48,15 @@ export function chooseViews(main, views) {
 const toNdc = (view, x, y) => [(x + 0.5) / view.width * 2 - 1, 1 - (y + 0.5) / view.height * 2];
 
 /** Returns [{ point, at, depth, score }]: details whose distance could be told, `at` in normalized device coordinates. */
-export function triangulate(main, views) {
+export function triangulate(main, views, [nearest, farthest] = [NEAR, FAR]) {
   const chosen = chooseViews(main, views);
   if (!chosen.length) return [];
   const { projection: P, width: w, height: h, gray } = main;
   const focal = P[0] * w / 2;
   const widest = chosen.at(-1).base;
-  const steps = Math.max(40, Math.min(320, Math.ceil(focal * widest / NEAR / 0.9)));
-  const inverse = (k) => 1 / FAR + (1 / NEAR - 1 / FAR) * k / steps;
+  const low = 1 / Math.min(FAR, farthest * 1.3), high = 1 / Math.max(NEAR, nearest / 1.3);
+  const steps = Math.max(40, Math.min(320, Math.ceil(focal * widest * (high - low) / 0.9)));
+  const inverse = (k) => low + (high - low) * k / steps;
 
   // For each other view: a detail seen along `ray` at depth 1/u appears at A * ray + u * B, before dividing.
   const others = chosen.map(({ v }) => {
@@ -128,7 +129,7 @@ export function triangulate(main, views) {
     let rival = -1;
     for (let s = 0; s <= steps; s++) if (Math.abs(s - best) > 4) rival = Math.max(rival, scores[s]);
     if (rival > scores[best] - 0.06) continue;
-    let u = inverse(best), top = scores[best], step = (1 / NEAR - 1 / FAR) / steps;
+    let u = inverse(best), top = scores[best], step = (high - low) / steps;
     for (let pass = 0; pass < 4; pass++) {
       step /= 2;
       for (const c of [u - step, u + step]) { const s = agreement(c); if (s > top) { top = s; u = c; } }

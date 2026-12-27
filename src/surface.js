@@ -183,5 +183,5 @@ export function locate(shot, markA, markB) {
   }
   const at = (mark, t) => add(shot.position, mul(direction(mark), 1 / best.line(t)));
   if (!(best.line(0) > 0.05 && best.line(1) > 0.05)) return null;
-  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5), level: !!sight?.level, points: sight ? sight.count : front.length, slid: shot.slid };
+  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5), level: !!sight?.level, points: sight ? sight.count : front.length };
 }
