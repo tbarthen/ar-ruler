@@ -22,7 +22,7 @@ If photos or the zoom circle appear upside down on a device, open the app with `
 
 ## Interface rule
 
-Touch the thing itself: tap one end, tap the other, take the photo. Holding shows a magnifier, and an end can be dragged later. Prefer working something out (such as when a height is being measured, `heightAim`) over adding a control for it.
+Touch the thing itself: tap one end, tap the other, take the photo. Holding shows a magnifier, and a ring can be dragged later (slowed down, and without covering the spot). Guide lines across the ends line up with an object's sides, so rounded corners do not matter. Prefer working something out (such as when a height is being measured, `heightAim`) over adding a control for it.
 
 ## Layout
 

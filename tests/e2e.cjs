@@ -136,10 +136,14 @@ function fakePhone() {
   await shot('done');
   // Drag that end down to the other corner and back.
   const drag = async (from, to) => {
-    await page.mouse.move(...await pixel(...from));
+    // Grab beside the ring, as a finger would; the end moves 0.35 as far as the finger.
+    const [p, q] = [await pixel(...from), await pixel(...to)];
+    await page.mouse.move(p[0] + 25, p[1] + 25);
     await page.mouse.down();
-    await page.mouse.move(...await pixel(...to));
+    await page.mouse.move(p[0] + 25 + (q[0] - p[0]) / 0.35, p[1] + 25 + (q[1] - p[1]) / 0.35);
     await settle();
+    await shot('drag');
+    assert.match(await text('length'), to[0] ? /^(2′ 0|1′ 11 7\/8|2′ 0 1\/8)″$/ : /^(1′ 0|1′ 0 1\/8|11 7\/8)″$/);
     await page.mouse.up();
     await page.waitForTimeout(900);
   };

@@ -1,13 +1,14 @@
 // The WebXR session: tracking, aiming, placing points and drawing. Knows nothing about buttons.
-import { mul, dot, cross, norm, dist, sub, len, transformPoint, inverseRigidPoint, matMul, project } from './math.js';
+import { add, mul, dot, cross, norm, dist, sub, len, transformPoint, inverseRigidPoint, matMul, project } from './math.js';
 import { robustPoint, pickHit, heightAim, onRay, ScaleCalibration, tolerance } from './accuracy.js';
-import { buildRuler } from './ruler.js';
+import { buildRuler, rulerFrame } from './ruler.js';
 import { Renderer } from './renderer.js';
 
 const SAMPLES = 12; // readings taken after the finger lifts
 const SAMPLE_MS = 700;
 const MAX_SPREAD = 0.03;
 const GRAB = 0.16; // how near a touch must be to an end to move it, in half screen heights
+const FINE = 0.35; // a dragged end moves this much of the finger's travel
 
 export class ArMeasure {
   /** callbacks: onFrame(status), onPlaced(ruler|null), onProblem(text), onEnd() */
@@ -72,23 +73,34 @@ export class ArMeasure {
 
   touchStart(ndc) {
     if (this.touch || !this.cam) return;
-    let target = 'new';
+    const place = (end) => project(this.cam.viewProj, end.world);
+    const near = (end) => {
+      const p = place(end);
+      return p ? Math.hypot((p[0] - ndc[0]) * this.aspect, p[1] - ndc[1]) : Infinity;
+    };
+    let target = 'new', end = null;
     if (this.ruler) {
-      const near = (end) => {
-        const p = project(this.cam.viewProj, end.world);
-        return p ? Math.hypot((p[0] - ndc[0]) * this.aspect, p[1] - ndc[1]) : Infinity;
-      };
       const a = near(this.ruler.endA), b = near(this.ruler.endB);
       if (Math.min(a, b) > GRAB) return;
       target = a < b ? 'endA' : 'endB';
+      end = this.ruler[target];
+    } else if (this.pending && near(this.pending) < GRAB / 2) {
+      target = 'pending';
+      end = this.pending;
     }
-    this.touch = { ndc, target, down: true, ray: null, hits: [], depths: [], after: 0 };
+    // A grabbed end keeps its place under the ring instead of jumping to the finger.
+    this.touch = {
+      ndc: end ? place(end) : ndc, base: end && place(end), start: ndc, finger: ndc,
+      target, down: true, moved: false, ray: null, hits: [], depths: [], after: 0,
+    };
   }
 
   touchMove(ndc) {
     const t = this.touch;
     if (!t?.down) return;
-    t.ndc = ndc;
+    t.finger = ndc;
+    if (Math.hypot(ndc[0] - t.start[0], ndc[1] - t.start[1]) > 0.01) t.moved = true;
+    t.ndc = t.base ? [0, 1].map((i) => t.base[i] + (ndc[i] - t.start[i]) * FINE) : ndc;
     t.hits = t.hits.slice(-1); // older readings may belong to another surface
     t.depths = t.depths.slice(-1);
   }
@@ -96,6 +108,7 @@ export class ArMeasure {
   touchEnd() {
     const t = this.touch;
     if (!t?.down) return;
+    if (t.base && !t.moved) return this.dropTouch(); // only touched, not dragged
     t.down = false;
     t.lifted = performance.now();
   }
@@ -197,25 +210,29 @@ export class ArMeasure {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.layer.framebuffer);
     gl.viewport(vp.x, vp.y, vp.width, vp.height);
     this.renderer.begin();
-    this.drawRuler(cam);
     const t = this.touch;
-    if (this.pending) this.mark(this.pending.world, this.pending.normal, cam);
-    if (aim) {
-      this.mark(aim.point, aim.normal, cam);
-      const other = t.target === 'new' ? this.pending : null;
-      if (other && dist(other.world, aim.point) > 0.01) {
-        const live = { a: other.world, b: aim.point, normal: other.normal, reversed: this.settings.reversed };
-        live.textAxis = this.liveTextAxis;
-        this.renderer.ruler(this.geometry(live, cam), cam.viewProj);
-        this.liveTextAxis = live.textAxis;
-      }
-    }
+    const live = aim && this.liveRuler(t, aim);
+    let angle = 0;
+    if (live) {
+      live.textAxis = this.liveTextAxis;
+      this.renderer.ruler(this.geometry(live, cam), cam.viewProj);
+      this.liveTextAxis = live.textAxis;
+      const { w } = rulerFrame(live, cam.position);
+      this.renderer.guide(live.a, w, cam);
+      this.renderer.guide(live.b, w, cam);
+      const p = project(cam.viewProj, aim.point), q = project(cam.viewProj, add(aim.point, mul(w, 0.01)));
+      if (p && q) angle = Math.atan2(q[1] - p[1], (q[0] - p[0]) * aspect);
+    } else this.drawRuler(cam);
+    // Rings show what can be dragged. They are not part of photos.
+    const ends = live ? [] : this.ruler ? [this.ruler.endA, this.ruler.endB] : this.pending ? [this.pending] : [];
+    for (const end of ends) if (!aim || t.target !== 'pending') this.mark(end.world, end.normal, cam);
+    if (aim && !live) this.mark(aim.point, aim.normal, cam);
     if (image && t) {
       // Magnifier, kept clear of the finger.
-      const h = 0.17, zoom = 4;
-      const x = t.ndc[1] > 0.25 ? (t.ndc[0] > 0 ? -0.5 : 0.5) : 0;
+      const h = 0.2, zoom = 6;
+      const x = t.finger[1] > 0.2 ? (t.finger[0] > 0 ? -0.5 : 0.5) : 0;
       this.renderer.camera(image, {
-        rect: [x, 0.6, h / aspect, h], src: [t.ndc[0], t.ndc[1], h / aspect / zoom, h / zoom], loupe: true,
+        rect: [x, 0.6, h / aspect, h], src: [t.ndc[0], t.ndc[1], h / aspect / zoom, h / zoom], loupe: true, angle,
       });
     }
 
@@ -227,7 +244,8 @@ export class ArMeasure {
       canPhoto: !!image,
       touching: !!t?.down,
       placed: this.ruler ? 2 : this.pending ? 1 : 0,
-      measured: this.ruler ? this.measure(this.ruler) : null,
+      measured: !this.ruler ? null : live
+        ? { length: dist(live.a, live.b) * this.calibration.scale, tolerance: 0 } : this.measure(this.ruler),
     });
   }
 
@@ -250,6 +268,21 @@ export class ArMeasure {
     if (!m) return;
     if (end.local) end.world = transformPoint(m, end.local);
     else end.local = inverseRigidPoint(m, end.world);
+  }
+
+  /** The ruler as it would be if the finger lifted now. */
+  liveRuler(t, aim) {
+    let a, b, normal;
+    if (this.ruler) {
+      a = t.target === 'endA' ? aim.point : this.ruler.endA.world;
+      b = t.target === 'endB' ? aim.point : this.ruler.endB.world;
+      normal = this.ruler.normal;
+    } else if (this.pending && t.target === 'new') {
+      a = this.pending.world;
+      b = aim.point;
+      normal = this.pending.normal;
+    } else return null;
+    return dist(a, b) > 0.01 ? { a, b, normal, reversed: this.ruler?.reversed ?? this.settings.reversed } : null;
   }
 
   mark(p, normal, cam) {
@@ -339,7 +372,9 @@ export class ArMeasure {
 
   resolve(t, surface) {
     const point = onRay(t.ray, surface);
-    const base = t.target === 'new' ? this.pending : null;
+    // The top of a height stays above its base while it is dragged.
+    const base = t.target === 'new' ? this.pending
+      : this.ruler?.[t.target]?.kind === 'upright' ? this.ruler[t.target === 'endA' ? 'endB' : 'endA'] : null;
     const height = base && heightAim(base.world, base.normal, t.ray.origin, t.ray.direction, point, false);
     if (height) return { point: height, kind: 'upright', normal: base.normal };
     return point && { point, kind: surface.kind, normal: surface.normal };
@@ -360,13 +395,13 @@ export class ArMeasure {
       kind: ['depth', 'point'].find((k) => found.some((f) => f.kind === k)) ?? found[0].kind,
       anchor: null, local: null,
     };
-    if (t.target !== 'new') {
+    if (this.ruler) {
       const other = this.ruler[t.target === 'endA' ? 'endB' : 'endA'];
       if (dist(other.world, point) < 0.01) return;
       this.release(this.ruler[t.target]);
       this.ruler[t.target] = end;
       this.ruler.known = undefined;
-    } else if (!this.pending || dist(this.pending.world, point) < 0.01) {
+    } else if (t.target === 'pending' || !this.pending || dist(this.pending.world, point) < 0.01) {
       if (this.pending) this.release(this.pending);
       this.pending = end;
     } else {

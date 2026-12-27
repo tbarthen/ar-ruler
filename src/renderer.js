@@ -16,15 +16,17 @@ const CAM_VS = `#version 300 es
 uniform vec4 rect; out vec2 q;
 void main(){ q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; gl_Position = vec4(rect.xy + q * rect.zw, 0., 1.); }`;
 const CAM_FS = `#version 300 es
-precision highp float; uniform sampler2D t; uniform vec4 src; uniform bool loupe, flip; in vec2 q; out vec4 o;
+precision highp float; uniform sampler2D t; uniform vec4 src; uniform float angle; uniform bool loupe, flip; in vec2 q; out vec4 o;
 void main(){
   vec2 uv = (src.xy + q * src.zw) * .5 + .5; if (flip) uv.y = 1. - uv.y;
   o = vec4(texture(t, uv).rgb, 1.);
   if (loupe) {
     float r = length(q); if (r > 1.) discard;
-    float a = min(abs(q.x), abs(q.y));
+    vec2 g = vec2(cos(angle) * q.x + sin(angle) * q.y, cos(angle) * q.y - sin(angle) * q.x);
+    // Long line: the guide to lay along the object's side. Short line: the ruler's edge.
+    bool line = abs(g.y) < .014 && abs(g.x) > .05 || abs(g.x) < .014 && abs(g.y) > .05 && abs(g.y) < .3;
     if (r > .96) o = vec4(1.);
-    else if (a < .008 && r > .06 && r < .6) o = vec4(1., .2, .2, 1.);
+    else if (line) o = vec4(1., .2, .2, 1.);
   }
 }`;
 
@@ -165,13 +167,25 @@ export class Renderer {
     this.triangles(new Float32Array(out), viewProj);
   }
 
-  camera(texture, { rect = [0, 0, 1, 1], src = [0, 0, 1, 1], loupe = false } = {}) {
+  /** Thin line across the end of the ruler, like a caliper jaw. */
+  guide(p, across, cam) {
+    const d = Math.hypot(...p.map((v, i) => v - cam.position[i]));
+    const reach = mul(across, 0.16 * d);
+    const side = mul(norm(cross(across, p.map((v, i) => cam.position[i] - v))), 0.0012 * d);
+    const q = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => add(p, add(mul(reach, i), mul(side, j))));
+    const out = [];
+    for (const k of [0, 1, 2, 0, 2, 3]) out.push(...q[k], 1, 0.2, 0.2, 1);
+    this.triangles(new Float32Array(out), cam.viewProj);
+  }
+
+  camera(texture, { rect = [0, 0, 1, 1], src = [0, 0, 1, 1], loupe = false, angle = 0 } = {}) {
     const gl = this.gl;
     gl.useProgram(this.cam.id);
     gl.bindVertexArray(this.emptyVao);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform4fv(this.cam.u.rect, rect);
     gl.uniform4fv(this.cam.u.src, src);
+    gl.uniform1f(this.cam.u.angle, angle);
     gl.uniform1i(this.cam.u.loupe, loupe);
     gl.uniform1i(this.cam.u.flip, this.flip);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
