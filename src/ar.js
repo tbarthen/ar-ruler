@@ -1,6 +1,6 @@
 // The WebXR session: tracking, aiming, placing points and drawing. Knows nothing about buttons.
 import { add, mul, dot, cross, norm, dist, sub, len, transformPoint, inverseRigidPoint, matMul, project } from './math.js';
-import { robustPoint, pickHit, heightAim, onRay, ScaleCalibration, tolerance } from './accuracy.js';
+import { robustPoint, pickHit, heightAim, foreground, onRay, ScaleCalibration, tolerance } from './accuracy.js';
 import { buildRuler, rulerFrame } from './ruler.js';
 import { Renderer } from './renderer.js';
 
@@ -8,6 +8,7 @@ const SAMPLES = 12; // readings taken after the finger lifts
 const SAMPLE_MS = 700;
 const MAX_SPREAD = 0.03;
 const GRAB = 0.16; // how near a touch must be to an end to move it, in half screen heights
+const AROUND = [[0.07, 0], [-0.07, 0], [0, 0.07], [0, -0.07]]; // about a fingertip, in half screen heights
 const FINE = 0.35; // a dragged end moves this much of the finger's travel
 
 export class ArMeasure {
@@ -42,6 +43,9 @@ export class ArMeasure {
       if (window.XRWebGLBinding) this.binding = new XRWebGLBinding(this.session, gl);
       this.space = await this.session.requestReferenceSpace('local');
       const viewer = await this.session.requestReferenceSpace('viewer');
+      this.openPlane = (offsetRay) => this.session.requestHitTestSource({
+        space: viewer, entityTypes: ['plane'], offsetRay,
+      }).catch(() => null);
       this.openRay = async (offsetRay) => {
         const open = (type) => this.session.requestHitTestSource({
           space: viewer, entityTypes: [type], ...(offsetRay && { offsetRay }),
@@ -89,8 +93,9 @@ export class ArMeasure {
       end = this.pending;
     }
     // A grabbed end keeps its place under the ring instead of jumping to the finger.
+    const own = end && { point: end.world, normal: end.normal, kind: end.kind, hit: null };
     this.touch = {
-      ndc: end ? place(end) : ndc, base: end && place(end), start: ndc, finger: ndc,
+      own,      ndc: end ? place(end) : ndc, base: end && place(end), start: ndc, finger: ndc,
       target, down: true, moved: false, ray: null, hits: [], depths: [], after: 0,
     };
   }
@@ -122,7 +127,7 @@ export class ArMeasure {
     this.closeSources(t.sources);
   }
 
-  closeSources(sources) { for (const s of Object.values(sources ?? {})) s?.cancel?.(); }
+  closeSources({ plane, point, around = [] } = {}) { for (const s of [plane, point, ...around]) s?.cancel?.(); }
 
   /** Forget the ruler, finished or not. Calibration stays. */
   clear() {
@@ -340,22 +345,37 @@ export class ArMeasure {
   followTouch(frame, cam, view) {
     const t = this.touch;
     if (t.down || !t.ray) t.ray = this.worldRay(cam, t.ndc);
+    if (t.own) {
+      // Dragging slides an end along the surface it is already on, so what you see is what you get.
+      if (!t.down) { this.finishTouch(frame, null); return null; }
+      return this.resolve(t, t.own);
+    }
+    const near = AROUND.map(([x, y]) => [t.ndc[0] + x / this.aspect, t.ndc[1] + y]);
     if (!t.down && !t.sources && window.XRRay) {
       t.sources = {};
-      const [x, y, z] = norm(this.through(cam, t.ndc));
-      this.openRay(new XRRay({ x: 0, y: 0, z: 0, w: 1 }, { x, y, z, w: 0 })).then((s) => {
+      const ray = (ndc) => {
+        const [x, y, z] = norm(this.through(cam, ndc));
+        return new XRRay({ x: 0, y: 0, z: 0, w: 1 }, { x, y, z, w: 0 });
+      };
+      Promise.all([this.openRay(ray(t.ndc)), ...near.map((n) => this.openPlane(ray(n)))]).then(([center, ...around]) => {
+        const s = { ...center, around };
+        t.hits = []; // readings from under the moving finger did not check around it
         if (t.done) this.closeSources(s);
         else t.sources = s;
       });
     }
-    const surface = t.down
+    const depths = [t.ndc, ...near].map((n) => this.readDepth(frame, cam, view, n));
+    const depth = foreground(t.ray, depths[0], depths.slice(1).filter(Boolean));
+    const center = t.down
       ? this.readHits(frame, cam, this.fingerSources, (s) => frame.getHitTestResultsForTransientInput(s)[0]?.results)
       : this.readHits(frame, cam, t.sources);
+    const planes = (t.sources?.around ?? []).map((plane) => this.readHits(frame, cam, { plane })).filter(Boolean);
+    let surface = foreground(t.ray, center, planes);
+    if (surface && depth) surface = foreground(t.ray, surface, [depth]);
     if (surface) {
       t.hits.push(surface);
       if (!t.down) t.after++;
     }
-    const depth = this.readDepth(frame, cam, view, t.ndc);
     if (depth) t.depths.push(depth);
     if (t.down) { t.hits = t.hits.slice(-10); t.depths = t.depths.slice(-10); }
 
@@ -383,7 +403,7 @@ export class ArMeasure {
   finishTouch(frame, hit) {
     const t = this.touch;
     this.dropTouch();
-    const surfaces = [t.hits, t.depths, [this.extended()].filter(Boolean)].find((list) => list.length) ?? [];
+    const surfaces = t.own ? [t.own] : [t.hits, t.depths, [this.extended()].filter(Boolean)].find((list) => list.length) ?? [];
     let found = surfaces.map((s) => this.resolve(t, s)).filter(Boolean);
     const upright = found.filter((f) => f.kind === 'upright');
     found = upright.length > found.length / 2 ? upright : found.filter((f) => f.kind !== 'upright');

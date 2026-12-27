@@ -53,7 +53,9 @@ function fakePhone() {
           const r = src.finger
             ? { x: (touching.x / W * 2 - 1) / projectionMatrix[0], y: (1 - touching.y / H * 2) / f, z: -1 }
             : src.ray ?? { x: 0, y: 0, z: -1 };
-          const z = WALL + j(), k = z / r.z;
+          // With `behind`, the wall is only the 24 inch box and everything around it is a metre further.
+          const off = (v, c) => Math.abs(c + v / r.z * WALL) > 0.3048;
+          const z = (sim.behind && (off(r.x, sim.x) || off(r.y, sim.y)) ? WALL - 1 : WALL) + j(), k = z / r.z;
           const p = at(sim.x + r.x * k, sim.y + r.y * k, z);
           p.splice(4, 7, 0, 0, 1, 0, 0, -1, 0); // y axis = wall normal, +z
           const po = { transform: { matrix: p } };
@@ -191,6 +193,20 @@ function fakePhone() {
   await placed(0);
   await measure(-HALF / 1.03, 0, HALF / 1.03, 0);
   assert.match(await text('length'), /^1′ 11 (5|3|7)\/(8|4)″$/);
+
+  // Taps just off the box's edges still measure the box, and hold when seen from elsewhere.
+  await page.click('#redo');
+  await placed(0);
+  await page.evaluate(() => { sim.behind = true; });
+  await measure(-HALF - 0.01, 0, HALF + 0.01, 0);
+  const z = await page.evaluate(async () => {
+    document.getElementById('photo').click();
+    await new Promise((r) => setTimeout(r, 700));
+    const { listPhotos } = await import('/src/store.js');
+    return (await listPhotos())[0].meta.rulers[0];
+  });
+  assert.ok(Math.abs(z.a[2] + 2) < 0.02 && Math.abs(z.b[2] + 2) < 0.02, `ends on the box, not behind it: ${z.a} ${z.b}`);
+  await page.evaluate(() => { sim.behind = false; });
 
   // No detected surface: the depth map takes over, with a wider tolerance.
   await page.click('#redo');

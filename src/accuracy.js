@@ -31,6 +31,24 @@ export function onRay({ origin, direction }, { point, normal, kind }) {
   return t > 0.05 && t < 30 ? add(origin, mul(direction, t)) : null;
 }
 
+/**
+ * A tap on the edge of something often reads the floor or table behind it. People tap the object, not
+ * what is behind it, so take the nearest surface found around the finger, extended to the tapped ray.
+ * `center` is the surface straight under the finger, or null.
+ */
+export function foreground(ray, center, around) {
+  const reach = (s) => { const p = s && onRay(ray, s); return p ? dist(p, ray.origin) : Infinity; };
+  let best = center, distance = reach(center);
+  for (const s of around) {
+    const d = reach(s);
+    // A surface that only meets the ray far in front of where it was seen is edge-on, not in front.
+    if (d < 0.7 * dist(s.point, ray.origin)) continue;
+    const margin = s.kind === 'depth' ? 0.05 + 0.05 * d : 0.01;
+    if (d < distance - margin) { best = s; distance = d; }
+  }
+  return distance < Infinity ? best : null;
+}
+
 /** Point on the vertical line through `base` closest to the aiming ray; null if looking along the line. */
 export function uprightPoint(base, origin, direction) {
   const d = norm(direction);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLength, formatTolerance, INCH } from '../src/units.js';
-import { robustPoint, pickHit, uprightPoint, heightAim, onRay, ScaleCalibration, tolerance } from '../src/accuracy.js';
+import { robustPoint, pickHit, uprightPoint, heightAim, onRay, foreground, ScaleCalibration, tolerance } from '../src/accuracy.js';
 import { buildRuler } from '../src/ruler.js';
 import { cross, dot, dist, inverseRigidPoint, transformPoint } from '../src/math.js';
 
@@ -83,6 +83,19 @@ test('a tap ray meets the measured surface', () => {
   const ray = { origin: [0, 1, 0], direction: [0, -Math.SQRT1_2, -Math.SQRT1_2] };
   onRay(ray, { point: [5, 0, 5], normal: [0, 1, 0], kind: 'plane' }).forEach((v, i) => near(v, [0, 0, -1][i]));
   assert.equal(onRay(ray, { point: [0, 3, 0], normal: [0, 1, 0], kind: 'plane' }), null);
+});
+
+test('an edge tap takes the object, not what is behind it', () => {
+  const ray = { origin: [0, 1, 0], direction: [0, -1, 0] };
+  const surface = (y, kind = 'plane') => ({ point: [0.02, y, 0], normal: [0, 1, 0], kind });
+  const laptop = surface(0.5), floor = surface(0);
+  assert.equal(foreground(ray, floor, [floor, laptop]), laptop);
+  assert.equal(foreground(ray, laptop, [floor]), laptop);
+  assert.equal(foreground(ray, null, [laptop]), laptop);
+  assert.equal(foreground(ray, null, []), null);
+  assert.equal(foreground(ray, laptop, [surface(0.52, 'depth')]), laptop); // within depth noise
+  const edgeOn = { point: [0.5, 0.2, 0], normal: [0.99, 0.14, 0], kind: 'plane' };
+  assert.equal(foreground(ray, floor, [edgeOn]), floor);
 });
 
 test('height is recognised without a setting', () => {
