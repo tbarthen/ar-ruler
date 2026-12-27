@@ -18,7 +18,7 @@ let ar = null;
 let still = null;
 let calibration;
 let readyAt = 0; // last time there was a surface to measure
-let toastTimer, savedTimer;
+let toastTimer, savedTimer, hintTimer;
 
 function toast(text) {
   $('saved').hidden = true;
@@ -68,6 +68,7 @@ function onEnd() {
 /** 'live': fit the object in view and tap. 'still': drag the two lines to its edges. */
 function show(mode) {
   $('overlay').dataset.mode = mode;
+  clearTimeout(hintTimer);
   $('correct').hidden = $('saved').hidden = true;
   if (ar) ar.paused = mode === 'still';
 }
@@ -109,6 +110,7 @@ async function shoot() {
     refresh();
     if (!await still.ready()) return;
     setText($('hint'), still.found ? 'Drag the red lines to the edges' : 'Tap Retake, and slide the phone side to side over it');
+    if (still.found) hintTimer = setTimeout(() => setText($('hint'), ''), 2500); // it is in the way of the picture
     refresh();
   } catch (e) {
     console.warn(e);
@@ -150,6 +152,8 @@ $('picture').onpointerdown = (e) => {
   };
   const index = distance(0) <= distance(1) ? 0 : 1;
   drag = { index, x: e.clientX, y: e.clientY, from: still.marks[index] };
+  $('overlay').classList.add('dragging'); // clears everything off the picture; the ruler itself shows the length
+  if (still.found) setText($('hint'), '');
 };
 $('picture').onpointermove = (e) => {
   if (!drag || !e.isPrimary) return;
@@ -157,10 +161,9 @@ $('picture').onpointermove = (e) => {
     drag.from[0] + (e.clientX - drag.x) / innerWidth * 2,
     drag.from[1] - (e.clientY - drag.y) / innerHeight * 2,
   ]);
-  setText($('hint'), '');
   refresh();
 };
-$('picture').onpointerup = $('picture').onpointercancel = () => { drag = null; };
+$('picture').onpointerup = $('picture').onpointercancel = () => { drag = null; $('overlay').classList.remove('dragging'); };
 
 $('exit').onclick = () => ar.stop();
 $('turn').onclick = () => {

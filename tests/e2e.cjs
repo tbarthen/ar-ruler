@@ -158,6 +158,17 @@ function fakePhone() {
   await measured(page);
   assert.equal(await page.evaluate(() => sim.open), 30, 'extra hit tests are closed');
   await shot('still');
+  // While dragging, nothing covers the picture.
+  const [kx, ky] = await middle(0);
+  await page.mouse.move(kx, ky);
+  await page.mouse.down();
+  await page.waitForTimeout(250);
+  await shot('dragging');
+  const showing = () => page.evaluate(() => [...document.querySelectorAll('#overlay > button, #overlay > footer, #hint')].filter((e) => e.offsetWidth && getComputedStyle(e).opacity > 0).map((e) => e.id || e.tagName));
+  assert.deepEqual(await showing(), []);
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+  assert.ok((await showing()).includes('reading'), 'the controls come back');
   // The phone can now go anywhere: only the picture counts.
   await set({ x: 0 });
   await drag(0, -HALF, 0);

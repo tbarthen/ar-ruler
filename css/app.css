@@ -22,6 +22,10 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 #photo { width: 100%; height: 100%; inset: 0; background: #000; }
 #picture { inset: 0; touch-action: none; user-select: none; }
 .knob { width: 60px; height: 60px; margin: -30px; border-radius: 50%; background: rgba(255, 59, 59, .55); border: 3px solid #fff; box-shadow: 0 1px 8px rgba(0, 0, 0, .5); }
+/* While a line is dragged, nothing covers the picture. */
+#overlay > button, footer { transition: opacity .15s; }
+#overlay.dragging > button, #overlay.dragging footer, #overlay.dragging .note { opacity: 0; }
+#overlay.dragging .knob { background: none; box-shadow: none; border-color: rgba(255, 255, 255, .6); }
 #exit { top: max(14px, env(safe-area-inset-top)); left: 14px; width: 52px; padding: 0; }
 #reading { top: max(14px, env(safe-area-inset-top)); left: 76px; right: 82px; padding: 4px 8px; line-height: 1.1; }
 #length { font-size: 24px; } #tolerance { display: block; font-size: 13px; opacity: .75; }
