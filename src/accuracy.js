@@ -18,13 +18,25 @@ export function robustPoint(samples) {
 }
 
 /**
- * Which screen direction is up in the room, as [x, y] with one of them 0: a phone may be held sideways
- * while its screen stays upright. Keeps `previous` when looking nearly straight up or down, or near a diagonal.
+ * Which screen direction is `up` for the user, as [x, y] with one of them 0: a phone may be held sideways
+ * while its screen stays upright. Gravity tells, except when the phone points down at something. Then it is
+ * the direction the user was last `facing`. Near a diagonal the previous answer stands.
  */
-export function uprightOnScreen(cameraMatrix, previous) {
-  const x = cameraMatrix[1], y = cameraMatrix[5];
-  if (Math.hypot(x, y) < 0.35 || Math.abs(Math.abs(x) - Math.abs(y)) < 0.2) return previous;
-  return Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
+export function howHeld(cameraMatrix, { up, facing }) {
+  const right = cameraMatrix.slice(0, 3), top = cameraMatrix.slice(4, 7);
+  const forward = [-cameraMatrix[8], 0, -cameraMatrix[10]];
+  let x = right[1], y = top[1];
+  if (Math.hypot(x, y) > 0.25) {
+    if (Math.hypot(forward[0], forward[2]) > 0.25) facing = norm(forward);
+  } else if (facing) {
+    x = dot(right, facing);
+    y = dot(top, facing);
+  } else return { up, facing };
+  const size = Math.hypot(x, y);
+  if (Math.abs(Math.abs(x) - Math.abs(y)) > 0.2 * size) {
+    up = Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
+  }
+  return { up, facing };
 }
 
 /** Prefer a fitted plane (less noisy) unless a feature point is clearly in front of it. */

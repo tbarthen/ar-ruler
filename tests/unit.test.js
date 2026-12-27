@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLength, formatTolerance, INCH } from '../src/units.js';
-import { robustPoint, pickHit, uprightPoint, heightAim, onRay, foreground, uprightOnScreen, ScaleCalibration, tolerance } from '../src/accuracy.js';
+import { robustPoint, pickHit, uprightPoint, heightAim, onRay, foreground, howHeld, ScaleCalibration, tolerance } from '../src/accuracy.js';
 import { buildRuler } from '../src/ruler.js';
 import { cross, dot, dist, inverseRigidPoint, transformPoint } from '../src/math.js';
 
@@ -98,12 +98,20 @@ test('an edge tap takes the object, not what is behind it', () => {
   assert.equal(foreground(ray, floor, [edgeOn]), floor);
 });
 
-test('knows which way the phone is held', () => {
-  const camera = (rightY, upY) => [0, rightY, 0, 0, 0, upY, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  assert.deepEqual(uprightOnScreen(camera(0.1, 0.9), [1, 0]), [0, 1]);
-  assert.deepEqual(uprightOnScreen(camera(0.9, 0.1), [0, 1]), [1, 0]);
-  assert.deepEqual(uprightOnScreen(camera(-0.9, 0.1), [0, 1]), [-1, 0]);
-  assert.deepEqual(uprightOnScreen(camera(0.2, 0.1), [1, 0]), [1, 0]); // looking down: keep
+test('knows which way the phone is held, even pointing straight down', () => {
+  // right, top and back are the camera's axes in the room.
+  const camera = (right, top) => [...right, 0, ...top, 0, ...cross(right, top), 0, 0, 0, 0, 1];
+  const upright = { up: [0, 1], facing: null };
+  assert.deepEqual(howHeld(camera([1, 0, 0], [0, 1, 0]), upright).up, [0, 1]);
+  assert.deepEqual(howHeld(camera([0, 1, 0], [-1, 0, 0]), upright).up, [1, 0]);
+  assert.deepEqual(howHeld(camera([0, -1, 0], [1, 0, 0]), upright).up, [-1, 0]);
+  // Facing -z, then pointing straight down with the phone's right side away from the user.
+  const seen = howHeld(camera([1, 0, 0], [0, 1, 0]), upright);
+  near(seen.facing[2], -1);
+  assert.deepEqual(howHeld(camera([0, 0, -1], [-1, 0, 0]), seen).up, [1, 0]);
+  assert.deepEqual(howHeld(camera([1, 0, 0], [0, 0, -1]), seen).up, [0, 1]);
+  // Pointing down from the start: go by last time.
+  assert.deepEqual(howHeld(camera([1, 0, 0], [0, 0, -1]), { up: [1, 0], facing: null }).up, [1, 0]);
 });
 
 test('height is recognised without a setting', () => {

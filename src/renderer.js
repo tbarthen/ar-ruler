@@ -11,24 +11,12 @@ void main(){ vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); uv = vec2(q.x, 1.
   gl_Position = m * vec4(center + right * (q.x - .5) + up * (q.y - .5), 1.); }`;
 const TEXT_FS = `#version 300 es
 precision mediump float; uniform sampler2D t; in vec2 uv; out vec4 o; void main(){ o = texture(t, uv); }`;
-// Draws the camera image over a rectangle given in NDC; `loupe` makes it a round magnifier.
 const CAM_VS = `#version 300 es
-uniform vec4 rect; out vec2 q;
-void main(){ q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; gl_Position = vec4(rect.xy + q * rect.zw, 0., 1.); }`;
+out vec2 uv;
+void main(){ uv = vec2(gl_VertexID & 1, gl_VertexID >> 1); gl_Position = vec4(uv * 2. - 1., 0., 1.); }`;
 const CAM_FS = `#version 300 es
-precision highp float; uniform sampler2D t; uniform vec4 src; uniform float angle; uniform bool loupe, flip; in vec2 q; out vec4 o;
-void main(){
-  vec2 uv = (src.xy + q * src.zw) * .5 + .5; if (flip) uv.y = 1. - uv.y;
-  o = vec4(texture(t, uv).rgb, 1.);
-  if (loupe) {
-    float r = length(q); if (r > 1.) discard;
-    vec2 g = vec2(cos(angle) * q.x + sin(angle) * q.y, cos(angle) * q.y - sin(angle) * q.x);
-    // Long line: the guide to lay along the object's side. Short line: the ruler's edge.
-    bool line = abs(g.y) < .014 && abs(g.x) > .05 || abs(g.x) < .014 && abs(g.y) > .05 && abs(g.y) < .3;
-    if (r > .96) o = vec4(1.);
-    else if (line) o = vec4(1., .2, .2, 1.);
-  }
-}`;
+precision highp float; uniform sampler2D t; uniform bool flip; in vec2 uv; out vec4 o;
+void main(){ o = vec4(texture(t, flip ? vec2(uv.x, 1. - uv.y) : uv).rgb, 1.); }`;
 
 const STYLES = {
   plain: { color: '#141418' },
@@ -178,15 +166,12 @@ export class Renderer {
     this.triangles(new Float32Array(out), cam.viewProj);
   }
 
-  camera(texture, { rect = [0, 0, 1, 1], src = [0, 0, 1, 1], loupe = false, angle = 0 } = {}) {
+  /** Fills the view with the camera image. */
+  camera(texture) {
     const gl = this.gl;
     gl.useProgram(this.cam.id);
     gl.bindVertexArray(this.emptyVao);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.uniform4fv(this.cam.u.rect, rect);
-    gl.uniform4fv(this.cam.u.src, src);
-    gl.uniform1f(this.cam.u.angle, angle);
-    gl.uniform1i(this.cam.u.loupe, loupe);
     gl.uniform1i(this.cam.u.flip, this.flip);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }

@@ -10,7 +10,7 @@ WebXR needs **https** (or `localhost`), Chrome on Android, and Google Play Servi
 - Any static https host works, including GitHub Pages from the root of `main`.
 - `npm test` runs the unit tests. `npm run test:e2e` runs the app against a simulated AR phone and needs Playwright.
 
-If photos or the zoom circle appear upside down on a device, open the app with `?flip` and report it. The WebXR spec does not state the camera image's orientation.
+If photos appear upside down on a device, open the app with `?flip` and report it. The WebXR spec does not state the camera image's orientation.
 
 ## Where accuracy comes from (`src/accuracy.js`)
 

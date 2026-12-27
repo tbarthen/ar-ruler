@@ -1,6 +1,6 @@
 // The WebXR session: tracking, aiming, placing points and drawing. Knows nothing about buttons.
 import { add, mul, dot, cross, norm, dist, sub, len, transformPoint, inverseRigidPoint, matMul, project } from './math.js';
-import { robustPoint, pickHit, heightAim, foreground, onRay, uprightOnScreen, ScaleCalibration, tolerance } from './accuracy.js';
+import { robustPoint, pickHit, heightAim, foreground, onRay, howHeld, ScaleCalibration, tolerance } from './accuracy.js';
 import { buildRuler, rulerFrame } from './ruler.js';
 import { Renderer } from './renderer.js';
 
@@ -24,7 +24,7 @@ export class ArMeasure {
     this.touch = null; // finger dragging an end
     this.history = []; // recent { time, ray, surface } under the crosshair
     this.lastTap = 0;
-    this.up = [0, 1]; // which way is up on screen, for a phone held sideways
+    this.held = { up: settings.up ?? [0, 1], facing: null }; // how the phone is held
     this.photoRequest = null;
     this.toAnchor = [];
   }
@@ -185,7 +185,8 @@ export class ArMeasure {
     const aspect = this.aspect = vp.width / vp.height;
     this.center = this.readHits(frame, cam, this.centerSources) ?? null;
     if (this.center) this.lastCenter = { ...this.center, seenAt: performance.now() };
-    const [ux, uy] = this.up = uprightOnScreen(cam.world, this.up);
+    this.held = howHeld(cam.world, this.held);
+    const [ux, uy] = this.up = this.held.up;
     // Right as the user sees it, so numbers read upright with the phone sideways too.
     cam.right = [0, 1, 2].map((i) => uy * cam.world[i] - ux * cam.world[4 + i]);
     const crosshair = this.ruler ? null : this.crosshair();
@@ -200,7 +201,6 @@ export class ArMeasure {
     this.renderer.begin();
     const t = this.touch;
     const live = aim && this.liveRuler(t, aim);
-    let angle = 0;
     if (live) {
       live.textAxis = this.liveTextAxis;
       this.renderer.ruler(this.geometry(live, cam), cam.viewProj);
@@ -208,24 +208,10 @@ export class ArMeasure {
       const { w } = rulerFrame(live, cam.position);
       this.renderer.guide(live.a, w, cam);
       this.renderer.guide(live.b, w, cam);
-      const p = project(cam.viewProj, aim.point), q = project(cam.viewProj, add(aim.point, mul(w, 0.01)));
-      if (p && q) angle = Math.atan2(q[1] - p[1], (q[0] - p[0]) * aspect);
     } else this.drawRuler(cam);
     // Rings show what can be dragged. They are not part of photos.
     const ends = live ? [] : this.ruler ? [this.ruler.endA, this.ruler.endB] : this.pending ? [this.pending] : [];
     for (const end of ends) this.mark(end.world, end.normal, cam);
-    if (aim && !live) this.mark(aim.point, aim.normal, cam);
-    const spot = this.touch?.ndc ?? crosshair;
-    if (image && spot) {
-      // Magnifier, beside the line being measured.
-      const h = 0.2, zoom = 6;
-      const at = this.up[1] ? [0, 0.6] : [this.up[0] * 0.55, 0];
-      this.renderer.camera(image, {
-        rect: [...at, h / aspect, h], src: [...spot, h / aspect / zoom, h / zoom], loupe: true,
-        angle: live ? angle : Math.atan2(this.up[1], this.up[0]),
-      });
-    }
-
     this.cb.onFrame({
       tracking: true,
       ready: !!aim,

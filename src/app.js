@@ -6,11 +6,11 @@ const $ = (id) => document.getElementById(id);
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
 const settings = {
-  system: 'imperial', reversed: false,
+  system: 'imperial', reversed: false, up: [0, 1],
   ...JSON.parse(localStorage.getItem('settings') ?? '{}'),
   flipCamera: new URLSearchParams(location.search).has('flip'),
 };
-const persist = () => localStorage.setItem('settings', JSON.stringify({ system: settings.system, reversed: settings.reversed }));
+const persist = () => localStorage.setItem('settings', JSON.stringify({ system: settings.system, reversed: settings.reversed, up: settings.up }));
 
 let ar = null;
 let busy = false;
@@ -72,7 +72,8 @@ function onFrame(s) {
       : !s.ready && stuck > 1000 ? (stuck < 6000 ? 'Move the phone side to side' : 'Get closer, with more light')
       : s.placed ? 'Now line up the right edge, and tap'
       : 'Line up the + with the left edge, then tap anywhere');
-  const { crosshair, up = [0, 1] } = s;
+  const { crosshair, up = settings.up } = s;
+  if (String(up) !== String(settings.up)) { settings.up = up; persist(); } // start the same way next time
   $('crosshair').hidden = !crosshair;
   if (crosshair) {
     $('crosshair').style.left = `${(crosshair[0] + 1) * 50}%`;
