@@ -1,0 +1,33 @@
+// Inspiration, in a real browser: photos, a palette and a link; their colors on the room; and what Claude is sent.
+const fs = require('fs'), path = require('path'), assert = require('assert/strict');
+const { start, server, root, out, PHONE, TEAL, fakePhone } = require('./phone.cjs');
+
+(async () => {
+  const { base, browser } = await start(), errors = [], context = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, userAgent: PHONE, permissions: ['clipboard-read', 'clipboard-write'] });
+  await context.addInitScript(fakePhone); const page = await context.newPage(); page.setDefaultTimeout(30000); page.on('pageerror', (e) => errors.push(e.stack));
+  const shot = (n) => page.screenshot({ path: path.join(out, `room-${n}.png`) }), click = (s) => page.click(s), text = (s) => page.textContent(s), wait = (ms) => page.waitForTimeout(ms), rooms = () => page.evaluate(async () => (await import('/src/room/keep.js')).listRooms());
+  try {
+    // The sample room, its walls left as they are.
+    await page.goto(base); await click('[data-do=sample]'); await page.waitForSelector('#cover.gone', { state: 'attached' }); await click('#panel [data-keep=walls]'); await wait(300);
+    // ---- inspiration: a photo for the bedding, by its color; one for the room, by its look; a palette and a link ----
+    const picture = (draw) => page.evaluate(async (d) => { const c = new OffscreenCanvas(600, 450), g = c.getContext('2d'); g.fillStyle = '#fafafa'; g.fillRect(0, 0, 600, 450); for (const [f, ...r] of d) { g.fillStyle = f; g.fillRect(...r); } const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }, draw).then((s) => Buffer.from(s, 'base64'));
+    const teal = await picture([['#1f6f6b', 150, 90, 300, 260], ['#e0b080', 260, 180, 60, 60]]), hero = fs.readFileSync(path.join(root, 'assets/hero.jpg'));
+    await click('[data-do=inspo]'); await shot('inspo-empty'); await click('[data-do=pickPhoto]'); await page.setInputFiles('#photo', { name: 'a.png', mimeType: 'image/png', buffer: teal }); await page.waitForSelector('[data-about=bedding]'); await click('[data-about=bedding]'); await click('[data-by=color]'); await shot('inspo-about'); await click('[data-do=addInspo]'); await wait(300);
+    let [room] = await rooms(); assert.match(room.set.bedding, TEAL, room.set.bedding); assert.deepEqual([room.inspo[0].of, room.inspo[0].by, room.inspo[0].photo], ['bedding', 'color', true]); await shot('inspo-bedding');
+    await click('[data-do=undo]'); await wait(200); assert.doesNotMatch((await rooms())[0].set.bedding, TEAL); await click('[data-do=inspo]'); await click('[data-inspo]'); await click('[data-do=addInspo]'); await wait(200); assert.match((await rooms())[0].set.bedding, TEAL);
+    await click('[data-do=inspo]'); await page.setInputFiles('#photo', { name: 'b.jpg', mimeType: 'image/jpeg', buffer: hero }); await page.waitForSelector('[data-by=feel]'); await click('[data-by=feel]'); await click('[data-do=addInspo]'); await page.waitForFunction(() => /Claude can see the style/.test(document.querySelector('#sheet').textContent)); await click('dialog [data-do=inspo]');
+    await page.evaluate(() => navigator.clipboard.writeText('https://coolors.co/264653-2a9d8f-e9c46a-e76f51')); await click('[data-do=pasteInspo]'); await page.waitForSelector('.shown .colors'); assert.equal(await page.locator('[data-by]').count(), 0); await click('[data-do=addInspo]'); await wait(400); assert.equal(await page.locator('[data-look^=fresh]').count(), 3); [room] = await rooms(); assert.equal(room.set.walls, 'cream', 'the walls still stay'); await shot('inspo-palette');
+    await click('[data-do=inspo]'); await page.evaluate(() => navigator.clipboard.writeText('Lovely lamp https://pin.it/abc')); await click('[data-do=pasteInspo]'); await page.waitForSelector('.shown .site'); await click('[data-about=lamps]'); await click('[data-do=addInspo]'); await page.waitForFunction(() => /Added/.test(document.querySelector('#sheet').textContent)); await click('dialog [data-do=inspo]'); assert.equal(await page.locator('[data-inspo]').count(), 4); await wait(300); await shot('inspo');
+    await page.setInputFiles('#photo', { name: 'c.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no picture') }); await wait(300); assert.match(await text('#toast'), /can’t be opened/); await click('[data-do=closeSheet]');
+    // ---- it all goes to Claude in one picture ----
+    await click('[data-do=ai]'); await wait(600); await shot('inspo-ask'); await click('[data-do=aiSend]'); await page.waitForFunction(() => sent.length); const asked = await page.evaluate(() => sent.at(-1)); fs.writeFileSync(path.join(out, 'question.txt'), asked.text);
+    assert.match(asked.text, /Photo 1, for the whole room: follow its look and feel/); assert.match(asked.text, /Photo 2, for the bedding: use only its colors/); assert.match(asked.text, /A color palette, for the whole room/); assert.match(asked.text, /pin\.it\/abc/);
+    const lastJpg = async (n) => fs.writeFileSync(path.join(out, n), Buffer.from(await page.evaluate(async () => { const b = new Uint8Array(await lastFile.arrayBuffer()); let s = ''; for (const c of b) s += String.fromCharCode(c); return btoa(s); }), 'base64')); await lastJpg('question.jpg');
+    await click('[data-do=closeSheet]'); await click('.top [data-do=share]'); await click('[data-do=shop]'); assert.match(await text('#sheet'), /pin\.it/); await shot('inspo-shop'); await click('[data-do=closeSheet]');
+    // ---- a backup holds the photos ----
+    await click('.top [data-do=leave]'); await page.waitForSelector('.room'); await click('summary'); await click('[data-do=backup]'); await page.waitForFunction(() => sent.at(-1).files[0].type === 'text/plain'); const saved = await page.evaluate(() => lastFile.text());
+    await click('.bin'); await click('[data-really]'); await page.waitForSelector('.hero'); await page.setInputFiles('#file', { name: 'b.txt', mimeType: 'text/plain', buffer: Buffer.from(saved) }); await page.waitForSelector('.room');
+    assert.equal(await page.evaluate(async () => { const k = await import('/src/room/keep.js'), [r] = await k.listRooms(); return (await Promise.all(r.inspo.filter((i) => i.photo).map((i) => k.getPicture(i.id)))).filter((b) => b?.size > 1000).length; }), 2, 'inspiration photos come back too');
+    assert.deepEqual(errors, []); console.log('ok: inspiration');
+  } catch (e) { await shot('inspo-failed').catch(() => {}); console.error(errors.join('\n')); throw e; } finally { await browser.close(); server.close(); }
+})().catch((e) => { console.error(e); process.exit(1); });

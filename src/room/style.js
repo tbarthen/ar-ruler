@@ -1,6 +1,8 @@
 // Everything a room can be dressed in. Each part of the room ("slot") has a list of choices; a look is one
 // choice per slot. Ids are stored in saved rooms and shared links, so never rename one.
 
+import { colorName, inksFrom } from './colors.js';
+
 /** '#rrggbb' to the linear colours light works with. */
 export const rgb = (hex) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 
@@ -115,9 +117,26 @@ export function choice(slot, id = '') {
   const [name, ...own] = String(id).split('-'), { list } = SLOTS[slot], o = list.find((q) => q.id === name) ?? list[0];
   const colours = own.filter((c) => /^[0-9a-f]{6}$/i.test(c)).map((c) => `#${c.toLowerCase()}`);
   if (!colours.length || o.none) return o;
-  if (slot === 'feature' && o.kind === 'plain') return { ...o, id, kind: 'lime', name: 'Your color', c: colours[0] };
-  return { ...o, id, own: true, c: colours[0], ...(colours[1] ? { c2: colours[1] } : {}), ...(colours[2] ? { c3: colours[2] } : {}) };
+  if (slot === 'feature' && o.kind === 'plain') return { ...o, id, kind: 'lime', name: colorName(colours[0]), c: colours[0] };
+  const made = { ...o, id, own: true, name: ownName(slot, o, colorName(colours[0])), c: colours[0] };
+  if (slot === 'art') return o.inks ? { ...made, inks: inksFrom(colours, o.inks) } : made;
+  if (slot === 'bedding' && !o.pattern) return { ...made, ...(colours[1] ? { front: colours[1] } : {}), ...(colours[2] ? { back: colours[2] } : {}) };
+  if (o.edge && colours[1]) return { ...made, edge: colours[1] };
+  return { ...made, ...(colours[1] ? { c2: colours[1] } : {}), ...(colours[2] ? { c3: colours[2] } : {}) };
 }
+/** What a choice in a color of its own is called, so that a shopping list says what to look for. */
+function ownName(slot, o, color) {
+  const small = o.name[0].toLowerCase() + o.name.slice(1);
+  if (slot === 'curtains') return `${color} ${o.fabric}${o.hang === 'glow' ? ' with hidden light' : ''}`;
+  if (slot === 'lamps') return o.kind === 'table' ? `${color} table lamps` : small.replace(/^./, (c) => c.toUpperCase());
+  if (slot === 'bedding' && o.pattern) return `${color} ${{ stripes: 'with stripes', plaid: 'plaid', ticking: 'ticking stripe', sprigs: 'with sprigs', quilt: 'stitched quilt' }[o.pattern]}`;
+  if (slot === 'rug') return o.edge ? `${color} with an edge` : o.round ? `Round, ${color.toLowerCase()}` : color;
+  if (slot === 'feature' || slot === 'light') return `${o.name}, ${color.toLowerCase()}`;
+  return slot === 'art' ? `${o.name}, in your colors` : color;
+}
+/** What inspiration can be for. */
+export const ABOUT = { room: 'The whole room', bedding: 'Bedding', curtains: 'Curtains', rug: 'Rug', lamps: 'Bedside lamps', light: 'Ceiling light', art: 'Picture', feature: 'Wall behind the bed', walls: 'Walls', wood: 'Furniture' };
+export const LIKED = { both: 'Both', color: 'Color', feel: 'Look and feel' };
 const known = (slot, id) => SLOTS[slot].list.some((o) => o.id === String(id).split('-')[0]);
 
 const look = (id, name, walls, feature, curtains, bedding, rug, lamps, light, art, trim = 'white') => ({ id, name, set: { walls, feature, curtains, bedding, rug, lamps, light, art, trim } });
@@ -192,17 +211,19 @@ export function readIdeas(text, now) {
 }
 
 /** What to ask an AI. It needs no knowledge of this app. */
-export function askText({ wish, set, about, address, keep = [] }) {
+export function askText({ wish, set, about, address, keep = [], inspo = [] }) {
+  const photos = inspo.filter((i) => i.photo), what = (i) => `for ${i.of === 'room' ? 'the whole room' : `the ${ABOUT[i.of].toLowerCase()}`}: ${{ color: 'use only its colors, not its style', feel: 'follow its look and feel (style, shapes, materials, mood), not its colors', both: 'follow both its look and feel and its colors' }[i.by]}${i.by !== 'feel' && i.palette?.length ? ` (${i.palette.join(' ')})` : ''}`;
+  const liked = inspo.length ? `Things that inspire me${photos.length ? ', with the photos numbered under the picture of my room' : ''}. Every idea should clearly follow them, in different ways:\n${photos.map((i, n) => `- Photo ${n + 1}, ${what(i)}${i.url ? `. From ${i.url}` : ''}`).concat(inspo.filter((i) => !i.photo).map((i) => (i.url && i.by !== 'color' ? `- This page, ${what(i)}: ${i.url} (if you can’t open it, say so)` : `- A color palette, ${what(i)}`))).join('\n')}\n` : '';
   const lists = ORDER.map((k) => `${k}: ${SLOTS[k].list.map((o) => `${o.id} (${o.name})`).join(', ')}`).join('\n');
   return `Please be my interior designer. The picture shows my bedroom in the Room Ideas app.
-What I’d like: ${wish || 'fresh ideas that suit this room'}
-${about}
+What I’d like: ${wish || (inspo.length ? 'ideas that follow my inspiration' : 'fresh ideas that suit this room')}
+${liked}${about}
 ${keep.length ? `These stay exactly as they are, so repeat their ids: ${keep.map((k) => SLOTS[k].name.toLowerCase()).join(', ')}.${keep.includes('walls') ? ' I don’t want to paint the whole room. Paint, wood or wallpaper on just the wall behind the bed (“feature”) is welcome.' : ''}\n` : ''}It looks like this now: ${writeIdea({ name: 'Now', set })}
 
 Give me 4 different ideas. Keep words to one short line each. Then put them all in ONE link that I can tap to see them in my room, in exactly this form:
 ${address}#ideas=First_name:${ORDER.join('.')}/Second_name:${ORDER.join('.')}
 
-Replace each word after the : with one id from its list below, in that order. Use _ for spaces in names. For any other color, add - and a hex code after an id, such as linen-a4b0b8 for curtains, or same-c9a58f for the wall behind the bed.
+Replace each word after the : with one id from its list below, in that order. Use _ for spaces in names. For any other color, add - and a hex code after an id, such as linen-a4b0b8 for curtains, or same-c9a58f for the wall behind the bed. Bedding takes up to three: cover, front pillows, back pillows. Art takes up to five.
 
 ${lists}`;
 }

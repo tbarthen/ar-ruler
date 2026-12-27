@@ -2,6 +2,7 @@
   "name": "Room Ideas", "short_name": "Room Ideas", "id": "./", "start_url": "./", "scope": "./",
   "description": "Measure your bedroom with your phone, then try looks on it.",
   "display": "standalone", "background_color": "#f7f0e6", "theme_color": "#f7f0e6",
+  "share_target": { "action": "./share", "method": "POST", "enctype": "multipart/form-data", "params": { "title": "title", "text": "text", "url": "url", "files": [{ "name": "photo", "accept": ["image/*"] }] } },
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

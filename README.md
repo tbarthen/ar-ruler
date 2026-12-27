@@ -14,10 +14,12 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `style.js`, `swatch.js` | Looks and choices, "Don't repaint the room" (`dress`), ideas from an AI; and their small pictures |
 | `build.js`, `shapes.js`, `textures.js` | Turns a room and its choices into shapes and materials |
 | `light.js`, `studio.js` | WebGL 2 renderer with bounced light that settles in over a second or two; looking around and tapping |
+| `inspire.js`, `colors.js` | Inspiration photos, links and palettes; reading colors out of a photo and spreading them over the room |
 | `keep.js`, `shopping.js` | Storage, links, backup, folders; and the shopping list |
 
 - Phones, tablets and computers: the panel sits under the room on tall screens and beside it on wide ones. Zoom with two fingers, the wheel, + and −, or the buttons. Measuring needs an Android phone.
 - **Ask Claude** sends a picture and a question through Android's share menu to the AI app the user already has, so no key or bill is involved. The question explains how to answer with a link like `#ideas=Name:cream.vineblue.linen…`, which opens the ideas in the room. Any AI that can write a link works.
+- **Inspiration** is for the whole room or one thing in it, by color, by look and feel, or both. Colors are read and used on the phone. Look and feel needs an AI: *Ask Claude* puts the photos under the picture of the room, since not every app takes several. Once installed, the app is in Android's Share menu (`share_target` in the manifest); `sw.js` keeps what was shared until the app has opened.
 - A shared room is packed into the part of the link after `#`, which browsers do not send to the server.
 - Walls that are "not repainted" keep their color; a look's wall color then goes on the wall behind the bed only.
 - `assets/duvet.bin` is a cloth simulation of a duvet on a queen bed.

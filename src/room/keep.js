@@ -1,5 +1,6 @@
 // Rooms live on this phone only. They leave it as a link, a picture or a backup file that the user sends.
 import { checkRoom } from './plan.js';
+import { ABOUT } from './style.js';
 
 let opening;
 const open = () => (opening ??= new Promise((resolve, reject) => {
@@ -16,7 +17,7 @@ export const listRooms = async () => (await run('rooms', 'readonly', (s) => s.ge
 export const saveRoom = (room) => run('rooms', 'readwrite', (s) => s.put({ ...structuredClone(room), changed: Date.now() }));
 export async function deleteRoom(room) {
   await run('rooms', 'readwrite', (s) => s.delete(room.id));
-  for (const id of [room.id, ...room.saved.map((i) => i.id)]) await run('pictures', 'readwrite', (s) => s.delete(id));
+  for (const id of [room.id, ...[...room.saved, ...(room.inspo ?? [])].map((i) => i.id)]) await run('pictures', 'readwrite', (s) => s.delete(id));
 }
 export const savePicture = (id, blob) => run('pictures', 'readwrite', (s) => s.put(blob, id));
 export const getPicture = (id) => run('pictures', 'readonly', (s) => s.get(id));
@@ -57,8 +58,12 @@ export async function send({ title, text, url, file }) {
   await navigator.clipboard.writeText([text, url].filter(Boolean).join('\n')); return 'copied';
 }
 
-/** Everything in one small file. Android's share menu can put it in Google Drive. */
-export const backup = (rooms) => new File([JSON.stringify({ app: 'Room Ideas', made: new Date().toISOString(), rooms })], `room-ideas-${new Date().toISOString().slice(0, 10)}.txt`, { type: 'text/plain' });
+const asText = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
+/** Everything in one file, with the inspiration photos. Android's share menu can put it in Google Drive. */
+export async function backup(rooms) {
+  const photos = {}; for (const i of rooms.flatMap((r) => r.inspo ?? [])) { const p = i.photo && await getPicture(i.id); if (p) photos[i.id] = await asText(p); }
+  return new File([JSON.stringify({ app: 'Room Ideas', made: new Date().toISOString(), rooms, photos })], `room-ideas-${new Date().toISOString().slice(0, 10)}.txt`, { type: 'text/plain' });
+}
 export const canUseFolders = () => 'showDirectoryPicker' in window;
 /** Makes "Room Ideas" in a folder the user picks, with a folder for each room: its pictures and shopping list. */
 /** The folder used last time, if there is one: { name, allowed }. */
@@ -72,12 +77,13 @@ export async function saveFolders(rooms, listFor, { quiet, other } = {}) {
   const known = other ? null : await knownFolder(); if (quiet && !known?.allowed) return false;
   const again = known && (known.allowed || (await known.dir.requestPermission({ mode: 'readwrite' })) === 'granted');
   const picked = again ? known.dir : await window.showDirectoryPicker({ mode: 'readwrite', id: 'room-ideas' }), top = picked.name === 'Room Ideas' ? picked : await picked.getDirectoryHandle('Room Ideas', { create: true });
-  await savePicture(FOLDER, top); await write(top, 'Backup of all rooms.txt', backup(rooms));
+  await savePicture(FOLDER, top); await write(top, 'Backup of all rooms.txt', await backup(rooms));
   const used = new Set();
   for (const r of rooms) {
     let name = plain(r.name); for (let n = 2; used.has(name.toLowerCase()); n++) name = `${plain(r.name)} ${n}`; used.add(name.toLowerCase());
     const dir = await top.getDirectoryHandle(name, { create: true }), now = await getPicture(r.id); if (now) await write(dir, 'Now.jpg', now);
     await write(dir, 'Shopping list.txt', listFor(r));
+    for (const [n, i] of (r.inspo ?? []).entries()) { const p = i.photo && await getPicture(i.id); if (p) await write(dir, `Inspiration ${n + 1} - ${plain(ABOUT[i.of])}.jpg`, p); }
     for (const [n, i] of r.saved.entries()) { const p = await getPicture(i.id); if (p) await write(dir, `Idea ${r.saved.length - n} - ${plain(i.name)}.jpg`, p); }
   }
   return true;
@@ -88,9 +94,12 @@ export async function restoreFolder() {
   return restore(await (await known.dir.getFileHandle('Backup of all rooms.txt')).getFile());
 }
 export async function restore(file) {
-  if (file.size > 5e6) throw new Error('That file isn’t a Room Ideas backup.');
+  if (file.size > 2e8) throw new Error('That file isn’t a Room Ideas backup.');
   let data; try { data = JSON.parse(await file.text()); } catch { /* reported below */ }
   if (data?.app !== 'Room Ideas' || !Array.isArray(data.rooms)) throw new Error('That file isn’t a Room Ideas backup.');
-  const rooms = data.rooms.map(checkRoom); for (const r of rooms) await saveRoom(r);
+  const rooms = data.rooms.map(checkRoom); for (const r of rooms) {
+    for (const i of r.inspo) { const p = data.photos?.[i.id]; if (typeof p === 'string' && p.startsWith('data:image/jpeg;base64,')) await savePicture(i.id, await (await fetch(p)).blob()); else if (i.photo && !await getPicture(i.id)) i.photo = false; }
+    await saveRoom(r);
+  }
   return rooms.length;
 }

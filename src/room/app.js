@@ -1,8 +1,10 @@
 // Room Ideas: the screens and what the buttons do.
 import { arrange, BEDS, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength } from './plan.js';
-import { askText, choice, dress, LOOKS, readIdeas, SLOTS, surprise } from './style.js';
+import { ABOUT, askText, choice, dress, LIKED, LOOKS, readIdeas, SLOTS, surprise } from './style.js';
 import { lookCard, swatch } from './swatch.js';
 import * as keep from './keep.js';
+import { colorName, paletteLooks, readPalette, tint } from './colors.js';
+import { emptyInbox, findLink, inbox, readPhoto, siteOf, together } from './inspire.js';
 import { FloorPlan } from './floor.js';
 import { shopping } from './shopping.js';
 import { canScan, scan } from './scan.js';
@@ -47,9 +49,9 @@ async function home() {
 }
 
 let toastTimer;
-function toast(text, ms = 3500) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms); }
+function toast(text, ms = 3500) { const t = $('#toast'); t.textContent = text; t.hidden = false; if (t.showPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms); }
 function tip(text, ms = 5000) { const t = $('#tip'); t.textContent = text; t.hidden = false; clearTimeout(tipTimer); tipTimer = setTimeout(() => { t.hidden = true; }, ms); }
-function sheet(html) { const s = $('#sheet'); s.innerHTML = `${html}<button class="outline" data-do="closeSheet">Close</button>`; if (!s.open) s.showModal(); s.scrollTop = 0; }
+function sheet(html) { const s = $('#sheet'); s.innerHTML = `${html}<button class="outline" data-do="closeSheet">Close</button>`; if (!s.open) { $('#toast').hidden = true; s.showModal(); s.focus(); } s.scrollTop = 0; }
 const closeSheet = () => $('#sheet').close();
 $('#sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSheet(); });
 
@@ -114,12 +116,13 @@ async function open(r, fresh) {
     } catch (e) { console.error(e); return trouble(e); }
   }
   show(false); $('#cover').classList.add('gone');
+  if (waiting && !room.guest && here === 'studio') { const w = waiting; waiting = null; await receive(w); return; }
   if (here !== 'studio') { studio.stop(); return; }
   let seen; try { seen = localStorage.roomTip; localStorage.roomTip = '1'; } catch { /* private window */ }
   if (!seen) { tip(keep.onPhone() ? 'Drag to look around, pinch to zoom' : 'Drag to look around, scroll to zoom'); setTimeout(() => { if (here === 'studio') tip('Tap anything to change it', 6000); }, 5200); }
 }
 function trouble() { $('#cover').classList.remove('gone'); $('#cover').innerHTML = '<p>Your phone stopped drawing the room.</p><button class="primary" onclick="location.reload()">Open it again</button>'; }
-function show(stay = true) { studio.show(room, { stay }); $('[data-do=undo]').hidden = !past.length; $('[data-do=day] use').setAttribute('href', room.day ? '#i-moon' : '#i-sun'); }
+function show(stay = true) { if (!studio) return; studio.show(room, { stay }); $('[data-do=undo]').hidden = !past.length; $('[data-do=day] use').setAttribute('href', room.day ? '#i-moon' : '#i-sun'); }
 const snapshot = () => JSON.stringify({ set: room.set, items: room.items, keep: room.keep, now: room.now });
 function change(action) { past.push(snapshot()); if (past.length > 60) past.shift(); action(); changed(); }
 function changed() { show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }
@@ -131,10 +134,10 @@ function drawPanel() {
   const p = $('#panel'), left = $('.strip', p)?.dataset.of === (slot ?? 'looks') ? [$('.strip', p).scrollLeft, $('.strip', p).scrollTop] : null;
   if (slot) {
     const s = SLOTS[slot], stay = room.keep.includes(slot);
-    p.innerHTML = `<div class="head"><div><h3>${slot === 'wood' && picked ? esc(ITEMS[picked.kind].name) : s.name}</h3><small>${stay ? 'Stays like this in every idea' : esc(choice(slot, room.set[slot]).name)}</small></div>${switcher(slot, stay, slot === 'walls' ? 'Don’t repaint' : 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div><div class="strip wrap" data-of="${slot}">${chips(slot, room.set[slot])}</div>${slot === 'wood' && picked ? `<div class="bar" style="grid-template-columns:1fr"><button data-do="move">Move or resize it</button></div>` : ''}`;
+    p.innerHTML = `<div class="head"><div><h3>${slot === 'wood' && picked ? esc(ITEMS[picked.kind].name) : s.name}</h3><small>${stay ? 'Stays like this in every idea' : esc(choice(slot, room.set[slot]).name)}</small></div>${switcher(slot, stay, slot === 'walls' ? 'Don’t repaint' : 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div><div class="strip wrap" data-of="${slot}">${!room.guest && !stay && ABOUT[slot] ? `<button class="chip" data-inspire="${slot}"><i class="photo">${icon('photo')}</i>From a photo</button>` : ''}${chips(slot, room.set[slot])}</div>${slot === 'wood' && picked ? `<div class="bar" style="grid-template-columns:1fr"><button data-do="move">Move or resize it</button></div>` : ''}`;
   } else {
     p.innerHTML = `<div class="head"><h3>${room.guest ? 'Pick what you love' : room.fresh ? 'New ideas first' : 'Try a look'}</h3>${switcher('walls', room.keep.includes('walls'), 'Don’t repaint the room')}</div><div class="strip" data-of="looks">${sets().map((l) => `<button class="look${same(l.set, room.set) ? ' on' : ''}" data-look="${l.key}">${lookCard(l.set)}<span>${esc(l.name)}</span></button>`).join('')}</div>
-    <div class="bar"><button class="ask" data-do="ai">${icon('ask')}Ask Claude</button><button data-do="surprise">${icon('dice')}Surprise me</button><button data-do="move">${icon('move')}Move things</button><button data-do="ideas">${icon('heart')}${room.saved.length ? `Saved (${room.saved.length})` : 'Save this'}</button></div>`;
+    <div class="bar${room.guest ? '' : ' five'}"><button class="ask" data-do="ai">${icon('ask')}Ask Claude</button>${room.guest ? '' : `<button data-do="inspo">${icon('photo')}Inspiration</button>`}<button data-do="surprise">${icon('dice')}Surprise me</button><button data-do="move">${icon('move')}Move things</button><button data-do="ideas">${icon('heart')}${room.saved.length ? `Saved (${room.saved.length})` : 'Save this'}</button></div>`;
   }
   const strip = $('.strip', p); if (left) [strip.scrollLeft, strip.scrollTop] = left; else { const on = $('.on', strip); if (on) { strip.scrollLeft = on.offsetLeft - 80; strip.scrollTop = on.offsetTop - strip.offsetTop - 60; } }
 }
@@ -230,14 +233,93 @@ async function saveIdea() {
   const match = sets().find((l) => same(l.set, room.set)), base = match?.name ?? 'My idea', n = room.saved.filter((i) => i.name.startsWith(base)).length, idea = { id: newId(), name: n ? `${base} ${n + 1}` : base, set: { ...room.set }, items: structuredClone(room.items) };
   await keep.savePicture(idea.id, await studio.small()).catch(() => {}); room.saved.unshift(idea); await keep.saveRoom(room).catch(() => {}); closeSheet(); drawPanel(); toast('Saved ♥');
 }
-let wish = '';
+// ---- inspiration: photos, links and palettes, for the room or for one thing in it, by color, by look and feel, or both ----
+let adding = null, waiting = null; // what is being added; and what was shared before there was a room to put it in
+const stripes = (p) => `<i class="colors">${p.map((c) => `<i style="background:${c}"></i>`).join('')}</i>`;
+const inspoCard = (i) => (i.photo ? `<img alt="" data-photo="${esc(i.id)}">` : i.palette.length ? stripes(i.palette) : `<i class="site">${esc(siteOf(i.url))}</i>`);
+function fillPhotos() { $('#sheet').querySelectorAll('[data-photo]').forEach(async (e) => { const p = await keep.getPicture(e.dataset.photo).catch(() => null); if (p) e.src = URL.createObjectURL(p); }); }
+let install = null; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); install = e; });
+function inspoSheet() {
+  const list = room.inspo ??= [], installed = matchMedia('(display-mode: standalone)').matches;
+  sheet(`<h2>Inspiration</h2><p>${list.length ? 'Tap one to use it or change it.' : 'Something you love: a photo, a link or a color palette. For the whole room, or just one thing in it.'}</p>${list.length ? `<div class="grid">${list.map((i) => `<div class="idea"><button class="look" data-inspo="${esc(i.id)}">${inspoCard(i)}<span>${ABOUT[i.of]}<small>${LIKED[i.by]}</small></span></button><button class="round bin" data-uninspo="${esc(i.id)}" aria-label="Delete">${icon('bin')}</button></div>`).join('')}</div><button class="primary" data-do="ai">Ask Claude to use these</button>` : ''}<button class="${list.length ? 'outline' : 'primary'}" data-do="pickPhoto">Add a photo</button><button class="outline" data-do="pasteInspo">Paste a link, picture or colors</button>${!keep.onPhone() ? '' : installed ? '<p class="tipline">In Pinterest, Chrome or your photos, tap Share, then Room Ideas.</p>' : install ? '<button class="row" data-do="install"><b>Add from any app</b><small>Install Room Ideas, and it shows up when you tap Share in other apps</small></button>' : '<p class="tipline">To add from other apps, open Chrome’s ⋮ menu and tap Add to Home screen. Then Room Ideas shows up when you tap Share.</p>'}`);
+  fillPhotos();
+}
+/** Asks what the new things are for. */
+function aboutSheet() {
+  const a = adding, one = a.items[0], photo = a.items.some((i) => i.blob || i.photo), palette = one.palette ?? [], kinds = photo ? ['both', 'color', 'feel'] : palette.length ? ['color'] : ['feel'], top = $('#sheet').open ? $('#sheet').scrollTop : 0;
+  if (!kinds.includes(a.by)) a.by = kinds[0];
+  const things = Object.entries(ABOUT).filter(([k]) => k === 'room' || k === a.of || !room.keep.includes(k)), pictures = a.items.map((i) => (i.blob ? `<img alt="" src="${i.seen ??= URL.createObjectURL(i.blob)}">` : inspoCard(i))).join('');
+  sheet(`<h2>${a.edit ? 'Inspiration' : 'What’s it for?'}</h2><div class="shown">${pictures}</div>${a.rooms?.length > 1 ? `<h3>Which room?</h3><div class="words">${a.rooms.map((r) => `<button data-into="${esc(r.id)}" class="${r.id === room.id ? 'on' : ''}">${esc(r.name)}</button>`).join('')}</div>` : ''}<div class="words">${things.map(([k, n]) => `<button data-about="${k}" class="${k === a.of ? 'on' : ''}">${n}</button>`).join('')}</div>${kinds.length > 1 ? `<h3>What do you like about it?</h3><div class="segments">${kinds.map((k) => `<button data-by="${k}" class="${k === a.by ? 'on' : ''}">${LIKED[k]}</button>`).join('')}</div>` : ''}${a.by !== 'feel' && palette.length && a.items.length === 1 ? `<div class="dots">${palette.map((c, n) => `<button data-main="${c}" class="${n === 0 && a.of !== 'room' ? 'on' : ''}" style="background:${c}" aria-label="${colorName(c)}"></button>`).join('')}</div>${a.of === 'room' ? '' : `<small class="tipline">Mostly ${colorName(palette[0]).toLowerCase()}. Tap another color to use that instead</small>`}` : ''}${kinds[0] === 'feel' ? '<p class="tipline">A link goes along when you ask Claude. Some sites won’t let it in: add a screenshot too.</p>' : ''}<button class="primary" data-do="addInspo">${a.by === 'feel' ? (a.edit ? 'Done' : 'Add it') : 'Use its colors'}</button>${one.url && a.edit ? `<a class="outline link" target="_blank" rel="noreferrer" href="${esc(one.url)}">Open ${esc(siteOf(one.url))}</a>` : ''}`);
+  fillPhotos(); $('#sheet').scrollTop = top;
+}
+$('#sheet').addEventListener('close', () => { if (adding) { const { shared } = adding; adding = null; if (shared) emptyInbox().catch(() => {}); } });
+async function addPhotos(files, more = {}) {
+  const items = []; let problem; for (const f of [...files].slice(0, 6)) try { items.push(await readPhoto(f)); } catch (e) { problem = e; }
+  if (!items.length) throw problem; if (more.url) items[0].url = more.url;
+  adding = { of: 'room', by: 'both', ...more, items }; aboutSheet();
+}
+/** Takes a link or color codes. False if there are none in the text. */
+function addText(text, more = {}) {
+  const palette = readPalette(text), url = findLink(text); if (!palette.length && !url) return false;
+  adding = { of: 'room', by: palette.length ? 'color' : 'feel', ...more, items: [{ palette, url }] }; aboutSheet(); return true;
+}
+/** Something from another app's Share menu. */
+async function receive({ files, text }) {
+  const rooms = await keep.listRooms(), more = { shared: true, rooms };
+  try { if (files.length) return await addPhotos(files, { ...more, url: findLink(text) }); if (addText(text, more)) return; toast('There’s no photo or link in that'); } catch (e) { toast(e.message, 6000); }
+  await emptyInbox();
+}
+async function pasteInspo() {
+  let text = '';
+  try { for (const item of await navigator.clipboard.read()) { const type = item.types.find((t) => t.startsWith('image/')); if (type) return await addPhotos([await item.getType(type)]); if (item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text(); } } catch (e) { console.warn(e); }
+  if (addText(text)) return;
+  sheet('<h2>Paste it here</h2><p>A link to a page, or color codes like #264653 #e9c46a.</p><textarea id="pasted"></textarea><button class="primary" data-do="usePasted">Next</button>');
+}
+async function addInspo() {
+  const a = adding, { of, by } = a, list = room.inspo ??= []; adding = null;
+  for (const i of [...a.items].reverse()) {
+    const kept = { id: i.id ?? newId(), of, by, photo: !!(i.blob || i.photo), palette: i.palette ?? [], url: i.url ?? '' };
+    if (i.blob) await keep.savePicture(kept.id, i.blob);
+    const at = list.findIndex((q) => q.id === kept.id); if (at < 0) list.unshift(kept); else list[at] = kept;
+  }
+  if (list.length > 30) for (const old of list.splice(30)) keep.deletePicture(old.id).catch(() => {});
+  if (a.shared) await emptyInbox().catch(() => {});
+  await keep.saveRoom(room);
+  const palette = a.items[0].palette ?? [];
+  if (by === 'feel' || !palette.length) {
+    if (a.edit) return inspoSheet();
+    sheet('<h2>Added</h2><p>Claude can see the style in it and bring it into your room. Add more first if you like.</p><button class="primary" data-do="ai">Ask Claude</button><button class="outline" data-do="inspo">Add more</button>'); return;
+  }
+  closeSheet(); usePalette(of, palette);
+  if (of === 'room') toast(`3 ideas in its colors${by === 'both' ? '. For its look and feel, tap Ask Claude' : ''}`, 6000); else toast(`Its color is on ${of === 'feature' ? 'the wall behind the bed' : `the ${ABOUT[of].toLowerCase()}`}${by === 'both' ? '. For its look and feel, tap Ask Claude' : ''}`, 6000);
+}
+function usePalette(of, palette) {
+  if (of === 'room') { room.fresh = paletteLooks(palette); slot = null; change(() => { room.set = dress(room, room.fresh[0].set); }); $('#panel .strip').scrollTo(0, 0); return; }
+  change(() => { room.set[of] = tint(of, choice(of, room.set[of]), palette, SLOTS[of].list[0]); });
+}
+const takes = () => here === 'studio' && room && !room.guest && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
+addEventListener('paste', async (e) => { if (!takes()) return; const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/')), text = e.clipboardData.getData('text'); try { if (files.length) await addPhotos(files); else if (!/#ideas=/.test(text)) addText(text); else if (takeIdeas(text) && $('#sheet').open) closeSheet(); } catch (err) { toast(err.message); } });
+addEventListener('dragover', (e) => { if (takes()) e.preventDefault(); });
+addEventListener('drop', async (e) => { if (!takes()) return; e.preventDefault(); const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/')), text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text'); try { if (files.length) await addPhotos(files); else addText(text); } catch (err) { toast(err.message); } });
+
+// ---- asking an AI ----
+let wish = '', without = new Set();
+const along = () => (room.inspo ?? []).filter((i) => !without.has(i.id)).slice(0, 6);
 function aiSheet() {
-  sheet(`<h2>What would you like?</h2><p>This sends a picture of your room to Claude, using your own account. ChatGPT and Gemini work too.</p><textarea id="wish" placeholder="Like: a getaway for the two of us">${esc(wish)}</textarea><div class="words">${['Cozier', 'Lighter', 'Uses navy', 'Softer, more romantic', 'Surprise us'].map((w) => `<button data-word="${w}">${w}</button>`).join('')}</div><button class="primary" data-do="aiSend">Send to Claude</button><button class="outline" data-do="paste">Paste Claude’s answer</button>`);
+  const list = room.inspo ?? [];
+  sheet(`<h2>What would you like?</h2><p>This sends a picture of your room${list.length ? ' and your inspiration' : ''} to Claude, using your own account. ChatGPT and Gemini work too.</p><textarea id="wish" placeholder="Like: a getaway for the two of us">${esc(wish)}</textarea><div class="words">${['Cozier', 'Lighter', 'Uses navy', 'Softer, more romantic', 'Surprise us'].map((w) => `<button data-word="${w}">${w}</button>`).join('')}</div>${list.length ? `<h3>Goes along${list.length > 6 ? ' (up to 6)' : ''}</h3><div class="strip along">${list.map((i) => `<button class="look" aria-pressed="${along().includes(i)}" data-along="${esc(i.id)}">${inspoCard(i)}<span>${ABOUT[i.of]}<small>${LIKED[i.by]}</small></span></button>`).join('')}</div>` : ''}<button class="primary" data-do="aiSend">Send to Claude</button><button class="outline" data-do="paste">Paste Claude’s answer</button>`);
+  fillPhotos();
+}
+/** The share menu must open right after the tap, so the picture is made as soon as it is known what goes along. */
+function aiPicture() {
+  const list = along().filter((i) => i.photo);
+  aiSend.file = (async () => { aiPicture.room ??= await studio.picture(); const photos = (await Promise.all(list.map((i) => keep.getPicture(i.id)))).filter(Boolean); return new File([await together(aiPicture.room, photos)], 'my-room.jpg', { type: 'image/jpeg' }); })();
+  aiSend.file.catch((e) => console.error(e));
 }
 async function aiSend() {
-  wish = $('#wish').value.trim(); const s = room.size, text = askText({ wish, set: room.set, keep: room.keep, address: location.origin + location.pathname, about: `It is ${feet(s.w)} by ${feet(s.d)}, ${feet(s.h)} high. Furniture that stays: ${room.items.map((i) => ITEMS[i.kind].name.toLowerCase()).join(', ')}.` });
-  // The share menu must open right after the tap, so the picture was made when the sheet opened.
-  const file = aiSend.file; navigator.clipboard?.writeText(text).catch(() => {});
+  wish = $('#wish').value.trim(); const s = room.size, text = askText({ wish, inspo: along(), set: room.set, keep: room.keep, address: location.origin + location.pathname, about: `It is ${feet(s.w)} by ${feet(s.d)}, ${feet(s.h)} high. Furniture that stays: ${room.items.map((i) => ITEMS[i.kind].name.toLowerCase()).join(', ')}.` });
+  navigator.clipboard?.writeText(text).catch(() => {});
+  const file = await aiSend.file;
   const how = await keep.send({ title: 'My room', text, file }); if (!how) return;
   sheet(`<h2>${how === 'sent' ? 'Now look at Claude’s answer' : 'Almost there'}</h2><p>${how === 'sent' ? 'Your question was copied too. If only the picture arrived, paste it in Claude and send.' : 'The picture is in your downloads and your question is copied. In Claude, paste, drop the picture in, and send.'}</p>${how === 'sent' ? '' : '<a class="primary link" target="_blank" rel="noreferrer" href="https://claude.ai/new">Open Claude</a>'}<p>Then tap the link in Claude’s answer, and the ideas show up here in your room.</p><button class="primary" data-do="paste">Paste Claude’s answer instead</button>`);
 }
@@ -251,7 +333,7 @@ function takeIdeas(text) {
   room.fresh = list; change(() => { room.set = dress(room, list[0].set); }); slot = null; drawPanel(); $('#panel .strip').scrollTo(0, 0); toast(`${list.length} new idea${list.length > 1 ? 's' : ''}. This is the first`); return true;
 }
 function shareSheet() {
-  sheet(`<h2>Share</h2><button class="row" data-do="sendPicture"><b>A picture</b><small>What you see now, in high quality</small></button><button class="row" data-do="sendRoom"><b>${room.guest ? 'My picks' : 'The whole room'}</b><small>${room.guest ? 'Send back the ideas you saved' : 'A link. They look around, save what they love, and send it back'}</small></button>${room.guest ? '' : '<button class="row" data-do="sendMine"><b>My other phone or computer</b><small>A link that opens this room there, as yours</small></button>'}<button class="row" data-do="shop"><b>Shopping list</b><small>Everything in this look, sized for this room</small></button><button class="row" data-do="rename"><b>Rename this room</b><small>${esc(room.name)}</small></button>`);
+  sheet(`<h2>Share</h2><button class="row" data-do="sendPicture"><b>A picture</b><small>What you see now, in high quality</small></button><button class="row" data-do="sendRoom"><b>${room.guest ? 'My picks' : 'The whole room'}</b><small>${room.guest ? 'Send back the ideas you saved' : 'A link. They look around, save what they love, and send it back'}</small></button>${room.guest ? '' : `<button class="row" data-do="sendMine"><b>My other phone or computer</b><small>A link that opens this room there, as yours${room.inspo?.length ? '. Inspiration stays on this one' : ''}</small></button>`}<button class="row" data-do="shop"><b>Shopping list</b><small>Everything in this look, sized for this room</small></button><button class="row" data-do="rename"><b>Rename this room</b><small>${esc(room.name)}</small></button>`);
 }
 async function sendPicture() {
   closeSheet(); const c = $('#view'), k = Math.min(3, 2400 / Math.max(c.width, c.height));
@@ -268,10 +350,10 @@ async function sendRoom() {
   const how = await keep.send({ title: 'Room Ideas', text: room.guest ? 'These are the ones I love:' : 'Have a look around our room. Tap “Save this” on what you love, then send it back to me:', url });
   if (how) { closeSheet(); if (how === 'copied') toast('Link copied. Paste it in a message'); }
 }
-const listText = (r) => `Shopping list: ${r.name}\n\n${shopping(r).map((l) => `• ${l.what}\n  ${l.size}`).join('\n')}\n`;
+const listText = (r) => `Shopping list: ${r.name}\n\n${shopping(r).map((l) => `• ${l.what}\n  ${l.size}`).concat((r.inspo ?? []).filter((i) => i.url).map((i) => `• Inspiration, ${ABOUT[i.of].toLowerCase()}\n  ${i.url}`)).join('\n')}\n`;
 function shop() {
   const list = shopping(room); shop.text = listText(room);
-  sheet(`<h2>Shopping list</h2><p>Sized for a room of ${feet(room.size.w)} × ${feet(room.size.d)}. Check sizes before you cut or order.</p>${list.map((l) => `<div class="buy"><div><b>${esc(l.what)}</b><small>${esc(l.size)}</small></div><a target="_blank" rel="noreferrer" href="https://www.google.com/search?tbm=shop&q=${encodeURIComponent(l.find)}">Find</a></div>`).join('')}<button class="primary" data-do="sendList">Send the list</button>`);
+  sheet(`<h2>Shopping list</h2><p>Sized for a room of ${feet(room.size.w)} × ${feet(room.size.d)}. Check sizes before you cut or order.</p>${list.map((l) => `<div class="buy"><div><b>${esc(l.what)}</b><small>${esc(l.size)}</small></div><a target="_blank" rel="noreferrer" href="https://www.google.com/search?tbm=shop&q=${encodeURIComponent(l.find)}">Find</a></div>`).join('')}${(room.inspo ?? []).filter((i) => i.url || i.photo).map((i) => `<div class="buy">${i.photo ? inspoCard(i) : ''}<div><b>Inspiration: ${ABOUT[i.of].toLowerCase()}</b><small>${i.url ? esc(siteOf(i.url)) : 'Your photo'}</small></div>${i.url ? `<a target="_blank" rel="noreferrer" href="${esc(i.url)}">Open</a>` : ''}</div>`).join('')}<button class="primary" data-do="sendList">Send the list</button>`); fillPhotos();
 }
 
 /** Links that open the app: someone's room, their picks, or ideas from an AI. */
@@ -311,12 +393,13 @@ const actions = {
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave: () => home(), undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); }, stand: () => studio.next(), share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
   surprise: () => { const seen = sets().map((l) => l.set); let s; for (let i = 0; i < 8; i++) { s = dress(room, surprise(room.set, room.keep.filter((k) => k !== 'walls'))); if (!seen.some((q) => same(q, s))) break; } change(() => { room.set = s; }); },
-  move: moveThings, ideas, save: saveIdea, ai: async () => { aiSheet(); aiSend.file = null; const blob = await studio.picture(); aiSend.file = new File([blob], 'my-room.jpg', { type: 'image/jpeg' }); }, aiSend, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
+  move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend,
+  inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, remove: () => { const r = plan.room; r.items = r.items.filter((i) => i.id !== plan.picked); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
   turn: () => { const i = plan.room.items.find((q) => q.id === plan.picked), was = i.turn; const h = was % 2 === 0, cx = h ? i.x : i.x + (was === 3 ? i.d : -i.d) / 2, cy = h ? i.y + (was === 0 ? i.d : -i.d) / 2 : i.y; i.turn = (was + 1) % 4; const L = wallLength(plan.room, i.turn), along = Math.max(i.w / 2, Math.min(L - i.w / 2, i.turn % 2 ? cy : cx)), off = Math.max(1, [cy, plan.room.size.w - cx, plan.room.size.d - cy, cx][i.turn] - i.d / 2); if (i.kind === 'bed') { plan.back(i, along); return redraw(); } [i.x, i.y] = onWall(plan.room, i.turn, along, off); redraw(); },
   sendPicture, sendNow: async () => { const how = await keep.send({ title: 'My room', file: sendPicture.file }); if (how) { closeSheet(); if (how === 'saved') toast('Picture saved'); } }, sendRoom, sendMine, shop, closer: () => zoom(1.35), farther: () => zoom(1 / 1.35), sendList: async () => { if (await keep.send({ title: 'Shopping list', text: shop.text }) === 'copied') toast('List copied'); },
   rename: () => { sheet(`<h2>Name this room</h2><textarea id="newName" maxlength="40">${esc(room.name)}</textarea><button class="primary" data-do="named">Save</button>`); }, named: () => { room.name = $('#newName').value.trim().slice(0, 40) || room.name; keep.saveRoom(room).catch(() => {}); closeSheet(); },
-  backup: async () => { const how = await keep.send({ title: 'Room Ideas backup', file: keep.backup(await keep.listRooms()) }); if (how === 'saved') toast('Backup saved to your downloads'); }, folders: async () => { try { await keep.saveFolders(await keep.listRooms(), listText); toast('Saved in your Room Ideas folder. It stays up to date from now on', 5000); await home(); } catch (e) { if (e.name !== 'AbortError') throw e; } }, restore: async () => { if (await keep.knownFolder()) sheet('<h2>Bring rooms back</h2><button class="primary" data-do="fromFolder">From my Room Ideas folder</button><button class="outline" data-do="pickFile">Pick another file</button>'); else $('#file').click(); }, pickFile: () => { closeSheet(); $('#file').click(); }, fromFolder: async () => { const n = await keep.restoreFolder(); closeSheet(); if (n) { toast(`${n} room${n === 1 ? '' : 's'} back`); await home(); } },
+  backup: async () => { const how = await keep.send({ title: 'Room Ideas backup', file: await keep.backup(await keep.listRooms()) }); if (how === 'saved') toast('Backup saved to your downloads'); }, folders: async () => { try { await keep.saveFolders(await keep.listRooms(), listText); toast('Saved in your Room Ideas folder. It stays up to date from now on', 5000); await home(); } catch (e) { if (e.name !== 'AbortError') throw e; } }, restore: async () => { if (await keep.knownFolder()) sheet('<h2>Bring rooms back</h2><button class="primary" data-do="fromFolder">From my Room Ideas folder</button><button class="outline" data-do="pickFile">Pick another file</button>'); else $('#file').click(); }, pickFile: () => { closeSheet(); $('#file').click(); }, fromFolder: async () => { const n = await keep.restoreFolder(); closeSheet(); if (n) { toast(`${n} room${n === 1 ? '' : 's'} back`); await home(); } },
 };
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b || b.closest('#scan')) return; const d = b.dataset;
@@ -327,6 +410,12 @@ document.addEventListener('click', async (e) => {
     else if (d.less) step(d.less, -1); else if (d.more) step(d.more, 1); else if (d.name) { draft.name = d.name; drawAsk(); } else if (d.bed) { draft.bed = d.bed; drawAsk(); } else if (d.measure) await measurePiece(d.measure); else if (d.type) { draft.typing = draft.typing === d.type ? null : d.type; if (draft.typing) draft.sizes[d.type] ??= { w: ITEMS[d.type].w, d: ITEMS[d.type].d, h: ITEMS[d.type].h }; drawAsk(); } else if (d.bedsize) { const i = plan.room.items.find((q) => q.id === plan.picked); Object.assign(i, { bed: d.bedsize, w: BEDS[d.bedsize].w + 6, d: BEDS[d.bedsize].l + 6 }); plan.place(i, [i.x + [0, -1, 0, 1][i.turn] * i.d / 2, i.y + [1, 0, -1, 0][i.turn] * i.d / 2]); redraw(); }
     else if (d.kind) { const o = plan.room.openings.find((q) => q.id === plan.picked); o.kind = d.kind; if (d.kind === 'window' && !o.bottom) o.bottom = 36; if (d.kind !== 'window') { o.bottom = 0; o.top = Math.max(o.top, 78); } redraw(); }
     else if (d.add) addItem(d.add); else if (d.hole) addHole(d.hole); else if (d.word) { const w = $('#wish'); w.value = w.value.trim() ? `${w.value.trim()}, ${d.word.toLowerCase()}` : d.word; }
+    else if (d.inspire) { addPhotos.of = d.inspire; $('#photo').click(); } else if (d.about) { adding.of = d.about; aboutSheet(); } else if (d.by) { adding.by = d.by; aboutSheet(); }
+    else if (d.main) { const i = adding.items[0]; if (adding.of !== 'room') { i.palette = [d.main, ...i.palette.filter((c) => c !== d.main)]; aboutSheet(); } }
+    else if (d.into) { const r = adding.rooms.find((q) => q.id === d.into); if (r.id !== room.id) { await open(r); aboutSheet(); } }
+    else if (d.inspo) { const i = room.inspo.find((q) => q.id === d.inspo); adding = { of: i.of, by: i.by, edit: true, items: [{ ...i }] }; aboutSheet(); }
+    else if (d.uninspo) { room.inspo = room.inspo.filter((i) => i.id !== d.uninspo); keep.deletePicture(d.uninspo).catch(() => {}); await keep.saveRoom(room); inspoSheet(); }
+    else if (d.along) { if (along().some((i) => i.id === d.along)) without.add(d.along); else without.delete(d.along); wish = $('#wish').value; const at = $('.along').scrollLeft; aiSheet(); $('.along').scrollLeft = at; aiPicture(); }
     else if (d.idea) { const i = room.saved.find((q) => q.id === d.idea); closeSheet(); change(() => { room.set = { ...room.set, ...i.set }; if (i.items) room.items = structuredClone(i.items); }); }
     else if (d.unsave) { room.saved = room.saved.filter((i) => i.id !== d.unsave); keep.deletePicture(d.unsave).catch(() => {}); await keep.saveRoom(room); drawPanel(); if (room.saved.length) ideas(); else closeSheet(); }
   } catch (err) { console.error(err); toast(err.message || 'That didn’t work. Try again'); }
@@ -336,6 +425,7 @@ let holding; document.addEventListener('pointerdown', (e) => { const b = e.targe
 for (const e of ['pointerup', 'pointercancel']) document.addEventListener(e, () => { clearTimeout(holding); clearInterval(holding); });
 document.addEventListener('change', async (e) => {
   if (e.target.dataset.any) { const k = e.target.dataset.any, base = k === 'feature' ? 'same' : SLOTS[k].list[0].id; choose(k, `${base}-${e.target.value.slice(1)}`); }
+  if (e.target.id === 'photo') { const files = [...e.target.files]; if (files.length) try { await addPhotos(files, { of: addPhotos.of ?? 'room' }); } catch (err) { toast(err.message, 6000); } e.target.value = ''; }
   if (e.target.id === 'file' && e.target.files[0]) { try { const n = await keep.restore(e.target.files[0]); toast(`${n} room${n === 1 ? '' : 's'} back`); await home(); } catch (err) { toast(err.message); } e.target.value = ''; }
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'roomName') draft.name = e.target.value.trim() || 'My bedroom'; });
@@ -343,7 +433,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && her
 
 history.replaceState({ screen: 'home' }, '');
 scannable = await canScan();
-if (!await openLink()) await home();
+waiting = await inbox().catch(() => null); if (/[?&]shared\b/.test(location.search)) history.replaceState({ screen: 'home' }, '', location.pathname);
+if (!await openLink()) {
+  const last = waiting && (await keep.listRooms().catch(() => []))[0];
+  if (last) await open(last); else { await home(); if (waiting) toast('Got it. Set up your room first, then say what it’s for', 6000); }
+}
 document.documentElement.dataset.ready = '1';
 addEventListener('hashchange', () => openLink());
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

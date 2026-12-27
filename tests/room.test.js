@@ -4,6 +4,7 @@ import { arrange, checkRoom, fitIn, makeItem, curtainOn, footprint, keepClear, m
 import { fitRoom, heightAbove, INCH, onLevel, onWalls, opening, steady, toRoom, toWorld } from '../src/room/measure.js';
 import { askText, choice, dress, LOOKS, readIdeas, SLOTS, surprise, writeIdea } from '../src/room/style.js';
 import { fromLink, toLink } from '../src/room/keep.js';
+import { colorName, paletteLooks, paletteOf, readPalette, tint, toLab } from '../src/room/colors.js';
 import { shopping } from '../src/room/shopping.js';
 import { lookCard, swatch } from '../src/room/swatch.js';
 
@@ -89,3 +90,28 @@ test('the shopping list leaves out what is kept', () => {
   const less = shopping({ ...room(), keep: ['walls', 'curtains'] }).map((l) => l.what).join(); assert.doesNotMatch(less, /Wall paint|Curtain/); assert.match(less, /Rug/);
 });
 test('every look and choice can be drawn', () => { for (const l of LOOKS) assert.doesNotMatch(lookCard({ ...NOW, ...l.set }), /undefined|NaN/, l.id); for (const [k, s] of Object.entries(SLOTS)) for (const o of s.list) assert.doesNotMatch(swatch(k, o), /undefined|NaN/, `${k} ${o.id}`); });
+const near = (a, b) => { const [p, q] = [toLab(a), toLab(b)]; return Math.hypot(...p.map((v, i) => v - q[i])); };
+test('a palette is read from a picture and from color codes', () => {
+  const swatches = ['#264653', '#2a9d8f', '#e9c46a', '#e76f51', '#f4e9da'], w = 100, h = 40, data = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const c = swatches[Math.floor((i % w) / 20)], j = ((i * 7919) % 9) - 4; [1, 3, 5].forEach((k, n) => { data[i * 4 + n] = parseInt(c.slice(k, k + 2), 16) + j; }); data[i * 4 + 3] = 255; }
+  const got = paletteOf(data, w, h); assert.equal(got.length, 5); for (const s of swatches) assert.ok(got.some((g) => near(g, s) < 0.03), `${s} is not in ${got}`);
+  // A blue lamp on a shop's white page is about the blue.
+  for (let i = 0; i < w * h; i++) { const inside = i % w > 35 && i % w < 65 && i / w > 8 && i / w < 32; data.set(inside ? [44, 60, 96, 255] : [250, 250, 249, 255], i * 4); }
+  assert.ok(near(paletteOf(data, w, h)[0], '#2c3c60') < 0.03);
+  assert.deepEqual(readPalette('https://coolors.co/palette/264653-2a9d8f-e9c46a'), ['#264653', '#2a9d8f', '#e9c46a']); assert.deepEqual(readPalette('#abc and #112233.'), ['#aabbcc', '#112233']); assert.deepEqual(readPalette('https://shop.com/a#123456'), []);
+  assert.deepEqual(['#26344f', '#a4ac92', '#e6d8c0', '#b9785a'].map(colorName), ['Navy', 'Sage', 'Cream', 'Terracotta']);
+});
+test('a palette goes over the room, and leaves what stays', () => {
+  const p = ['#264653', '#2a9d8f', '#e9c46a', '#e76f51', '#f4e9da'];
+  for (const list of [p, ['#808080'], ['#101010', '#202020']]) for (const l of paletteLooks(list)) for (const [k, id] of Object.entries(l.set)) { assert.ok(id.length <= 48 && SLOTS[k].list.some((o) => o.id === id.split('-')[0]) && !/NaN|undefined/.test(id), `${k} ${id}`); assert.ok(choice(k, id).name); }
+  const r = room({ keep: ['walls'] }); for (const l of paletteLooks(p)) assert.equal(dress(r, l.set).walls, NOW.walls);
+  assert.equal(tint('curtains', choice('curtains', 'navy'), p, SLOTS.curtains.list[0]), 'navy-264653'); assert.equal(choice('curtains', 'navy-264653').name.split(' ').at(-1), 'velvet');
+  assert.match(tint('lamps', choice('lamps', 'none'), p, SLOTS.lamps.list[0]), /^tablecream-/); assert.equal(tint('feature', choice('feature', 'planks'), p), 'same-264653');
+  for (const k of Object.keys(SLOTS)) if (k !== 'trim') for (const o of SLOTS[k].list) { const id = tint(k, o, p, SLOTS[k].list[0]); assert.ok(!/NaN|undefined/.test(JSON.stringify(choice(k, id)) + swatch(k, choice(k, id))), id); }
+});
+test('inspiration is told to the AI and survives a backup, and bad links do not', () => {
+  const r = checkRoom({ ...room(), inspo: [{ id: 'a', of: 'bedding', by: 'color', photo: true, palette: ['#112233', 'red'], url: 'https://a.b/c' }, { of: 'room', by: 'feel', url: 'javascript:alert(1)' }, { of: 'roof' }] });
+  assert.deepEqual(r.inspo.map((i) => [i.of, i.by, i.url, i.palette]), [['bedding', 'color', 'https://a.b/c', ['#112233']], ['room', 'feel', '', []]]);
+  const t = askText({ set: r.set, about: '', address: 'https://x/', inspo: [r.inspo[0], { of: 'room', by: 'feel', url: 'https://pin.it/1', palette: [] }] });
+  assert.match(t, /Photo 1, for the bedding: use only its colors, not its style \(#112233\)/); assert.match(t, /This page, for the whole room: follow its look and feel/);
+});

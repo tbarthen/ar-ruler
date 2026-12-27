@@ -17,6 +17,7 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.200A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.200C20 15 12 20 12 20z"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9v.01"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-2"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4M9 12h6"/></symbol>
@@ -81,9 +82,10 @@
   <section class="step"><div class="pic"></div><h2></h2><p></p><button class="primary" data-do="ok">OK</button></section>
 </div>
 
-<dialog id="sheet"></dialog>
-<div id="toast" role="status" hidden></div>
+<dialog id="sheet" tabindex="-1"></dialog>
+<div id="toast" role="status" popover="manual" hidden></div>
 <input id="file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
+<input id="photo" type="file" accept="image/*" multiple hidden>
 <script type="module" src="src/room/app.js"></script>
 </body>
 </html>
