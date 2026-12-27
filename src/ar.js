@@ -9,6 +9,8 @@ const SAMPLE_MS = 700;
 const MAX_SPREAD = 0.03;
 const GRAB = 0.16; // how near a touch must be to an end to move it, in half screen heights
 const AROUND = [[0.07, 0], [-0.07, 0], [0, 0.07], [0, -0.07]]; // about a fingertip, in half screen heights
+const ABOVE = 0.18; // while held, the point floats this far above the finger, in half screen heights
+const HOLD_MS = 200; // a quicker tap marks exactly where it lands
 const FINE = 0.35; // a dragged end moves this much of the finger's travel
 
 export class ArMeasure {
@@ -96,7 +98,7 @@ export class ArMeasure {
     const own = end && { point: end.world, normal: end.normal, kind: end.kind, hit: null };
     this.touch = {
       own,      ndc: end ? place(end) : ndc, base: end && place(end), start: ndc, finger: ndc,
-      target, down: true, moved: false, ray: null, hits: [], depths: [], after: 0,
+      target, down: true, moved: false, held: false, began: performance.now(), ray: null, hits: [], depths: [], after: 0,
     };
   }
 
@@ -105,7 +107,16 @@ export class ArMeasure {
     if (!t?.down) return;
     t.finger = ndc;
     if (Math.hypot(ndc[0] - t.start[0], ndc[1] - t.start[1]) > 0.01) t.moved = true;
-    t.ndc = t.base ? [0, 1].map((i) => t.base[i] + (ndc[i] - t.start[i]) * FINE) : ndc;
+    if (t.moved) this.hold(t);
+    this.aimTouch(t);
+  }
+
+  hold(t) { if (!t.base) t.held = true; }
+
+  aimTouch(t) {
+    const f = t.finger;
+    t.ndc = t.base ? [0, 1].map((i) => t.base[i] + (f[i] - t.start[i]) * FINE)
+      : t.held ? [f[0], Math.min(0.97, f[1] + ABOVE)] : f;
     t.hits = t.hits.slice(-1); // older readings may belong to another surface
     t.depths = t.depths.slice(-1);
   }
@@ -235,7 +246,7 @@ export class ArMeasure {
     if (image && t) {
       // Magnifier, kept clear of the finger.
       const h = 0.2, zoom = 6;
-      const x = t.finger[1] > 0.2 ? (t.finger[0] > 0 ? -0.5 : 0.5) : 0;
+      const x = Math.max(t.ndc[1], t.finger[1]) > 0.3 ? (t.ndc[0] > 0 ? -0.5 : 0.5) : 0;
       this.renderer.camera(image, {
         rect: [x, 0.6, h / aspect, h], src: [t.ndc[0], t.ndc[1], h / aspect / zoom, h / zoom], loupe: true, angle,
       });
@@ -344,6 +355,10 @@ export class ArMeasure {
    */
   followTouch(frame, cam, view) {
     const t = this.touch;
+    if (t.down && !t.held && !t.base && performance.now() - t.began > HOLD_MS) {
+      this.hold(t);
+      this.aimTouch(t);
+    }
     if (t.down || !t.ray) t.ray = this.worldRay(cam, t.ndc);
     if (t.own) {
       // Dragging slides an end along the surface it is already on, so what you see is what you get.
@@ -366,7 +381,9 @@ export class ArMeasure {
     }
     const depths = [t.ndc, ...near].map((n) => this.readDepth(frame, cam, view, n));
     const depth = foreground(t.ray, depths[0], depths.slice(1).filter(Boolean));
-    const center = t.down
+    // The finger's own hit test looks under the finger, so it only helps before the point floats off it.
+    const center = t.down && t.held ? this.known(t)
+      : t.down
       ? this.readHits(frame, cam, this.fingerSources, (s) => frame.getHitTestResultsForTransientInput(s)[0]?.results)
       : this.readHits(frame, cam, t.sources);
     const planes = (t.sources?.around ?? []).map((plane) => this.readHits(frame, cam, { plane })).filter(Boolean);
@@ -385,6 +402,12 @@ export class ArMeasure {
     }
     const best = t.hits.at(-1) ?? t.depths.at(-1) ?? this.extended();
     return best ? this.resolve(t, best) : null;
+  }
+
+  /** While sliding, preview on the surface already in view. The exact reading is taken on letting go. */
+  known(t) {
+    const seen = [this.center, this.pending && { point: this.pending.world, normal: this.pending.normal, kind: this.pending.kind }];
+    return seen.find((s) => s && onRay(t.ray, s)) ?? null;
   }
 
   /** The surface last seen mid-screen, continued past its detected edge. */

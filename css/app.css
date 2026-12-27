@@ -16,13 +16,15 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 .in-ar #home { display: none; }
 .in-ar #overlay { display: block; position: fixed; inset: 0; }
 #overlay > button, #top button, footer button, .note, #hint { background: rgba(18, 20, 26, .8); }
-#overlay:not([data-placed="2"]) .when-done, #overlay[data-placed="0"] #redo { visibility: hidden; }
+#overlay:not([data-placed="2"]) .when-done, #overlay.touching .when-done:not(#top), #overlay[data-placed="0"] #redo { visibility: hidden; }
 #exit { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 14px; width: 52px; padding: 0; z-index: 1; }
 #hint { position: absolute; pointer-events: none; left: 50%; bottom: 158px; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 30px;
   font-size: 22px; font-weight: 600; text-align: center; width: max-content; max-width: 88%; }
 #hint:empty { display: none; }
-#top { position: absolute; pointer-events: none; top: max(14px, env(safe-area-inset-top)); left: 78px; right: 14px; display: flex; gap: 8px; }
-#reading { flex: 1; padding: 6px 12px; } #length { font-size: 24px; } #tolerance { opacity: .75; }
+#top { position: absolute; pointer-events: none; top: max(14px, env(safe-area-inset-top)); left: 150px; right: 14px; display: flex; gap: 8px; }
+#redo { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 74px; width: 68px; padding: 0; z-index: 1; }
+#overlay.touching :is(#exit, #redo, #units, footer) { visibility: hidden; }
+#reading { flex: 1; padding: 4px 8px; line-height: 1.1; } #length { font-size: 22px; } #tolerance { display: block; font-size: 13px; } #tolerance { opacity: .75; }
 #units { min-width: 60px; }
 #picture { position: absolute; inset: 0; touch-action: none; user-select: none; }
 .note { position: absolute; left: 20px; right: 20px; bottom: 158px; padding: 14px 18px; border-radius: 18px; text-align: center; z-index: 2; background: #f2f2ee !important; color: #17181c; }
@@ -31,6 +33,7 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 footer { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 20px max(28px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 104px 1fr; gap: 16px; align-items: center; pointer-events: none; }
 footer button { pointer-events: auto; }
 footer button { padding-inline: 6px; }
+#photo { grid-column: 2; }
 #overlay #photo { width: 104px; height: 104px; border-radius: 50%; padding: 0; font-size: 38px; background: radial-gradient(#ffdb40 58%, rgba(255, 255, 255, .85) 59%); }
 #correct { position: absolute; left: 14px; right: 14px; top: 90px; z-index: 3; display: grid; gap: 14px; padding: 20px; border-radius: 20px; background: #1b1e27; font-size: 20px; }
 #correct div { display: flex; gap: 10px; align-items: center; } #correct input, #correct button { flex: 1; min-width: 0; width: 0; }

@@ -128,7 +128,9 @@ function fakePhone() {
   // Hold, slide to the corner, let go.
   await page.mouse.move(...await pixel(HALF - 0.1, HALF - 0.1));
   await page.mouse.down();
-  await page.mouse.move(...await pixel(HALF, HALF));
+  // The point floats 0.18 half screens (82 px) above the finger.
+  const corner = await pixel(HALF, HALF);
+  await page.mouse.move(corner[0], corner[1] + 82);
   await settle();
   await shot('second');
   await page.mouse.up();
