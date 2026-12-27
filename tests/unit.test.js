@@ -4,7 +4,7 @@ import { formatLength, formatTolerance, formatDistance, INCH } from '../src/unit
 import { howHeld, heldAs, upFromScreen, ScaleCalibration } from '../src/accuracy.js';
 import { locate } from '../src/surface.js';
 import { buildRuler } from '../src/ruler.js';
-import { cross, dot, dist } from '../src/math.js';
+import { cross, dot, dist, sideways } from '../src/math.js';
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
 const view = { position: [0.5, 0, 2], right: [1, 0, 0] };
@@ -98,6 +98,20 @@ test('both ends go on the object, though the marks sit where the floor shows', (
   }
 });
 
+test('details bunched together do not tilt a level surface', () => {
+  // As on a real laptop: all details near one sticker, with an error that grows across them.
+  const sight = Array.from({ length: 20 }, (_, i) => ({ at: [0.05 + (i % 5) * 0.03, Math.floor(i / 5) * 0.03], depth: 2 + (i % 5 - 2) * 0.01 }));
+  const r = locate(lookingDown({ sight }), [-0.4, 0], [0.4, 0]);
+  assert.ok(r.level);
+  near(dist(r.a, r.b), 1.6, 0.01);
+});
+
+test('moving toward the object does not count as sliding', () => {
+  const { world } = lookingDown({});
+  near(sideways(world, [0, 1.8, 0]), 0);
+  near(sideways(world, [0.06, 1.8, 0.08]), 0.1);
+});
+
 test('a tilted surface is measured in true length', () => {
   const normal = [Math.SQRT1_2, Math.SQRT1_2, 0];
   const shot = lookingDown({ planes: [{ point: [0, 0, 0], normal, at: [0, 0] }],
@@ -107,6 +121,7 @@ test('a tilted surface is measured in true length', () => {
   const sight = [-0.1, 0, 0.1].flatMap((y) => [0.05, 0.12, 0.2, 0.28, 0.35, 0.42].map((x) => ({ at: [x, y], depth: 2 / (1 - x) })));
   const bySight = locate(lookingDown({ sight }), [0, 0], [0.5, 0]);
   assert.equal(bySight.kind, 'sight');
+  assert.equal(bySight.level, false);
   near(dist(bySight.a, bySight.b), 2 * Math.SQRT2, 0.01);
 });
 

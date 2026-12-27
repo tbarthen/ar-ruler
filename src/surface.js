@@ -54,9 +54,9 @@ function nearest(samples) {
 
 /**
  * The flat surface most of the details between the marks lie on. In 1/depth it is a + b * x + c * y.
- * Details close to the line being measured count most. Returns a function of t (0 at mark a, 1 at mark b).
+ * Details close to the line being measured count most. `drop(at)` is how far a line of sight falls per metre of depth. Returns a function of t (0 at mark a, 1 at mark b).
  */
-function fitSight(sight, projection, markA, markB) {
+function fitSight(sight, projection, drop, markA, markB) {
   const flat = ([x, y]) => [x / projection[0], y / projection[5]];
   const A = flat(markA), B = flat(markB), length = gap(A, B);
   if (length < 1e-4) return null;
@@ -65,7 +65,7 @@ function fitSight(sight, projection, markA, markB) {
   const use = sight.map(({ at, depth }) => {
     const [x, y] = flat(at);
     const p = ((x - A[0]) * dx + (y - A[1]) * dy) / length, q = ((y - A[1]) * dx - (x - A[0]) * dy) / length;
-    return { p, q, u: 1 / depth, weight: 1 / (1 + (q / 0.15) ** 2) };
+    return { p, q, u: 1 / depth, fall: drop(at) * depth, weight: 1 / (1 + (q / 0.15) ** 2) };
   }).filter((s) => s.p > 0.01 && s.p < 0.99 && Math.abs(s.q) < 0.6);
   let seed = 7;
   const pick = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
@@ -93,6 +93,17 @@ function fitSight(sight, projection, markA, markB) {
   // The table or floor may show more detail than the object on it. The object is the nearer one.
   const second = search(use.filter((o) => !best.inliers.includes(o)));
   if (second && second.middle > best.middle * 1.03 && second.weight > 0.35 * best.weight) best = second;
+
+  // Tables, floors and what lies on them are level. If the details fit that, gravity gives the tilt far better
+  // than a few details bunched together can.
+  const total = best.inliers.reduce((n, o) => n + o.weight, 0);
+  const sorted = [...best.inliers].sort((a, b) => a.fall - b.fall);
+  let sum = 0;
+  const height = sorted.find((o) => (sum += o.weight) >= total / 2).fall;
+  const agree = best.inliers.filter((o) => Math.abs(o.fall / height - 1) < 0.025).reduce((n, o) => n + o.weight, 0);
+  if (Math.abs(drop(between(markA, markB, 0.5))) > 0.5 && agree > 0.75 * total) {
+    return { line: (t) => drop(between(markA, markB, t)) / height, count: best.inliers.length, level: true };
+  }
 
   // Weighted least squares over the details that agree, by Cramer's rule.
   let [n, sp, sq, pp, pq, qq, su, pu, qu] = new Array(9).fill(0);
@@ -127,7 +138,7 @@ export function locate(shot, markA, markB) {
     const height = dot(normal, sub(point, shot.position));
     return (t) => dot(normal, direction(between(markA, markB, t))) / height;
   };
-  const sight = fitSight(shot.sight ?? [], shot.projection, markA, markB);
+  const sight = fitSight(shot.sight ?? [], shot.projection, (at) => direction(at)[1], markA, markB);
   const forward = norm([-shot.world[8], -shot.world[9], -shot.world[10]]);
   const step = [markB[0] - markA[0], markB[1] - markA[1]];
   const along = (p) => ((p[0] - markA[0]) * step[0] + (p[1] - markA[1]) * step[1]) / (step[0] ** 2 + step[1] ** 2 || 1);
@@ -172,5 +183,5 @@ export function locate(shot, markA, markB) {
   }
   const at = (mark, t) => add(shot.position, mul(direction(mark), 1 / best.line(t)));
   if (!(best.line(0) > 0.05 && best.line(1) > 0.05)) return null;
-  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5), points: sight ? sight.count : front.length, slid: shot.slid };
+  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5), level: !!sight?.level, points: sight ? sight.count : front.length, slid: shot.slid };
 }

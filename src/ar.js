@@ -1,6 +1,6 @@
 // The AR session: shows the live camera and freezes it into a "shot", a still picture
 // together with where the camera was and what it knew about surfaces at that moment.
-import { matMul, dist, transformPoint } from './math.js';
+import { matMul, dist, sideways, transformPoint } from './math.js';
 import { howHeld, heldAs, upFromScreen } from './accuracy.js';
 import { through } from './surface.js';
 import { Renderer } from './renderer.js';
@@ -14,7 +14,7 @@ const SMALL = 640; // longest side of the pictures used for measuring by sight
 const VIEW_GAP = 0.012; // metres between those pictures
 const VIEW_MS = 20000; // tracked positions drift, so older pictures are dropped
 const VIEW_MAX = 40;
-const SLIDE = 0.07; // metres the phone must have moved before a picture can be measured
+const SLIDE = 0.1; // metres the phone must have moved sideways before a picture can be measured
 const WAIT_MS = 900; // longest wait for the phone to be still after the tap
 
 export class ArCamera {
@@ -190,9 +190,10 @@ export class ArCamera {
       else if (moved < 0.6 * this.views[same].speed) this.views[same] = look(moved);
       if (this.views.length > VIEW_MAX) this.views.shift();
     }
-    const slid = Math.max(0, ...this.views.map((v) => dist(v.position, position)));
+    const slid = Math.max(0, ...this.views.map((v) => sideways(world, v.position)));
+    const strayed = Math.max(0, ...this.views.map((v) => dist(v.position, position)));
     this.cb.onFrame({
-      tracking: true, ready: slid >= SLIDE, up: this.held.up, busy: !!this.request,
+      tracking: true, ready: slid >= SLIDE, wrongWay: strayed > SLIDE && slid < 0.6 * strayed, up: this.held.up, busy: !!this.request,
       status: `moved ${Math.round(slid * 100)} cm · pictures ${this.views.length} · camera ${view.camera ? 'yes' : 'no'}`,
     });
 

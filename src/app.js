@@ -88,7 +88,7 @@ function onFrame(s) {
   $('shoot').disabled = !s.ready || s.busy;
   setText($('hint'), s.busy ? 'Hold still'
     : !s.tracking ? 'Move slowly'
-    : stuck > 300 ? 'Slide the phone side to side'
+    : stuck > 300 ? (s.wrongWay ? 'Slide sideways, not closer or farther' : 'Slide the phone side to side')
     : 'Fit the whole object in view, then tap');
   setText($('status'), stuck > 10000 ? s.status ?? 'not tracking' : '');
 }

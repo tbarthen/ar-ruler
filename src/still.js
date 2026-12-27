@@ -1,5 +1,5 @@
 // A frozen shot with two marks on it: works out the length and draws the ruler over the picture.
-import { dist } from './math.js';
+import { dist, sideways } from './math.js';
 import { locate, depthAt } from './surface.js';
 import { tolerance } from './accuracy.js';
 import { buildRuler, rulerFrame } from './ruler.js';
@@ -35,7 +35,7 @@ export class Still {
   async ready() {
     const shot = this.shot;
     const { points, positions } = await shot.sight;
-    Object.assign(shot, { sight: points, sighting: false, positions, slid: Math.max(0, ...positions.map((p) => dist(p, shot.position))) });
+    Object.assign(shot, { sight: points, sighting: false, positions, slid: Math.max(0, ...positions.map((p) => sideways(shot.world, p))) });
     if (shot !== this.shot) return false;
     this.update();
     return true;

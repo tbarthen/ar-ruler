@@ -1,16 +1,17 @@
 // Measures distance by sight: finds the same details in pictures taken from different places
 // and triangulates them. Needs only camera pictures and positions, not the phone's own depth map.
-import { dist, sub, mul, add, transformPoint } from './math.js';
+import { sideways, sub, mul, add, transformPoint } from './math.js';
 
 // A view is { gray, width, height, projection, view, world, position }; gray is row by row from the top.
 const R = 4; // patch radius in pixels
 const SIDE = 2 * R + 1, AREA = SIDE * SIDE;
 const NEAR = 0.14, FAR = 7; // metres
 const MAX_VIEWS = 6;
+const FAINTEST = 80; // weakest detail worth trying; matching rejects those that turn out to be noise
 const CELL = 20; // at most one detail per square this size
 
 /** Details worth matching: corner-like spots, spread over the picture. Returns [x, y] pixels. */
-export function corners({ gray, width: w, height: h }) {
+export function corners({ gray, width: w, height: h }, faintest = FAINTEST) {
   const strength = new Float32Array(w * h);
   const xx = new Float32Array(w * h), yy = new Float32Array(w * h), xy = new Float32Array(w * h);
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
@@ -27,7 +28,7 @@ export function corners({ gray, width: w, height: h }) {
     strength[y * w + x] = (a + b - Math.sqrt((a - b) ** 2 + 4 * c * c)) / 2;
   }
   for (let cy = edge; cy < h - edge; cy += CELL) for (let cx = edge; cx < w - edge; cx += CELL) {
-    let best = 350, at = null;
+    let best = faintest, at = null;
     for (let y = cy; y < Math.min(h - edge, cy + CELL); y++) for (let x = cx; x < Math.min(w - edge, cx + CELL); x++) {
       if (strength[y * w + x] > best) { best = strength[y * w + x]; at = [x, y]; }
     }
@@ -36,9 +37,9 @@ export function corners({ gray, width: w, height: h }) {
   return out;
 }
 
-/** Views from usefully different places, from a small step to a large one. */
+/** Views from places usefully far to the side, from a small step to a large one. */
 export function chooseViews(main, views) {
-  const far = views.map((v) => ({ v, base: dist(v.position, main.position) }))
+  const far = views.map((v) => ({ v, base: sideways(main.world, v.position) }))
     .filter((f) => f.base > 0.012 && f.base < 0.8).sort((a, b) => a.base - b.base);
   if (far.length <= MAX_VIEWS) return far;
   return Array.from({ length: MAX_VIEWS }, (_, i) => far[Math.round(i * (far.length - 1) / (MAX_VIEWS - 1))]);

@@ -23,3 +23,10 @@ export const transformPoint = (m, p) => [
   m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
   m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
   m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
+
+/** How far `position` is from a camera, not counting movement along its line of sight, which shows no depth. */
+export function sideways(world, position) {
+  const d = [0, 1, 2].map((i) => position[i] - world[12 + i]);
+  const along = dot(d, [world[8], world[9], world[10]]);
+  return Math.sqrt(Math.max(0, dot(d, d) - along * along));
+}
