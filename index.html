@@ -20,6 +20,7 @@
 </template>
 
 <div id="overlay" data-placed="0">
+  <div id="picture"></div>
   <button id="exit" aria-label="Close">✕</button>
   <p id="hint" role="status"></p>
   <p id="status"></p>
@@ -27,12 +28,11 @@
     <button id="reading" aria-label="Correct this length"><b id="length"></b> <small id="tolerance"></small></button>
     <button id="units" aria-label="Change units"></button>
   </div>
-  <div id="crosshair" hidden></div>
   <div id="toast" class="note" role="status" hidden></div>
   <div id="saved" class="note" role="status" hidden>Photo saved <button id="savedShare">Share</button></div>
   <footer>
     <button id="redo">Redo</button>
-    <button id="main" disabled></button>
+    <button id="photo" class="when-done" aria-label="Take photo" disabled>📷</button>
     <button id="flip" class="when-done">Flip 0</button>
   </footer>
   <form id="correct" hidden>

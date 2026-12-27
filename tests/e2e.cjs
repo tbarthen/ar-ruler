@@ -19,6 +19,13 @@ function fakePhone() {
   const pose = (x, y, z) => ({ transform: { matrix: at(x, y, z), inverse: { matrix: at(-x, -y, -z) } } });
   const f = 1 / Math.tan(0.55), n = 0.01, r = 100;
   const projectionMatrix = [f / (W / H), 0, 0, 0, 0, f, 0, 0, 0, 0, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0];
+  window.XRRay = class { constructor(origin, direction) { this.direction = direction; } };
+  const touching = {};
+  addEventListener('pointerdown', (e) => Object.assign(touching, { on: true, x: e.clientX, y: e.clientY }), true);
+  addEventListener('pointermove', (e) => Object.assign(touching, { x: e.clientX, y: e.clientY }), true);
+  addEventListener('pointerup', () => { touching.on = false; }, true);
+  // Screen position of a point on the wall, for the test to tap.
+  sim.pixel = (x, y) => [(1 + (x - sim.x) * projectionMatrix[0] / -WALL) * W / 2, (1 - (y - sim.y) * f / -WALL) * H / 2];
   // A camera picture with a clear up/down and left/right, stored bottom row first as GL does.
   const scene = document.createElement('canvas');
   scene.width = 540; scene.height = Math.round(540 * H / W);
@@ -29,7 +36,8 @@ function fakePhone() {
     requestSession: async (mode, init) => {
       const s = new EventTarget();
       s.requestReferenceSpace = async (t) => ({ t });
-      s.requestHitTestSource = async (o) => ({ type: o.entityTypes[0] });
+      s.requestHitTestSource = async (o) => ({ type: o.entityTypes[0], ray: o.offsetRay?.direction, cancel() {} });
+      s.requestHitTestSourceForTransientInput = async (o) => ({ type: o.entityTypes[0], finger: true });
       s.depthUsage = 'cpu-optimized';
       s.updateRenderState = () => {};
       s.end = async () => { s.done = true; s.dispatchEvent(new Event('end')); };
@@ -37,10 +45,16 @@ function fakePhone() {
         getViewerPose: () => sim.tracking ? { emulatedPosition: false, views: [{ projectionMatrix, transform: pose(sim.x, sim.y, 0).transform, camera: { width: scene.width, height: scene.height } }] } : null,
         getPose: (space) => space.pose,
         getDepthInformation: () => sim.depth ? { getDepthInMeters: () => -WALL } : null,
+        getHitTestResultsForTransientInput(src) { return touching.on ? [{ results: this.getHitTestResults(src) }] : []; },
         getHitTestResults: (src) => {
           if (src.type !== 'plane' || !sim.surface) return [];
           const j = () => (Math.random() - 0.5) * 2 * sim.noise;
-          const p = at(sim.x + j(), sim.y + j(), WALL);
+          // Noise is along the view, as when a plane is fitted slightly too near or far.
+          const r = src.finger
+            ? { x: (touching.x / W * 2 - 1) / projectionMatrix[0], y: (1 - touching.y / H * 2) / f, z: -1 }
+            : src.ray ?? { x: 0, y: 0, z: -1 };
+          const z = WALL + j(), k = z / r.z;
+          const p = at(sim.x + r.x * k, sim.y + r.y * k, z);
           p.splice(4, 7, 0, 0, 1, 0, 0, -1, 0); // y axis = wall normal, +z
           const po = { transform: { matrix: p } };
           return [{ getPose: () => po, createAnchor: async () => ({ anchorSpace: { pose: po }, delete() {} }) }];
@@ -89,34 +103,56 @@ function fakePhone() {
   const text = (id) => page.textContent(`#${id}`);
   const HALF = 12 * 0.0254;
   const settle = () => page.waitForTimeout(150);
-  const look = async (x, y) => { await page.evaluate(([a, b]) => { sim.x = a; sim.y = b; }, [x, y]); await settle(); };
   const placed = (n) => page.waitForSelector(`#overlay[data-placed="${n}"]`, { state: 'attached' });
-  const measure = async (x1, y1, x2, y2, during) => {
-    await look(x1, y1);
-    await page.click('#main');
+  const pixel = (x, y) => page.evaluate(([a, b]) => sim.pixel(a, b), [x, y]);
+  const tap = async (x, y) => page.mouse.click(...await pixel(x, y));
+  const measure = async (x1, y1, x2, y2) => {
+    await tap(x1, y1);
     await placed(1);
-    await look(x2, y2);
-    await during?.();
-    await page.click('#main');
+    await tap(x2, y2);
     await placed(2);
-    await look(0, 0);
+    await settle();
   };
 
   await shot('home');
   await page.click('#start');
   await page.waitForSelector('body.in-ar', { state: 'attached' }).catch(async () => { throw new Error(`AR did not start: ${await text('support')} ${errors}`); });
-  await look(0, 0);
+  await settle();
+  assert.equal(await text('hint'), 'Tap one end of the object');
   await shot('first');
-  await measure(-HALF, HALF, HALF, HALF, () => shot('second'));
+  await tap(-HALF, HALF);
+  await placed(1);
+  assert.equal(await text('hint'), 'Tap the other end');
+  // Hold, slide to the corner, let go.
+  await page.mouse.move(...await pixel(HALF - 0.1, HALF - 0.1));
+  await page.mouse.down();
+  await page.mouse.move(...await pixel(HALF, HALF));
+  await settle();
+  await shot('second');
+  await page.mouse.up();
+  await placed(2);
+  await settle();
   assert.match(await text('length'), /^(2′ 0″|1′ 11 7\/8″|2′ 0 1\/8″)$/);
   await shot('done');
+  // Drag that end down to the other corner and back.
+  const drag = async (from, to) => {
+    await page.mouse.move(...await pixel(...from));
+    await page.mouse.down();
+    await page.mouse.move(...await pixel(...to));
+    await settle();
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+  };
+  await drag([HALF, HALF], [0, HALF]);
+  assert.match(await text('length'), /^(1′ 0|1′ 0 1\/8|11 7\/8)″$/);
+  await drag([0, HALF], [HALF, HALF]);
   await page.click('#flip');
   await page.click('#units');
   await settle();
   assert.match(await text('length'), /^(60|61)\.\d cm$/);
   // Taking a photo is one tap: it is stored, downloaded and offered for sharing.
   const downloading = page.waitForEvent('download');
-  await page.click('#main');
+  await page.click('#photo');
   assert.match((await downloading).suggestedFilename(), /^ruler-.*\.jpg$/);
   await page.waitForSelector('#saved:not([hidden])');
   await shot('saved');
@@ -156,7 +192,7 @@ function fakePhone() {
   await page.click('#redo');
   await placed(0);
   await page.evaluate(() => { sim.surface = false; });
-  await page.waitForTimeout(2300);
+  await page.waitForTimeout(100);
   await measure(-HALF, 0, HALF, 0);
   assert.match(await text('tolerance'), /^±2 /);
   await page.click('#redo');
@@ -165,8 +201,8 @@ function fakePhone() {
   // Nothing at all: say what to do, then what is missing.
   await page.evaluate(() => { sim.depth = false; });
   await page.waitForFunction(() => document.getElementById('status').textContent, null, { timeout: 13000 });
-  assert.match(await text('hint'), /pattern or edges/);
-  assert.match(await text('status'), /surface no · points no · depth empty · camera yes/);
+  assert.match(await text('hint'), /more light/);
+  assert.match(await text('status'), /surface no · points no · depth on · camera yes/);
   await shot('stuck');
 
   await page.evaluate(() => { sim.tracking = false; });

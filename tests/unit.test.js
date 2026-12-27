@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatLength, formatTolerance, INCH } from '../src/units.js';
-import { robustPoint, pickHit, uprightPoint, heightAim, ScaleCalibration, tolerance } from '../src/accuracy.js';
+import { robustPoint, pickHit, uprightPoint, heightAim, onRay, ScaleCalibration, tolerance } from '../src/accuracy.js';
 import { buildRuler } from '../src/ruler.js';
 import { cross, dot, dist, inverseRigidPoint, transformPoint } from '../src/math.js';
 
@@ -77,6 +77,12 @@ test('zero label moves to the other end and text is never mirrored', () => {
     assert.ok(dot(cross(l.right, l.up), view.position) > 0);
     assert.ok(dot(l.right, view.right) > 0.6);
   }
+});
+
+test('a tap ray meets the measured surface', () => {
+  const ray = { origin: [0, 1, 0], direction: [0, -Math.SQRT1_2, -Math.SQRT1_2] };
+  onRay(ray, { point: [5, 0, 5], normal: [0, 1, 0], kind: 'plane' }).forEach((v, i) => near(v, [0, 0, -1][i]));
+  assert.equal(onRay(ray, { point: [0, 3, 0], normal: [0, 1, 0], kind: 'plane' }), null);
 });
 
 test('height is recognised without a setting', () => {

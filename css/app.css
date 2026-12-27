@@ -18,26 +18,22 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 #overlay > button, #top button, footer button, .note, #hint { background: rgba(18, 20, 26, .8); }
 #overlay:not([data-placed="2"]) .when-done, #overlay[data-placed="0"] #redo { visibility: hidden; }
 #exit { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 14px; width: 52px; padding: 0; z-index: 1; }
-#hint { position: absolute; left: 50%; bottom: 158px; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 30px;
+#hint { position: absolute; pointer-events: none; left: 50%; bottom: 158px; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 30px;
   font-size: 22px; font-weight: 600; text-align: center; width: max-content; max-width: 88%; }
 #hint:empty { display: none; }
-#top { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 78px; right: 14px; display: flex; gap: 8px; }
+#top { position: absolute; pointer-events: none; top: max(14px, env(safe-area-inset-top)); left: 78px; right: 14px; display: flex; gap: 8px; }
 #reading { flex: 1; padding: 6px 12px; } #length { font-size: 24px; } #tolerance { opacity: .75; }
 #units { min-width: 60px; }
-#crosshair { position: absolute; width: 30px; height: 30px; margin: -15px; pointer-events: none; filter: drop-shadow(0 0 1px #000);
-  background: linear-gradient(#fff, #fff) center / 2px 100% no-repeat, linear-gradient(#fff, #fff) center / 100% 2px no-repeat; }
+#picture { position: absolute; inset: 0; touch-action: none; user-select: none; }
 .note { position: absolute; left: 20px; right: 20px; bottom: 158px; padding: 14px 18px; border-radius: 18px; text-align: center; z-index: 2; background: #f2f2ee !important; color: #17181c; }
 #saved { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; font-weight: 600; }
 #saved button { background: #ffdb40; }
-footer { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 20px max(28px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 104px 1fr; gap: 16px; align-items: center; }
+footer { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 20px max(28px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 104px 1fr; gap: 16px; align-items: center; pointer-events: none; }
+footer button { pointer-events: auto; }
 footer button { padding-inline: 6px; }
-#overlay #main { width: 104px; height: 104px; border-radius: 50%; padding: 0; box-shadow: 0 0 0 2px rgba(0, 0, 0, .35);
-  background: radial-gradient(#fff 58%, transparent 59%), conic-gradient(#ffb800 calc(var(--progress, 0) * 360deg), rgba(255, 255, 255, .45) 0); }
-#overlay[data-placed="2"] #main { background: radial-gradient(#ffdb40 58%, rgba(255, 255, 255, .85) 59%); }
-/* A plus to mark an end, a camera to take the photo. */
-#main::before { content: "+"; font-size: 54px; line-height: 1; color: #17181c; }
-#overlay[data-placed="2"] #main::before { content: "📷"; font-size: 38px; }
+#overlay #photo { width: 104px; height: 104px; border-radius: 50%; padding: 0; font-size: 38px; background: radial-gradient(#ffdb40 58%, rgba(255, 255, 255, .85) 59%); }
 #correct { position: absolute; left: 14px; right: 14px; top: 90px; z-index: 3; display: grid; gap: 14px; padding: 20px; border-radius: 20px; background: #1b1e27; font-size: 20px; }
 #correct div { display: flex; gap: 10px; align-items: center; } #correct input, #correct button { flex: 1; min-width: 0; width: 0; }
 #correct[data-system="metric"] .imperial, #correct[data-system="imperial"] .metric { display: none; }
-#status { position: absolute; top: 80px; left: 14px; right: 14px; margin: 0; font-size: 13px; text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+#status { pointer-events: none; position: absolute; top: 80px; left: 14px; right: 14px; margin: 0; font-size: 13px; text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+#overlay[data-placed="2"] #top { pointer-events: auto; }

@@ -23,6 +23,14 @@ export function pickHit(plane, point) {
   return point.distance < plane.distance - (0.03 + 0.02 * plane.distance) ? point : plane;
 }
 
+/** Where a ray meets a measured surface. Feature points have no dependable tilt, so only their distance is used. */
+export function onRay({ origin, direction }, { point, normal, kind }) {
+  const to = sub(point, origin);
+  const slope = dot(direction, normal);
+  const t = kind !== 'point' && Math.abs(slope) > 0.1 ? dot(to, normal) / slope : dot(to, direction);
+  return t > 0.05 && t < 30 ? add(origin, mul(direction, t)) : null;
+}
+
 /** Point on the vertical line through `base` closest to the aiming ray; null if looking along the line. */
 export function uprightPoint(base, origin, direction) {
   const d = norm(direction);
@@ -82,6 +90,6 @@ export class ScaleCalibration {
 
 /** Estimated error of a length, two sigma. */
 export function tolerance(length, endA, endB, calibration) {
-  const end = (e) => SIGMA[e.kind] ** 2 + e.spread ** 2;
+  const end = (e) => SIGMA[e.kind] ** 2 + e.spread ** 2 + (e.aim ?? 0) ** 2;
   return 2 * Math.sqrt(end(endA) + end(endB) + (length * calibration.sigma) ** 2);
 }

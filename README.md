@@ -14,7 +14,7 @@ If photos or the zoom circle appear upside down on a device, open the app with `
 
 ## Where accuracy comes from (`src/accuracy.js`)
 
-- Each point averages about 30 readings, with outliers dropped, and is refused if the phone moved too much.
+- The tapped ray is fixed when the finger lifts and intersected with about 12 surface readings, so shake from the tap does not matter. Outliers are dropped.
 - Detected planes are preferred over single feature points.
 - Points are attached to anchors, so they follow ARCore's corrections.
 - Tapping a measurement and typing its true length corrects that ruler and the session's scale error. Corrections are weighted by length, so long ones count most. It resets with each session because the error does too.
@@ -22,7 +22,7 @@ If photos or the zoom circle appear upside down on a device, open the app with `
 
 ## Interface rule
 
-One main button always does the next thing: mark one end, mark the other, take the photo. Prefer working something out (such as when a height is being measured, `heightAim`) over adding a control for it.
+Touch the thing itself: tap one end, tap the other, take the photo. Holding shows a magnifier, and an end can be dragged later. Prefer working something out (such as when a height is being measured, `heightAim`) over adding a control for it.
 
 ## Layout
 

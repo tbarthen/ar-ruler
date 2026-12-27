@@ -1,14 +1,13 @@
 // The WebXR session: tracking, aiming, placing points and drawing. Knows nothing about buttons.
-import { mul, dot, cross as crossProduct, norm, dist, sub, len, transformPoint, inverseRigidPoint, matMul } from './math.js';
-import { robustPoint, pickHit, heightAim, ScaleCalibration, tolerance } from './accuracy.js';
+import { mul, dot, cross, norm, dist, sub, len, transformPoint, inverseRigidPoint, matMul, project } from './math.js';
+import { robustPoint, pickHit, heightAim, onRay, ScaleCalibration, tolerance } from './accuracy.js';
 import { buildRuler } from './ruler.js';
 import { Renderer } from './renderer.js';
 
-const SAMPLES = 30;
-const MIN_SAMPLES = 10;
-const SAMPLE_MS = 1500;
-const MAX_SPREAD = 0.015;
-const DEPTH_AFTER_MS = 2000; // give the more precise plane and point hits a chance first
+const SAMPLES = 12; // readings taken after the finger lifts
+const SAMPLE_MS = 700;
+const MAX_SPREAD = 0.03;
+const GRAB = 0.16; // how near a touch must be to an end to move it, in half screen heights
 
 export class ArMeasure {
   /** callbacks: onFrame(status), onPlaced(ruler|null), onProblem(text), onEnd() */
@@ -18,7 +17,7 @@ export class ArMeasure {
     this.calibration = new ScaleCalibration();
     this.ruler = null;
     this.pending = null; // first end of an unfinished ruler
-    this.sampling = null;
+    this.touch = null; // finger on the picture, until its point is worked out
     this.photoRequest = null;
     this.seen = {};
   }
@@ -42,14 +41,26 @@ export class ArMeasure {
       if (window.XRWebGLBinding) this.binding = new XRWebGLBinding(this.session, gl);
       this.space = await this.session.requestReferenceSpace('local');
       const viewer = await this.session.requestReferenceSpace('viewer');
-      const source = (type) => this.session.requestHitTestSource({ space: viewer, entityTypes: [type] });
-      this.sources = { plane: await source('plane'), point: await source('point').catch(() => null) };
+      this.openRay = async (offsetRay) => {
+        const open = (type) => this.session.requestHitTestSource({
+          space: viewer, entityTypes: [type], ...(offsetRay && { offsetRay }),
+        }).catch(() => null);
+        const [plane, point] = await Promise.all([open('plane'), open('point')]);
+        return { plane, point };
+      };
+      this.centerSources = await this.openRay();
+      // Follows the finger, for the live preview.
+      const follow = async (type) => {
+        try {
+          return await this.session.requestHitTestSourceForTransientInput({ profile: 'generic-touchscreen', entityTypes: [type] });
+        } catch { return null; }
+      };
+      this.fingerSources = { plane: await follow('plane'), point: await follow('point') };
     } catch (e) {
       await this.session.end().catch(() => {});
       throw e;
     }
     try { this.hasDepth = this.session.depthUsage === 'cpu-optimized'; } catch { this.hasDepth = false; }
-    this.lastHit = performance.now();
     this.session.requestAnimationFrame(this.frame);
   }
 
@@ -57,14 +68,52 @@ export class ArMeasure {
 
   // ---- actions ----
 
-  place() {
-    if (this.sampling || this.ruler || !this.aim) return;
-    this.sampling = { points: [], kinds: [], start: performance.now(), hit: null, normal: null };
+  // Touch positions are normalized device coordinates: -1..1, y up.
+
+  touchStart(ndc) {
+    if (this.touch || !this.cam) return;
+    let target = 'new';
+    if (this.ruler) {
+      const near = (end) => {
+        const p = project(this.cam.viewProj, end.world);
+        return p ? Math.hypot((p[0] - ndc[0]) * this.aspect, p[1] - ndc[1]) : Infinity;
+      };
+      const a = near(this.ruler.endA), b = near(this.ruler.endB);
+      if (Math.min(a, b) > GRAB) return;
+      target = a < b ? 'endA' : 'endB';
+    }
+    this.touch = { ndc, target, down: true, ray: null, hits: [], depths: [], after: 0 };
   }
+
+  touchMove(ndc) {
+    const t = this.touch;
+    if (!t?.down) return;
+    t.ndc = ndc;
+    t.hits = t.hits.slice(-1); // older readings may belong to another surface
+    t.depths = t.depths.slice(-1);
+  }
+
+  touchEnd() {
+    const t = this.touch;
+    if (!t?.down) return;
+    t.down = false;
+    t.lifted = performance.now();
+  }
+
+  touchCancel() { if (this.touch) this.dropTouch(); }
+
+  dropTouch() {
+    const t = this.touch;
+    this.touch = null;
+    t.done = true;
+    this.closeSources(t.sources);
+  }
+
+  closeSources(sources) { for (const s of Object.values(sources ?? {})) s?.cancel?.(); }
 
   /** Forget the ruler, finished or not. Calibration stays. */
   clear() {
-    this.sampling = null;
+    if (this.touch) this.dropTouch();
     if (this.pending) this.release(this.pending);
     if (this.ruler) { this.release(this.ruler.endA); this.release(this.ruler.endB); }
     this.pending = this.ruler = null;
@@ -118,8 +167,8 @@ export class ArMeasure {
     const pose = frame.getViewerPose(this.space);
     const view = pose?.views[0];
     if (!view) {
-      this.aim = null;
-      this.sampling = null;
+      this.cam = null;
+      if (this.touch) this.dropTouch();
       this.cb.onFrame({ tracking: false });
       return;
     }
@@ -135,14 +184,12 @@ export class ArMeasure {
 
     if (this.ruler) { this.track(frame, this.ruler.endA); this.track(frame, this.ruler.endB); }
     if (this.pending) this.track(frame, this.pending);
-    if (this.ruler) this.lastHit = performance.now();
-    this.aim = this.ruler ? null : this.findAim(frame, cam, view);
-    if (this.sampling) this.sample(frame);
-
-    // The aiming ray leaves along -z, which is off-centre if the projection is.
-    const cross = [-cam.projection[8], -cam.projection[9]];
+    this.cam = cam;
     const vp = this.layer.getViewport(view);
-    const aspect = vp.width / vp.height;
+    const aspect = this.aspect = vp.width / vp.height;
+    this.center = this.readHits(frame, cam, this.centerSources) ?? null;
+    if (this.center) this.lastCenter = this.center;
+    const aim = this.touch && this.followTouch(frame, cam, view);
     const image = view.camera && this.binding ? this.binding.getCameraImage(view.camera) : null;
 
     if (this.photoRequest) this.capture(view, cam, image);
@@ -151,35 +198,34 @@ export class ArMeasure {
     gl.viewport(vp.x, vp.y, vp.width, vp.height);
     this.renderer.begin();
     this.drawRuler(cam);
-    if (this.aim) {
-      this.renderer.marker(this.aim.point, this.aim.normal, 0.018 * this.aim.distance, cam.viewProj,
-        this.sampling ? [1, 0.8, 0.1, 1] : [1, 1, 1, 0.9]);
-      if (this.pending) {
-        const live = { a: this.pending.world, b: this.aim.point, normal: this.pending.normal };
+    const t = this.touch;
+    if (this.pending) this.mark(this.pending.world, this.pending.normal, cam);
+    if (aim) {
+      this.mark(aim.point, aim.normal, cam);
+      const other = t.target === 'new' ? this.pending : null;
+      if (other && dist(other.world, aim.point) > 0.01) {
+        const live = { a: other.world, b: aim.point, normal: other.normal, reversed: this.settings.reversed };
         live.textAxis = this.liveTextAxis;
-        if (dist(live.a, live.b) > 0.01) this.renderer.ruler(this.geometry(live, cam), cam.viewProj);
+        this.renderer.ruler(this.geometry(live, cam), cam.viewProj);
         this.liveTextAxis = live.textAxis;
       }
     }
-    if (image && !this.ruler) {
-      const h = 0.15, zoom = 4;
+    if (image && t) {
+      // Magnifier, kept clear of the finger.
+      const h = 0.17, zoom = 4;
+      const x = t.ndc[1] > 0.25 ? (t.ndc[0] > 0 ? -0.5 : 0.5) : 0;
       this.renderer.camera(image, {
-        rect: [0, 0.6, h / aspect, h],
-        src: [cross[0], cross[1], h / aspect / zoom, h / zoom],
-        loupe: true,
+        rect: [x, 0.6, h / aspect, h], src: [t.ndc[0], t.ndc[1], h / aspect / zoom, h / zoom], loupe: true,
       });
     }
 
     this.cb.onFrame({
       tracking: true,
-      ready: !!this.aim,
-      // Shown on screen if no surface turns up, so a screenshot says what is missing.
-      status: `surface ${this.seen.plane ? 'yes' : 'no'} · points ${this.seen.point ? 'yes' : 'no'} · depth ${
-        this.hasDepth ? (this.seen.depth ? 'yes' : 'empty') : 'off'} · camera ${image ? 'yes' : 'no'}${
-        pose.emulatedPosition ? ' · position lost' : ''}`,
-      crosshair: cross,
+      ready: !!this.center || !!this.readDepth(frame, cam, view, [0, 0]),
+      status: `surface ${this.center?.kind === 'plane' ? 'yes' : 'no'} · points ${this.center?.kind === 'point' ? 'yes' : 'no'} · depth ${
+        this.hasDepth ? 'on' : 'off'} · camera ${image ? 'yes' : 'no'}${pose.emulatedPosition ? ' · position lost' : ''}`,
       canPhoto: !!image,
-      sampling: this.sampling ? this.sampling.points.length / SAMPLES : null,
+      touching: !!t?.down,
       placed: this.ruler ? 2 : this.pending ? 1 : 0,
       measured: this.ruler ? this.measure(this.ruler) : null,
     });
@@ -206,78 +252,131 @@ export class ArMeasure {
     else end.local = inverseRigidPoint(m, end.world);
   }
 
-  /** Distance straight ahead from the depth map. Rougher than a hit test, but works on plainer surfaces. */
-  readDepth(frame, cam, view) {
+  mark(p, normal, cam) {
+    const r = 0.014 * dist(p, cam.position);
+    this.renderer.marker(p, normal, r, cam.viewProj, [1, 0.85, 0.2, 1]);
+    this.renderer.marker(p, normal, r * 0.25, cam.viewProj, [1, 0.85, 0.2, 1]);
+  }
+
+  /** Direction in camera space through a point on screen. */
+  through(cam, [x, y]) {
+    const p = cam.projection;
+    return [(x + p[8]) / p[0], (y + p[9]) / p[5], -1];
+  }
+
+  worldRay(cam, ndc) {
+    return { origin: cam.position, direction: norm(sub(transformPoint(cam.world, this.through(cam, ndc)), cam.position)) };
+  }
+
+  /** Best surface from a pair of hit test sources; `results` gets the hits for one source. */
+  readHits(frame, cam, sources, results = (s) => frame.getHitTestResults(s)) {
+    const read = (kind) => {
+      const hit = sources?.[kind] && results(sources[kind])?.[0];
+      const m = hit?.getPose(this.space)?.transform.matrix;
+      if (!m) return null;
+      const point = [m[12], m[13], m[14]];
+      return { point, normal: [m[4], m[5], m[6]], kind, hit, distance: dist(point, cam.position) };
+    };
+    return pickHit(read('plane'), read('point'));
+  }
+
+  /** Surface from the depth map. Rougher than a hit test, but works where no surface was detected. */
+  readDepth(frame, cam, view, [x, y]) {
     const info = this.hasDepth ? frame.getDepthInformation(view) : null;
     if (!info) return null;
-    const p = cam.projection;
     const at = (dx, dy) => {
-      const nx = dx - p[8], ny = dy - p[9];
-      const d = info.getDepthInMeters((nx + 1) / 2, (1 - ny) / 2);
-      return d > 0.1 && d < 8 ? transformPoint(cam.world, [(dx * d) / p[0], (dy * d) / p[5], -d]) : null;
+      const q = [x + dx, y + dy];
+      if (Math.abs(q[0]) > 1 || Math.abs(q[1]) > 1) return null;
+      const d = info.getDepthInMeters((q[0] + 1) / 2, (1 - q[1]) / 2);
+      return d > 0.1 && d < 8 ? transformPoint(cam.world, mul(this.through(cam, q), d)) : null;
     };
     const point = at(0, 0);
     if (!point) return null;
     const toCam = norm(sub(cam.position, point));
     const [l, r, b, t] = [at(-0.08, 0), at(0.08, 0), at(0, -0.05), at(0, 0.05)];
-    let normal = l && r && b && t ? norm(crossProduct(sub(r, l), sub(t, b))) : toCam;
+    let normal = l && r && b && t ? norm(cross(sub(r, l), sub(t, b))) : toCam;
     if (len(normal) < 0.5) normal = toCam;
     if (dot(normal, toCam) < 0) normal = mul(normal, -1);
-    return { point, normal, kind: 'depth', hit: null, distance: dist(point, cam.position) };
+    return { point, normal, kind: 'depth' };
   }
 
-  findAim(frame, cam, view) {
-    const read = (kind) => {
-      const hit = this.sources[kind] && frame.getHitTestResults(this.sources[kind])[0];
-      const m = hit?.getPose(this.space)?.transform.matrix;
-      if (!m) return null;
-      const point = [m[12], m[13], m[14]];
-      return { point, normal: [m[4], m[5], m[6]], kind, hit, distance: len(sub(point, cam.position)) };
-    };
-    const plane = read('plane'), feature = read('point');
-    let aim = pickHit(plane, feature);
-    const now = performance.now();
-    if (aim) this.lastHit = now;
-    const depth = aim ? null : this.readDepth(frame, cam, view);
-    this.seen = { plane: !!plane, point: !!feature, depth: !!depth };
-    if (now - this.lastHit > DEPTH_AFTER_MS) aim ??= depth;
-    if (!this.pending) return aim;
-    const { world: base, normal } = this.pending;
-    const forward = [-cam.view[2], -cam.view[6], -cam.view[10]];
-    const point = heightAim(base, normal, cam.position, forward, aim?.point, this.aim?.kind === 'upright');
-    return point ? { point, kind: 'upright', normal, hit: null, distance: dist(point, cam.position) } : aim;
-  }
-
-  sample(frame) {
-    const s = this.sampling;
-    if (this.aim) {
-      s.points.push(this.aim.point);
-      s.kinds.push(this.aim.kind);
-      s.normal = this.aim.normal;
-      s.hit = this.aim.hit ?? s.hit;
+  /**
+   * The ray is fixed in the world when the finger lifts. Surface readings go on for a moment after that
+   * and are all intersected with that one ray, so shake from the tap does not move the point.
+   */
+  followTouch(frame, cam, view) {
+    const t = this.touch;
+    if (t.down || !t.ray) t.ray = this.worldRay(cam, t.ndc);
+    if (!t.down && !t.sources && window.XRRay) {
+      t.sources = {};
+      const [x, y, z] = norm(this.through(cam, t.ndc));
+      this.openRay(new XRRay({ x: 0, y: 0, z: 0, w: 1 }, { x, y, z, w: 0 })).then((s) => {
+        if (t.done) this.closeSources(s);
+        else t.sources = s;
+      });
     }
-    const late = performance.now() - s.start > SAMPLE_MS;
-    if (s.points.length < SAMPLES && !late) return;
-    this.sampling = null;
-    if (s.points.length < MIN_SAMPLES) return this.cb.onProblem('Lost the surface. Try again.');
-    const { point, spread } = robustPoint(s.points);
-    if (spread > MAX_SPREAD * (s.kinds.includes('depth') ? 2 : 1)) return this.cb.onProblem('Too much movement. Hold steadier and try again.');
-    const kind = ['depth', 'point'].find((k) => s.kinds.includes(k)) ?? s.kinds[0];
-    const end = { world: point, spread, kind, normal: s.normal, anchor: null, local: null };
-    if (!this.pending) {
+    const surface = t.down
+      ? this.readHits(frame, cam, this.fingerSources, (s) => frame.getHitTestResultsForTransientInput(s)[0]?.results)
+      : this.readHits(frame, cam, t.sources);
+    if (surface) {
+      t.hits.push(surface);
+      if (!t.down) t.after++;
+    }
+    const depth = this.readDepth(frame, cam, view, t.ndc);
+    if (depth) t.depths.push(depth);
+    if (t.down) { t.hits = t.hits.slice(-10); t.depths = t.depths.slice(-10); }
+
+    if (!t.down && (t.after >= SAMPLES || performance.now() - t.lifted > SAMPLE_MS)) {
+      this.finishTouch(frame, surface?.hit);
+      return null;
+    }
+    const best = t.hits.at(-1) ?? t.depths.at(-1) ?? this.extended();
+    return best ? this.resolve(t, best) : null;
+  }
+
+  /** The surface last seen mid-screen, continued past its detected edge. */
+  extended() { return this.lastCenter?.kind === 'plane' ? { ...this.lastCenter, kind: 'depth' } : null; }
+
+  resolve(t, surface) {
+    const point = onRay(t.ray, surface);
+    const base = t.target === 'new' ? this.pending : null;
+    const height = base && heightAim(base.world, base.normal, t.ray.origin, t.ray.direction, point, false);
+    if (height) return { point: height, kind: 'upright', normal: base.normal };
+    return point && { point, kind: surface.kind, normal: surface.normal };
+  }
+
+  finishTouch(frame, hit) {
+    const t = this.touch;
+    this.dropTouch();
+    const surfaces = [t.hits, t.depths, [this.extended()].filter(Boolean)].find((list) => list.length) ?? [];
+    let found = surfaces.map((s) => this.resolve(t, s)).filter(Boolean);
+    const upright = found.filter((f) => f.kind === 'upright');
+    found = upright.length > found.length / 2 ? upright : found.filter((f) => f.kind !== 'upright');
+    if (!found.length) return this.cb.onProblem('Couldn’t read that spot. Move a little and tap it again.');
+    const { point, spread } = robustPoint(found.map((f) => f.point));
+    if (spread > MAX_SPREAD) return this.cb.onProblem('Couldn’t read that spot clearly. Tap it again.');
+    const end = {
+      world: point, spread, aim: 0.004 * dist(point, t.ray.origin), normal: found.at(-1).normal,
+      kind: ['depth', 'point'].find((k) => found.some((f) => f.kind === k)) ?? found[0].kind,
+      anchor: null, local: null,
+    };
+    if (t.target !== 'new') {
+      const other = this.ruler[t.target === 'endA' ? 'endB' : 'endA'];
+      if (dist(other.world, point) < 0.01) return;
+      this.release(this.ruler[t.target]);
+      this.ruler[t.target] = end;
+      this.ruler.known = undefined;
+    } else if (!this.pending || dist(this.pending.world, point) < 0.01) {
+      if (this.pending) this.release(this.pending);
       this.pending = end;
-      this.attach(end, s.hit, frame);
-      return this.cb.onPlaced();
+    } else {
+      this.ruler = {
+        endA: this.pending, endB: end, a: this.pending.world, b: end.world,
+        normal: this.pending.normal, reversed: this.settings.reversed,
+      };
+      this.pending = null;
     }
-    if (dist(this.pending.world, point) < 0.01) {
-      return this.cb.onProblem('That is the same spot. Aim at the other end.');
-    }
-    this.attach(end, s.hit, frame);
-    this.ruler = {
-      endA: this.pending, endB: end, a: this.pending.world, b: end.world,
-      normal: this.pending.normal, reversed: this.settings.reversed,
-    };
-    this.pending = null;
+    this.attach(end, hit, frame);
     this.cb.onPlaced();
   }
 

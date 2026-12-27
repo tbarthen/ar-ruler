@@ -13,7 +13,6 @@ const settings = {
 const persist = () => localStorage.setItem('settings', JSON.stringify({ system: settings.system, reversed: settings.reversed }));
 
 let ar = null;
-let frame = null; // latest status from the AR session
 let busy = false;
 let readyAt = 0; // last time there was something to aim at
 let toastTimer, savedTimer;
@@ -50,36 +49,28 @@ $('start').onclick = async () => {
 };
 
 function onEnd() {
-  ar = frame = null;
+  ar = null;
   document.body.classList.remove('in-ar');
   $('correct').hidden = $('saved').hidden = $('toast').hidden = true;
   $('start').disabled = false;
   showGallery();
 }
 
-// ---- AR screen: one main button that always does the next thing ----
+// ---- AR screen: tap the object's two ends, then take the photo ----
 
 function onFrame(s) {
-  frame = s;
   const now = performance.now();
   if (s.ready || s.placed === 2) readyAt = now;
   const stuck = now - readyAt;
   const done = s.placed === 2;
   $('overlay').dataset.placed = s.placed ?? 0;
-  $('crosshair').hidden = !s.tracking || done;
-  if (s.crosshair) {
-    $('crosshair').style.left = `${(s.crosshair[0] + 1) * 50}%`;
-    $('crosshair').style.top = `${(1 - s.crosshair[1]) * 50}%`;
-  }
-  $('main').disabled = !(done ? s.canPhoto && !busy : s.ready);
-  $('main').setAttribute('aria-label', done ? 'Take photo' : 'Mark this end');
-  $('main').style.setProperty('--progress', s.sampling ?? 0);
+  $('photo').disabled = !s.canPhoto || busy;
   setText($('hint'),
     !s.tracking ? 'Move slowly'
       : done ? (s.canPhoto ? '' : 'Chrome isn’t sharing the camera, so photos are off')
-      : s.sampling !== null ? 'Hold still'
-      : !s.ready ? (stuck < 5000 ? 'Move the phone slowly' : 'Step sideways, and aim at something with a pattern or edges')
-      : s.placed ? 'Now the other end' : 'Point at one end');
+      : s.touching ? 'Slide to the exact spot, then let go'
+      : !s.ready && stuck > 1000 ? (stuck < 6000 ? 'Move the phone side to side' : 'Get closer, with more light')
+      : s.placed ? 'Tap the other end' : 'Tap one end of the object');
   setText($('status'), stuck > 10000 ? s.status ?? 'not tracking' : '');
   if (!done) return;
   const { length, tolerance } = s.measured;
@@ -88,7 +79,19 @@ function onFrame(s) {
   setText($('units'), settings.system === 'imperial' ? 'cm' : 'ft');
 }
 
-$('main').onclick = () => (frame?.placed === 2 ? photograph() : ar.place());
+// Touching the picture places an end, or moves one that is already there.
+const spot = (e) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2];
+$('picture').onpointerdown = (e) => {
+  if (!e.isPrimary) return;
+  $('picture').setPointerCapture(e.pointerId);
+  $('toast').hidden = true;
+  ar?.touchStart(spot(e));
+};
+$('picture').onpointermove = (e) => { if (e.isPrimary) ar?.touchMove(spot(e)); };
+$('picture').onpointerup = (e) => { if (e.isPrimary) ar?.touchEnd(); };
+$('picture').onpointercancel = () => ar?.touchCancel();
+
+$('photo').onclick = () => photograph();
 $('redo').onclick = () => { ar.clear(); $('saved').hidden = $('correct').hidden = true; };
 $('exit').onclick = () => ar.stop();
 $('flip').onclick = () => {
