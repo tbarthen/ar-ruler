@@ -187,6 +187,16 @@ function fakePhone() {
   await drag(1, HALF, 0);
   assert.match(await text('length'), TWO_FEET);
   await shot('two');
+  // The middle knob moves the whole ruler: same length, both ends moved alike.
+  const before = [await middle(0), await middle(1)], grip = await middle('All');
+  const pull = async (dx, dy) => { const [x, y] = await middle('All'); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, { steps: 3 }); await page.mouse.up(); };
+  await pull(0, -40);
+  const after = [await middle(0), await middle(1)];
+  for (const i of [0, 1]) assert.ok(Math.abs(after[i][0] - before[i][0]) < 1.5 && Math.abs(after[i][1] - before[i][1] + 40) < 1.5, 'both ends move');
+  assert.match(await text('length'), TWO_FEET);
+  await shot('moved');
+  await pull(0, 40);
+  assert.ok(Math.abs((await middle('All'))[1] - grip[1]) < 1.5);
   // A little past both edges, where the wall behind shows: still measured on the box.
   await drag(0, -HALF - 0.012, 0);
   await drag(1, HALF + 0.012, 0);

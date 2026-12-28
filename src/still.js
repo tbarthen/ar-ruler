@@ -63,6 +63,13 @@ export class Still {
     this.update();
   }
 
+  /** Both marks at once, no farther than the picture's edge. */
+  shift(from, by) {
+    const step = by.map((v, k) => Math.max(-0.99 - Math.min(from[0][k], from[1][k]), Math.min(0.99 - Math.max(from[0][k], from[1][k]), v)));
+    this.marks = from.map((mark) => mark.map((v, k) => v + step[k]));
+    this.update();
+  }
+
   update() {
     this.found = this.plain || this.shot.sighting ? null : locate(this.shot, ...this.marks);
     this.draw();

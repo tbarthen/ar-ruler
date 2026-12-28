@@ -158,8 +158,8 @@ async function shoot() {
     show('still');
     refresh();
     if (!await still.ready()) return;
-    setText($('hint'), still.found ? 'Drag the red lines to the edges' : 'Tap Retake, and slide the phone side to side over it');
-    if (still.found) hintTimer = setTimeout(() => setText($('hint'), ''), 2500); // it is in the way of the picture
+    setText($('hint'), still.found ? still.found.mixed ? MIXED : 'Lay the ruler on the object, then drag its ends to the edges' : 'Tap Retake, and slide the phone side to side over it');
+    if (still.found && !still.found.mixed) hintTimer = setTimeout(() => setText($('hint'), ''), 3500); // it is in the way of the picture
     if (still.found && !settings.learned) { settings.learned = true; persist(); }
     refresh();
   } catch (e) {
@@ -210,6 +210,8 @@ async function keepWall(shot) {
 
 // ---- still: two lines to drag ----
 
+const MIXED = 'The ruler lies over two things. Slide it onto the one you’re measuring';
+
 function refresh() {
   const m = still.measure();
   const wait = still.shot.sighting;
@@ -226,7 +228,14 @@ function refresh() {
     knob.style.left = `${(x + 1) / 2 * innerWidth - ux * reach}px`;
     knob.style.top = `${(1 - y) / 2 * innerHeight + uy * reach}px`;
   });
+  // Halfway, one that moves the whole ruler, if there is room for it.
+  const [p, q] = [centre('knob0'), centre('knob1')];
+  $('knobAll').hidden = Math.hypot(p[0] - q[0], p[1] - q[1]) < 140;
+  $('knobAll').style.left = `${(p[0] + q[0]) / 2 - ux * 32}px`;
+  $('knobAll').style.top = `${(p[1] + q[1]) / 2 + uy * 32}px`;
 }
+
+const centre = (id) => [parseFloat($(id).style.left), parseFloat($(id).style.top)];
 
 let drag = null;
 $('picture').onpointerdown = (e) => {
@@ -235,25 +244,25 @@ $('picture').onpointerdown = (e) => {
   if (room) return;
   $('picture').setPointerCapture(e.pointerId);
   $('correct').hidden = $('saved').hidden = true;
-  // Anywhere will do: the nearer line follows the finger's movement.
-  const distance = (i) => {
-    const r = $(`knob${i}`).getBoundingClientRect();
-    return Math.hypot(r.x + r.width / 2 - e.clientX, r.y + r.height / 2 - e.clientY);
-  };
-  const index = distance(0) <= distance(1) ? 0 : 1;
-  drag = { index, x: e.clientX, y: e.clientY, from: still.marks[index] };
+  // Anywhere will do: the nearer line follows the finger's movement. Only the middle knob itself moves both.
+  const distance = (id) => { const [x, y] = centre(id); return Math.hypot(x - e.clientX, y - e.clientY); };
+  const all = !$('knobAll').hidden && distance('knobAll') < 38;
+  drag = { all, index: distance('knob0') <= distance('knob1') ? 0 : 1, x: e.clientX, y: e.clientY, from: [...still.marks] };
   $('overlay').classList.add('dragging'); // clears everything off the picture; the ruler itself shows the length
   if (still.found) setText($('hint'), '');
 };
 $('picture').onpointermove = (e) => {
   if (!drag || !e.isPrimary) return;
-  still.move(drag.index, [
-    drag.from[0] + (e.clientX - drag.x) / innerWidth * 2,
-    drag.from[1] - (e.clientY - drag.y) / innerHeight * 2,
-  ]);
+  const by = [(e.clientX - drag.x) / innerWidth * 2, -(e.clientY - drag.y) / innerHeight * 2];
+  if (drag.all) still.shift(drag.from, by);
+  else still.move(drag.index, drag.from[drag.index].map((v, k) => v + by[k]));
   refresh();
 };
-$('picture').onpointerup = $('picture').onpointercancel = () => { drag = null; $('overlay').classList.remove('dragging'); };
+$('picture').onpointerup = $('picture').onpointercancel = () => {
+  if (drag && still.found) setText($('hint'), still.found.mixed ? MIXED : '');
+  drag = null;
+  $('overlay').classList.remove('dragging');
+};
 
 $('exit').onclick = () => ar.stop();
 $('turn').onclick = () => {

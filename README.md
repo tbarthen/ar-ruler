@@ -55,7 +55,7 @@ If photos appear upside down on a device, open the app with `?flip` and report i
 
 ## Interface rule
 
-Fit the whole object in view and tap, then drag two lines to its edges on the still picture, then save. Prefer working something out (such as how the phone is held, `howHeld`) over adding a control for it.
+Fit the whole object in view and tap, then drag two lines to its edges on the still picture, then save. The ruler must lie on the object itself: the middle knob moves it whole, and it says so when it lies over two things at different distances. Prefer working something out (such as how the phone is held, `howHeld`) over adding a control for it.
 
 **Room** has no ruler: face a wall, tap, step sideways (which measures it), turn to the next. Each photo saves itself, and all share one tracking session (`meta.room.id`), so their camera positions are in one coordinate system. The app does not work out the floor plan yet.
 

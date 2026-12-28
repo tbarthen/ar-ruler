@@ -65,7 +65,7 @@ function fitSight(sight, projection, drop, markA, markB) {
   const use = sight.map(({ at, depth }) => {
     const [x, y] = flat(at);
     const p = ((x - A[0]) * dx + (y - A[1]) * dy) / length, q = ((y - A[1]) * dx - (x - A[0]) * dy) / length;
-    return { p, q, u: 1 / depth, fall: drop(at) * depth, weight: 1 / (1 + (q / 0.15) ** 2) };
+    return { p, q, u: 1 / depth, fall: drop(at) * depth, weight: 1 / (1 + (q / 0.07) ** 2) };
   }).filter((s) => s.p > 0.01 && s.p < 0.99 && Math.abs(s.q) < 0.6);
   let seed = 7;
   const pick = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
@@ -92,6 +92,8 @@ function fitSight(sight, projection, drop, markA, markB) {
   if (!best) return null;
   // The table or floor may show more detail than the object on it. The object is the nearer one.
   const second = search(use.filter((o) => !best.inliers.includes(o)));
+  // Two things at clearly different distances share the line, such as pillows and the headboard behind them.
+  const mixed = !!second && Math.abs(second.middle / best.middle - 1) > 0.06 && second.weight > 0.5 * best.weight;
   if (second && second.middle > best.middle * 1.03 && second.weight > 0.35 * best.weight) best = second;
 
   // Tables, floors and what lies on them are level. If the details fit that, gravity gives the tilt far better
@@ -102,7 +104,7 @@ function fitSight(sight, projection, drop, markA, markB) {
   const height = sorted.find((o) => (sum += o.weight) >= total / 2).fall;
   const agree = best.inliers.filter((o) => Math.abs(o.fall / height - 1) < 0.025).reduce((n, o) => n + o.weight, 0);
   if (Math.abs(drop(between(markA, markB, 0.5))) > 0.5 && agree > 0.75 * total) {
-    return { line: (t) => drop(between(markA, markB, t)) / height, count: best.inliers.length, level: true };
+    return { line: (t) => drop(between(markA, markB, t)) / height, count: best.inliers.length, level: true, mixed };
   }
 
   // Weighted least squares over the details that agree, by Cramer's rule.
@@ -116,7 +118,7 @@ function fitSight(sight, projection, drop, markA, markB) {
   const det = (a, b, c, d, e, f, g, h, i) => a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
   const D = det(n, sp, sq, sp, pp, pq, sq, pq, qq);
   const a = det(su, sp, sq, pu, pp, pq, qu, pq, qq) / D, b = det(n, su, sq, sp, pu, pq, sq, qu, qq) / D;
-  return { line: (t) => a + b * (t - 0.5), count: best.inliers.length };
+  return { line: (t) => a + b * (t - 0.5), count: best.inliers.length, mixed };
 }
 
 /**
@@ -183,7 +185,7 @@ export function locate(shot, markA, markB) {
   }
   const at = (mark, t) => add(shot.position, mul(direction(mark), 1 / best.line(t)));
   if (!(best.line(0) > 0.05 && best.line(1) > 0.05)) return null;
-  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5), level: !!sight?.level, anchored: !!shot.anchor, slid: shot.slid, points: sight ? sight.count : front.length };
+  return { a: at(markA, 0), b: at(markB, 1), kind: best.kind, distance: 1 / best.line(0.5), level: !!sight?.level, mixed: !!sight?.mixed, anchored: !!shot.anchor, slid: shot.slid, points: sight ? sight.count : front.length };
 }
 
 /**

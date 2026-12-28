@@ -171,3 +171,19 @@ test('a detected surface sets the scale only when most details lie on it', () =>
   assert.equal(scaleFromPlanes(lookingDown({ planes: floor, sight: [...details(1, 80), ...details(1.95, 35)] })), null);
   assert.equal(scaleFromPlanes(lookingDown({ sight: details(1.85) })), null);
 });
+
+test('a headboard above nearer pillows: right on the headboard, and a warning where both are under the ruler', () => {
+  const sight = [];
+  for (let i = 0; i < 24; i++) for (let j = 0; j < 14; j++) {
+    const at = [-0.75 + i / 23 * 1.5 + 0.01 * Math.sin(j * 5), -0.9 + j / 13 * 1.6 + 0.01 * Math.sin(i * 3)];
+    // Pillows below the middle, much nearer and with far more detail than the plain cushion.
+    if (at[1] < -0.05) sight.push({ at, depth: 1.2 });
+    else if ((i + j) % 3 === 0) sight.push({ at, depth: 1.5 });
+  }
+  const shot = { projection: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.02, 0], world: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], position: [0, 0, 0], sight, planes: [], points: [], depth: null };
+  const across = (y) => locate(shot, [-0.55, y], [0.55, y]);
+  const on = across(0.35), between = across(-0.05);
+  near(dist(on.a, on.b), 1.65, 0.02);
+  assert.equal(on.mixed, false);
+  assert.equal(between.mixed, true);
+});
