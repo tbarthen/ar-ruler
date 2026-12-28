@@ -153,7 +153,7 @@ function show(stay = true) { if (!studio) return; studio.show(room, { stay }); $
 const snapshot = () => JSON.stringify({ set: room.set, items: room.items, keep: room.keep, now: room.now });
 function change(action) { past.push(snapshot()); if (past.length > 60) past.shift(); action(); changed(); }
 function changed() { room.edited = Date.now(); show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }
-async function keepPicture() { const r = room; try { if (studio?.painter.rounds) await keep.savePicture(r.id, await studio.small()); } catch { /* the old picture will do */ } }
+async function keepPicture() { const r = room; try { if (studio?.painter.rounds) await keep.savePicture(r.id, await studio.first()); } catch { /* the old picture will do */ } }
 const same = (a, b) => ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art'].every((k) => a[k] === b[k]);
 const sets = () => [...(room.fresh ?? []).map((i, n) => ({ ...i, key: `fresh.${n}` })), ...LOOKS.map((l) => ({ name: l.name, set: l.set, key: `look.${l.id}` }))].map((l) => ({ ...l, set: dress(room, l.set) }));
 

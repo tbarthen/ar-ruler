@@ -136,6 +136,13 @@ export class Studio {
     if (width) { c.width = w; c.height = h; this.painter.render(this.camera()); }
     return blob;
   }
+  /** The room's small picture for the list: always as it looks when first opened, wherever the view is now. */
+  async first() {
+    const c = this.canvas, w = c.width, h = c.height, { yaw, pitch, zoom, spot, under, free } = this, s = this.spots[0], out = new OffscreenCanvas(480, 330);
+    Object.assign(this, { yaw: s.yaw, pitch: s.pitch, zoom: 1, spot: 0, under: 0, free: 0 });
+    try { c.width = 960; c.height = 660; this.painter.render(this.camera()); out.getContext('2d').drawImage(c, 0, 0, 480, 330); } finally { Object.assign(this, { yaw, pitch, zoom, spot, under, free }); c.width = w; c.height = h; this.painter.render(this.camera()); }
+    return out.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+  }
   async small() {
     const c = this.canvas, out = new OffscreenCanvas(480, 330), k = Math.max(480 / c.width, 330 / c.height), w = 480 / k, h = 330 / k;
     this.painter.render(this.camera());
