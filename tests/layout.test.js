@@ -171,3 +171,15 @@ test('the starting design keeps its layout and takes on what is known about the 
   const got = startingDesign(check(JSON.parse(JSON.stringify(moved)))), of = (r) => r.items.find((i) => i.kind === 'wide');
   assert.equal(got.set.walls, 'cream'); assert.equal(got.set.bedding, base.set.bedding); assert.equal(of(got).h, 40); assert.deepEqual([of(got).x, of(got).y], [of(base).x, of(base).y]);
 });
+
+test('turning round shows every wall from across the room, smoothly and never from inside furniture', async () => {
+  const { roundTheRoom } = await import('../src/room/studio.js');
+  for (const size of [{ w: 170, d: 160, h: 96 }, { w: 240, d: 120, h: 96 }]) for (const things of [[], ['tall', 'wide'], ['shelf', 'nightstand', 'nightstand', 'low']]) {
+    const room = makeRoom({ name: 'T', size, things, openings: [], set: { ...LOOKS[0].set } }), ring = roundTheRoom(room), { w, d } = size; let last = ring(-0.02);
+    for (let yaw = 0; yaw < 2 * Math.PI; yaw += 0.02) {
+      const [x, y] = ring(yaw); assert.ok(x >= 11 && y >= 11 && x <= w - 11 && y <= d - 11); assert.ok(Math.hypot(x - last[0], y - last[1]) < 9, 'no jumps'); last = [x, y];
+      for (const i of room.items.filter((q) => q.h > 48 && q.kind !== 'bed' && q.kind !== 'tv')) { const f = footprint(i); assert.ok(!(x > f.x0 && x < f.x1 && y > f.y0 && y < f.y1), `inside the ${i.kind}`); }
+    }
+    [[0, w], [Math.PI / 2, d]].forEach(([yaw, long]) => { for (const a of [yaw, yaw + Math.PI]) { const [x, y] = ring(a), left = yaw ? (a > 3.2 ? y : d - y) : (a > 3 ? x : w - x); assert.ok(left > long * 0.6, `${left} of ${long}`); } });
+  }
+});

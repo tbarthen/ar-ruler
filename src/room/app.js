@@ -170,7 +170,7 @@ async function open(r, fresh) {
   if (!seen) { tip(keep.onPhone() ? 'Drag to look around, pinch to zoom' : 'Drag to look around, scroll to zoom'); setTimeout(() => { if (here === 'studio') tip('Tap anything to change it', 6000); }, 5200); }
 }
 function trouble() { $('#cover').classList.remove('gone'); $('#cover').innerHTML = '<p>Your phone stopped drawing the room.</p><button class="primary" onclick="location.reload()">Open it again</button>'; }
-function show(stay = true) { if (!studio) return; studio.show(room, { stay }); $('[data-do=undo]').hidden = !past.length; $('[data-do=day] use').setAttribute('href', room.day ? '#i-moon' : '#i-sun'); }
+function show(stay = true) { if (!studio) return; studio.show(room, { stay }); $('[data-do=undo]').hidden = !past.length; $('[data-do=day] use').setAttribute('href', room.day ? '#i-moon' : '#i-sun'); $('[data-do=day]').setAttribute('aria-label', room.day ? 'Show it in the evening' : 'Show it by day'); }
 const snapshot = () => JSON.stringify({ set: room.set, items: room.items, keep: room.keep, now: room.now, hung: room.hung ?? [] });
 function change(action) { past.push(snapshot()); if (past.length > 60) past.shift(); action(); changed(); }
 function changed() { room.edited = Date.now(); show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }

@@ -124,3 +124,8 @@ dialog:focus-visible { outline: none; } dialog [data-do=addInspo] { position: st
   .strip[data-of="hang"] { flex: 0 1 auto !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); align-content: start; } .strip[data-of="hang"] .look { width: auto; align-content: start; } .strip[data-of="hang"] .look :is(svg, .as) { width: 100%; height: auto; aspect-ratio: 132/91; }
   .strip[data-of="hang"] .look span { font-size: 13px; padding-inline: 2px; white-space: normal; } .schemes { flex-wrap: wrap; overflow: visible; padding-top: 8px; }
 }
+/* With a mouse, buttons that are only a picture say what they do. */
+@media (hover: hover) and (pointer: fine) {
+  :is(.top, .zoom) .round { position: relative; } :is(.top, .zoom) .round::after { content: attr(aria-label); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); padding: 7px 12px; border-radius: 10px; background: #1c1714; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; }
+  :is(.top, .zoom) .round:is(:hover, :focus-visible)::after { opacity: 1; } .top .round:last-child::after { left: auto; right: 0; transform: none; } .top .round:first-child::after { left: 0; transform: none; } .zoom .round::after { top: 50%; left: auto; right: calc(100% + 8px); transform: translateY(-50%); }
+}

@@ -30,6 +30,7 @@ export class Studio {
     this.room = room;
     this.scene = build(room);
     this.painter.setScene(this.scene, Studio.quality);
+    this.ring = roundTheRoom(room);
     if (moved) { this.spots = standpoints(room); this.stand(0); }
     this.told = false; this.pick = -1; this.picked = 0; this.dirty = true;
     if (!this.running) { this.running = true; requestAnimationFrame(this.frame); }
@@ -45,7 +46,8 @@ export class Studio {
   /** Turns to a spot on a wall if it is near the edge of the view or out of it. Zoomed out, all of the room shows anyway. */
   lookAt(wall, along, z) {
     if (this.out) return; const [x, y] = onWall(this.room, wall, along, 0), { eye, fov } = this.camera(), wide = Math.atan(Math.tan(fov * Math.PI / 360) * this.canvas.width / this.canvas.height);
-    const turn = Math.atan2(Math.sin(Math.atan2(y - eye[1], x - eye[0]) - this.yaw), Math.cos(Math.atan2(y - eye[1], x - eye[0]) - this.yaw)), up = Math.atan2(z - eye[2], Math.hypot(x - eye[0], y - eye[1])) - this.pitch;
+    let turn = turned(Math.atan2(y - eye[1], x - eye[0]) - this.yaw); const up = Math.atan2(z - eye[2], Math.hypot(x - eye[0], y - eye[1])) - this.pitch;
+    if (Math.abs(turn) > wide * 0.45) for (let i = 0; i < 24; i++) { const e = this.eyeAt(this.yaw + turn); turn += 0.4 * turned(Math.atan2(y - e[1], x - e[0]) - this.yaw - turn); } // the eye moves along while turning
     const by = Math.abs(turn) > wide * 0.45 ? turn - Math.sign(turn) * wide * 0.15 : 0, tilt = up > 0.25 ? up - 0.2 : up < -0.45 ? up + 0.4 : 0; if (!by && !tilt) return;
     const start = performance.now(); let done = 0; const step = () => { const t = Math.min(1, (performance.now() - start) / 500), e = t * t * (3 - 2 * t); if (this.fingers.size) return; this.turnBy(by * (e - done), tilt * (e - done)); done = e; if (t < 1) requestAnimationFrame(step); }; step();
   }
@@ -53,8 +55,14 @@ export class Studio {
   turnBy(x, y) { this.yaw += x; this.pitch = clamp(this.pitch + y, -1.2, 0.9); this.dirty = true; }
   next() { this.stand(this.spot + 1); }
 
+  /** Where the eye is when looking some way. It starts from the spot chosen, and moves round as the view turns, so that every wall is seen from across the room. */
+  eyeAt(yaw) {
+    const s = this.spots[this.spot], from = this.ring(s.yaw), to = this.ring(yaw), t = Math.max(0, 1 - Math.abs(turned(yaw - s.yaw)) / 1.2), k = t * t * (3 - 2 * t);
+    return [to[0] + (s.eye[0] - from[0]) * k, to[1] + (s.eye[1] - from[1]) * k, s.eye[2]];
+  }
+
   camera() {
-    const s = this.spots[this.spot], aspect = this.canvas.width / this.canvas.height, half = (a) => Math.tan(a * Math.PI / 360);
+    const at = this.eyeAt(this.yaw), aspect = this.canvas.width / this.canvas.height, half = (a) => Math.tan(a * Math.PI / 360);
     // Wide enough to take in the room, also when the picture is tall and narrow. `part` is the share of the canvas's height it is for.
     const closer = Math.max(1, this.zoom), q = this.out, lens = (a) => half(a) * (1 - q) + half(56) * q;
     const depth = (part, most) => part / 2 / Math.min(lens(84) / closer / (aspect / part), lens(most) / closer, half(104));
@@ -62,10 +70,10 @@ export class Studio {
     const above = 1 - Math.min(0.8, this.under / (this.canvas.clientHeight || 1)), t = this.free * this.free * (3 - 2 * this.free), near = depth(above, 86), far = above < 1 ? depth(1, 98) : near;
     const f = near * (far / near) ** t, middle = (above + (1 - above) * t) / 2, fov = 2 * Math.atan(0.5 / f) * 180 / Math.PI;
     const pitch = Math.max(-1.4, this.pitch - 0.35 * q), c = Math.cos(pitch), dir = [Math.cos(this.yaw) * c, Math.sin(this.yaw) * c, Math.sin(pitch)], shift = 1 - 2 * middle;
-    if (!q) return { eye: s.eye, dir, fov, shift };
+    if (!q) return { eye: at, dir, fov, shift };
     // Zoomed out past what fits from inside: step back out of the room and look round it, until all of it is in view.
     const { w, d, h } = this.room.size, back = q * Math.hypot(w, d, h) / 2 / Math.sin(Math.atan(Math.min(aspect / 2, middle) / f));
-    const eye = [w / 2, d / 2, h * 0.42].map((v, k) => s.eye[k] + (v - s.eye[k]) * q - dir[k] * back); eye[2] = Math.max(10, eye[2]);
+    const eye = [w / 2, d / 2, h * 0.42].map((v, k) => at[k] + (v - at[k]) * q - dir[k] * back); eye[2] = Math.max(10, eye[2]);
     let hide = 0; // furniture right in front of the eye
     this.room.items.forEach((i, n) => { const b = footprint(i); for (let r = 0; n < 31 && r <= 30; r += 5) { const p = eye.map((v, k) => v + dir[k] * r); if (p[0] > b.x0 - 5 && p[0] < b.x1 + 5 && p[1] > b.y0 - 5 && p[1] < b.y1 + 5 && p[2] < i.h + 5) hide |= 1 << n; } });
     return { eye, dir, fov, shift, open: true, hide };
@@ -168,6 +176,21 @@ export class Studio {
 Studio.mapSize = 1280; Studio.quality = 0.9; try { Studio.quality = +localStorage.roomQuality || 0.9; } catch { /* private window */ } Studio.dots = 1.5e6;
 
 const FARTHEST = 0.35;
+const turned = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** For each way of looking, the place farthest back that still has the middle of the room straight ahead: `yaw` to [x, y]. Tall furniture is kept behind the eye. */
+export function roundTheRoom(room) {
+  const { w, d } = room.size, m = 12, N = 120, tall = room.items.filter((i) => i.kind !== 'bed' && i.kind !== 'tv' && i.h > 48).map((i) => footprint(i));
+  const raw = Array.from({ length: N }, (_, n) => {
+    const a = n / N * 2 * Math.PI, x = -Math.cos(a), y = -Math.sin(a); let far = Math.min((w / 2 - m) / Math.max(1e-6, Math.abs(x)), (d / 2 - m) / Math.max(1e-6, Math.abs(y)));
+    for (let r = far; r > 0; r -= 2) { const p = [w / 2 + x * r, d / 2 + y * r]; if (r > far * 0.45 && tall.some((f) => p[0] > f.x0 - 5 && p[0] < f.x1 + 5 && p[1] > f.y0 - 5 && p[1] < f.y1 + 5)) far = r - 2; }
+    return far;
+  });
+  // Evened out, so that turning glides past corners and furniture.
+  const near = (n, k) => raw[(n + k + N) % N], W = 5, around = Array.from({ length: 2 * W + 1 }, (_, k) => k - W);
+  const low = raw.map((_, n) => Math.min(...around.map((k) => near(n, k)))), even = low.map((_, n) => around.reduce((t, k) => t + low[(n + k + N) % N], 0) / around.length);
+  return (yaw) => { const q = ((yaw / (2 * Math.PI)) % 1 + 1) % 1 * N, i = Math.floor(q) % N, t = q - Math.floor(q), r = even[i] * (1 - t) + even[(i + 1) % N] * t; return [w / 2 - Math.cos(yaw) * r, d / 2 - Math.sin(yaw) * r]; };
+}
 
 /** Good places to stand, best first: across from the head of the bed, on the side that shows the curtains too. */
 function standpoints(room) {
