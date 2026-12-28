@@ -199,3 +199,9 @@ test('every way of covering a window wall draws in any color, by day and in the 
     assert.doesNotMatch(JSON.stringify(shopping(room)), /undefined|NaN/);
   }
 });
+
+test('every scanned surface is there, kept for use without a signal, and known to the materials that ask for it', async () => {
+  const { SCANNED } = await import('../src/room/textures.js'), sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  for (const name of [...Object.keys(SCANNED), 'garden']) { assert.ok(readFileSync(new URL(`../assets/${name}.webp`, import.meta.url)).length > 10000, name); assert.ok(sw.includes(`'${name}'`), name); }
+  for (let s = 1; s <= 12; s++) for (const m of build(anyRoom(s).room).materials) assert.ok(!m.scan || m.scan in SCANNED, m.scan);
+});

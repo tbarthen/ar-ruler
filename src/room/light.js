@@ -2,25 +2,37 @@
 // Light is found by sending many tiny lights round the room: from every lamp, and from the places that
 // lamplight lands on. Each adds what it can see to a light map. The camera then moves freely at no cost,
 // and the picture settles from rough to soft within a few seconds after a change.
-import { LAYER, SIZE, patterns } from './textures.js';
+import { LAYER, SCAN, SCANNED, SIZE, patterns, scans } from './textures.js';
 
-export const FLAG = { metal: 1, cutout: 2, mirror: 4, paper: 8, art: 16, sky: 32 };
+export const FLAG = { metal: 1, cutout: 2, mirror: 4, paper: 8, art: 16, sky: 32, lampshade: 64 };
 const TILE = 256, NEAR = 0.4, FAR = 700;
 const A = (FAR + NEAR) / (FAR - NEAR), B = -2 * FAR * NEAR / (FAR - NEAR);
 
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow;
 `;
-const MATERIAL = `
-uniform sampler2D uMats; uniform sampler2DArray uPatterns; uniform sampler2D uPaper, uArt;
-struct Look { vec3 colour; float height, rough, bump, sheen, glow; int flags; };
+const MATERIAL = `const float CREASE = ${SCANNED.crease}.;
+uniform sampler2D uMats; uniform sampler2DArray uPatterns, uScans; uniform sampler2D uPaper, uArt;
+struct Look { vec3 colour; float height, rough, bump, sheen, glow; int flags; vec2 tilt; bool gap; };
 Look look(int m, vec2 uv) {
   vec4 a = texelFetch(uMats, ivec2(0, m), 0), b = texelFetch(uMats, ivec2(1, m), 0), c = texelFetch(uMats, ivec2(2, m), 0), d = texelFetch(uMats, ivec2(3, m), 0);
   int flags = int(d.w);
   vec4 t = (flags & ${FLAG.paper}) != 0 ? texture(uPaper, uv / 48.) : texture(uPatterns, vec3(uv / b.w, a.w));
   vec3 col = mix(mix(a.rgb, b.rgb, t.g), c.rgb, t.a) * t.r * 1.992;
   if ((flags & ${FLAG.art}) != 0) col = texture(uArt, uv).rgb;
-  return Look(col, t.b, c.w, d.y, d.z, d.x, flags);
+  // A scanned surface: how light each spot is, which way it tilts, and how much of the second colour it takes, or how tall its pile is.
+  vec4 e = texelFetch(uMats, ivec2(4, m), 0), f = texelFetch(uMats, ivec2(5, m), 0); vec2 tilt = vec2(0.); bool gap = false;
+  if (e.x > 0.) {
+    vec4 q = texture(uScans, vec3(uv / e.y, e.x - 1.)); tilt = (q.gb - .502) * e.z; float light = mix(1., q.r * 1.992, f.z);
+    if (f.x > 0.) col = mix(a.rgb, b.rgb, q.a);
+    if (f.y > 0.) { gap = q.a < f.y - .02; light *= .5 + .62 * f.y + .25 * q.a; }
+    col *= light;
+  }
+  if (e.w > 0.) { // creases, laid twice over so that they never seem to repeat
+    vec4 q = texture(uScans, vec3(uv / 48., CREASE)), z = texture(uScans, vec3(mat2(.8, .6, -.6, .8) * uv / 71. + .37, CREASE));
+    tilt += ((q.gb - .502) + mat2(.8, -.6, .6, .8) * (z.gb - .502) * .8) * e.w; col *= mix(1., q.r * z.r * 3.968, min(e.w * .3, 1.) * .6);
+  }
+  return Look(col, t.b, c.w, d.y, d.z, d.x, flags, tilt, gap);
 }`;
 // Seen from outside, the walls between the eye and the room are left out, with what hangs on them, and so is anything right in front of the eye.
 const OPEN = `uniform vec3 uFromEye, uSize; uniform int uOpen, uHide;
@@ -42,15 +54,20 @@ const DRAW = `${HEAD}${MATERIAL}${OPEN}
 in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; out vec4 colour;
 uniform sampler2D uLight, uToward, uMirror; uniform samplerCube uProbe;
 uniform vec3 uEye, uRoom, uProbeAt; uniform vec2 uScreen; uniform vec4 uClip; uniform float uMean, uSky, uShine, uPicked; uniform int uPick;
+uniform mat4 uView; uniform sampler2D uDeep, uFloor, uGarden; uniform float uStill, uLens; uniform int uHeight;
+float spin(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+vec2 chance(float n) { return fract(vec2(spin(gl_FragCoord.xy + n * 5.7), spin(gl_FragCoord.yx + 47. + n * 11.3)) + (uStill + n * 7.) * vec2(.7548777, .5698403)); }
+float away(float z) { return 14400. / (2403. - (z * 2. - 1.) * 2397.); } // how far off the first thing seen there is
 float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 void main() {
   if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard;
   Look k = look(M, UV);
-  if ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2) discard;
+  if (k.gap || ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2)) discard;
   if ((k.flags & ${FLAG.mirror}) != 0) { colour = vec4(texture(uMirror, gl_FragCoord.xy / uScreen).rgb * .93, 1.); return; }
   if ((k.flags & ${FLAG.sky}) != 0) {
-    float h = UV.y; vec3 s = mix(vec3(.93, .95, .9), vec3(.55, .74, 1.), smoothstep(.1, 1., h));
-    float trees = smoothstep(.02, -.05, h - .34 - .05 * sin(UV.x * 9.) - .03 * sin(UV.x * 23. + 1.)); s = mix(s, vec3(.30, .42, .25), trees * .8);
+    // A garden, as far off as it looks: which part shows depends on where the eye is. Bright, the way a camera set for the room sees it.
+    vec3 o = normalize(P - uEye), out1 = -normalize(N); vec2 q = vec2(.5 + atan(dot(o, cross(out1, vec3(0., 0., 1.))), max(dot(o, out1), .001)) / 3.267, (asin(o.z) + .611) / 1.571);
+    vec3 s = texture(uGarden, clamp(q, .002, .998)).rgb; s = mix(s * 3.6, vec3(1.9, 2., 2.1), .05 + .4 * smoothstep(.36, .7, q.y));
     colour = vec4(s * uSky, 1.); return;
   }
   vec3 V = normalize(uEye - P), n = normalize(N);
@@ -62,10 +79,21 @@ void main() {
     g = normalize(abs(det) * n - grad + n * 1e-9);
     if (dot(g, n) < .2) g = normalize(g + n * .5);
   }
+  if (k.tilt != vec2(0.)) {
+    vec3 px = dFdx(P), py = dFdy(P), b1 = cross(py, n), b2 = cross(n, px); vec2 ux = dFdx(UV), uy = dFdy(UV);
+    vec3 T = b1 * ux.x + b2 * uy.x, B = b1 * ux.y + b2 * uy.y; float big = max(dot(T, T), dot(B, B));
+    if (big > 0.) { g = normalize(g + (T * k.tilt.x - B * k.tilt.y) / sqrt(big)); if (dot(g, V) < .05) g = normalize(g + V * (.05 - dot(g, V))); }
+  }
   vec3 E = texture(uLight, L).rgb; vec4 t = texture(uToward, L);
   vec3 toward = t.xyz / max(t.w, 1e-9); float focus = clamp(length(toward), 0., 1.); vec3 D = focus > .01 ? toward / focus : n;
   float shape = mix(1., clamp((max(dot(g, D), 0.) + .12) / (max(dot(n, D), 0.) + .12), 0., 1.9), focus * .92);
   E *= shape;
+  if (uStill > 0. && k.glow <= 0.) { // Where things touch: is something close by in the way of the light?
+    vec2 c = chance(0.); float a = c.x * 6.2832, up = sqrt(1. - c.y), out1 = sqrt(c.y); vec3 t1 = normalize(abs(n.z) < .9 ? cross(n, vec3(0., 0., 1.)) : cross(n, vec3(1., 0., 0.))), t2 = cross(n, t1), d = n * up + (t1 * cos(a) + t2 * sin(a)) * out1;
+    float start = chance(1.).x, dim = 0.;
+    for (int i = 0; i < 7; i++) { float q = (float(i) + start) / 7., far = .12 + 7. * q * q; vec4 h = uView * vec4(P + n * .12 + d * far, 1.); vec2 at = h.xy / h.w * .5 + .5; if (at.x < 0. || at.y < 0. || at.x > 1. || at.y > 1.) break; float seen = away(texture(uDeep, at).r); if (seen < h.w - .08 - far * .02 && seen > h.w - 5. - far) { dim = 1. - far / 9.; break; } }
+    E *= 1. - dim * .8;
+  }
   float facing = max(dot(g, V), 0.); bool metal = (k.flags & ${FLAG.metal}) != 0;
   vec3 col = metal ? vec3(0.) : k.colour * E;
   float gloss = 1. - k.rough;
@@ -77,12 +105,17 @@ void main() {
     vec3 F = F0 + (max(vec3(gloss), F0) - F0) * pow(1. - facing, 5.);
     float open = clamp(lum(E) / (uMean * .7 + 1e-9), .12, 1.);
     vec3 H = normalize(V + D); float a2 = pow(k.rough, 4.) + .0004, nh = max(dot(g, H), 0.), den = nh * nh * (a2 - 1.) + 1.;
-    col += mirror * F * open * (metal ? 1. : gloss * gloss * 1.6 + .1) + E * F * min(a2 / (den * den) * .06, 3.) * focus * (metal ? 1. : gloss);
+    vec3 shown = mirror * F * open * (metal ? 1. : gloss * gloss * 1.6 + .1);
+    if (uStill > 0. && P.z < .02 && n.z > .9 && k.rough < .7) { // the floor mirrors what stands on it, sharp where it touches and softer the higher up
+      vec2 at = gl_FragCoord.xy / uScreen, c = chance(2.); at -= g.xy * .012; float z = texture(uFloor, at).a, l = z / max(facing, .08), wide = k.rough * k.rough * 1.5 * sqrt(-log(1. - c.y * .96)) * l / (distance(uEye, P) + l) * uLens;
+      at += wide * vec2(cos(c.x * 6.2832) * uScreen.y / uScreen.x, sin(c.x * 6.2832) * 1.7); shown = min(texture(uFloor, clamp(at, .002, .998)).rgb, vec3(uMean * 14.)) * F * 1.15;
+    }
+    col += shown + E * F * min(a2 / (den * den) * .06, 3.) * focus * (metal ? 1. : gloss);
   }
-  col += k.sheen * E * mix(vec3(1.), k.colour * 3., .6) * pow(1. - facing, 3.) * .5;
-  if (k.glow > 0.) col = k.colour * k.glow * (.72 + .28 * facing);
+  col += k.sheen * E * mix(vec3(1.), k.colour * 3., .8) * pow(1. - max(dot(normalize(n * 2.5 + g), V), 0.), 3.) * .42;
+  if (k.glow > 0.) col = k.colour * k.glow * (.72 + .28 * facing) * ((k.flags & ${FLAG.lampshade}) != 0 ? .42 + .8 * exp(-pow((UV.y - 5.) / 4.2, 2.)) : 1.);
   if (O == uPick) col = mix(col, vec3(1., .82, .5) * uMean * 1.3, uPicked * (.16 + .5 * pow(1. - facing, 2.)));
-  colour = vec4(col, 1.);
+  colour = vec4(col, uHeight > 0 ? P.z : 1.);
 }`;
 
 const SHADOW_V = `${HEAD}
@@ -125,19 +158,25 @@ vec3 agx(vec3 v) {
   v = mat3(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104) * v;
   v = clamp((log2(max(v, 1e-10)) + 12.47393) / 16.5, 0., 1.); vec3 x2 = v * v, x4 = x2 * x2;
   v = 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + .4298 * x2 + .1191 * v - .00232;
-  v = pow(max(v, 0.), vec3(1.16)); v = mix(vec3(dot(v, vec3(.2126, .7152, .0722))), v, .92);
+  v = pow(max(v, 0.), vec3(1.22)); v = mix(vec3(dot(v, vec3(.2126, .7152, .0722))), v, .97);
   return clamp(mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116) * v, 0., 1.);
 }
 void main() {
-  vec3 s = mix(texture(uA, uv).rgb, texture(uB, uv).rgb, .075) * uWhite * uExposure;
+  vec3 s = mix(texture(uA, uv).rgb, texture(uB, uv).rgb, .055) * uWhite * uExposure;
   vec2 q = uv - .5; s *= 1. - dot(q, q) * .38;
   vec3 o = agx(s);
   float g = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + uTime) * 43758.5453); o += (g - .5) / 170.;
   c = vec4(o, 1.);
 }`;
 const CROSS = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uAmount; out vec4 c; void main() { c = vec4(texture(uA, uv).rgb, uAmount); }`;
+// A still picture gathers from many, each a hair's breadth apart. Bright dots count for less, so that edges beside lamps come out smooth.
+const GATHER = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uAmount, uFirst; out vec4 c; void main() { vec3 v = texture(uA, uv).rgb; c = vec4(v / (1. + uFirst * max(v.r, max(v.g, v.b))), uAmount); }`;
+const GATHERED = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uFirst; out vec4 c; void main() { vec3 v = texture(uA, uv).rgb; c = vec4(v / max(1e-4, 1. - uFirst * max(v.r, max(v.g, v.b))), 1.); }`;
 const PICK = `${HEAD}${MATERIAL}${OPEN} in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; out vec4 c; uniform vec4 uClip;
-void main() { if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard; Look k = look(M, UV); if ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2) discard; c = vec4(float(O) / 255., float(M) / 255., 0., 1.); }`;
+void main() { if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard; Look k = look(M, UV); if (k.gap || ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2)) discard; c = vec4(float(O) / 255., float(M) / 255., 0., 1.); }`;
+
+const DEEP = `${HEAD}${MATERIAL}${OPEN} in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O;
+void main() { if (leftOut(P, O)) discard; Look k = look(M, UV); if (k.gap || ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2)) discard; }`;
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const bright = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -170,11 +209,24 @@ export class Painter {
   }
 
   async load(progress) {
-    const gl = this.gl, data = await patterns(progress), n = Object.keys(LAYER).length;
+    const gl = this.gl, n = Object.keys(LAYER).length, count = Object.keys(SCANNED).length;
+    this.scans = this.texture(gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, gl.RGBA8, SCAN, SCAN, count);
+    this.garden = this.texture(gl.TEXTURE_2D, gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([190, 215, 235, 255]));
+    const [data] = await Promise.all([patterns(progress), this.outside(), scans((k, dots) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.scans); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, SCAN, SCAN, 1, gl.RGBA, gl.UNSIGNED_BYTE, dots); })]);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.scans); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); this.sharpen(gl.TEXTURE_2D_ARRAY);
     this.patterns = this.texture(gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, SIZE, SIZE, n);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, SIZE, SIZE, n, gl.RGBA, gl.UNSIGNED_BYTE, data);
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY); this.sharpen(gl.TEXTURE_2D_ARRAY);
+  }
+
+  /** What the window looks out on. Without it there is just sky. */
+  async outside() {
+    try {
+      const response = await fetch(new URL('../../assets/garden.webp', import.meta.url)); if (!response.ok) throw new Error(`garden: ${response.status}`);
+      const picture = await createImageBitmap(await response.blob(), { imageOrientation: 'flipY' }), gl = this.gl;
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.garden); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, picture); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); picture.close();
+    } catch (error) { console.warn(error); }
   }
 
   sharpen(kind) { const a = this.anisotropy; if (a) this.gl.texParameterf(kind, a.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, this.gl.getParameter(a.MAX_TEXTURE_MAX_ANISOTROPY_EXT))); }
@@ -249,9 +301,10 @@ export class Painter {
   }
 
   setMaterials(list) {
-    const gl = this.gl, d = new Float32Array(64 * 16);
-    list.forEach((m, i) => d.set([...m.colour, LAYER[m.pattern ?? 'plain'], ...(m.second ?? m.colour), m.scale ?? 48, ...(m.third ?? m.colour), m.rough ?? 0.85, m.glow ?? 0, m.bump ?? 0, m.sheen ?? 0, m.flags ?? 0], i * 16));
-    gl.bindTexture(gl.TEXTURE_2D, this.mats); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, 64, 0, gl.RGBA, gl.FLOAT, d);
+    const gl = this.gl, d = new Float32Array(64 * 24);
+    list.forEach((m, i) => d.set([...m.colour, LAYER[m.pattern ?? 'plain'], ...(m.second ?? m.colour), m.scale ?? 48, ...(m.third ?? m.colour), m.rough ?? 0.85, m.glow ?? 0, m.bump ?? 0, m.sheen ?? 0, m.flags ?? 0,
+      m.scan ? SCANNED[m.scan] + 1 : 0, m.size ?? 12, m.tilt ?? 1, m.crease ?? 0, m.mixes ? 1 : 0, m.pile ?? 0, m.stain ?? 1, 0], i * 24));
+    gl.bindTexture(gl.TEXTURE_2D, this.mats); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 6, 64, 0, gl.RGBA, gl.FLOAT, d);
     // What light bouncing off each one keeps.
     this.albedo = list.map((m) => m.colour.map((v, k) => Math.min(0.85, m.average?.[k] ?? v * 0.75 + (m.second?.[k] ?? v) * 0.25)));
   }
@@ -341,12 +394,12 @@ export class Painter {
     gl.disable(gl.BLEND);
   }
 
-  paint(view, eye, { screen, clip = [0, 0, 0, 1], shine = true, mirror = null, pick = -1, picked = 0, open = false, hide = 0 }) {
+  paint(view, eye, { screen, clip = [0, 0, 0, 1], shine = true, mirror = null, pick = -1, picked = 0, open = false, hide = 0, still = 0, lens = 1, heights = false }) {
     const gl = this.gl, s = this.scene, around = open ? [0.27, 0.18, 0.11].map((v) => v * this.mean) : [0, 0, 0];
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(...around, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
     this.use('draw', VERT, DRAW, {
       uFromEye: eye, uSize: s.size, uOpen: open ? 1 : 0, uHide: hide,
-      uView: view, uEye: eye, uMats: this.mats, uPatterns: this.patterns, uPaper: this.paper, uArt: this.art, uLight: this.shown.tex[0], uToward: this.shown.tex[1],
+      uView: view, uEye: eye, uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uStill: still, uLens: lens, uHeight: heights ? 1 : 0, uDeep: still ? this.deep.depth : this.pickTo.tex[0], uFloor: still ? this.floor.tex[0] : this.pickTo.tex[0], uGarden: this.garden, uPaper: this.paper, uArt: this.art, uLight: this.shown.tex[0], uToward: this.shown.tex[1],
       uMirror: mirror ?? this.pickTo.tex[0], uProbe: shine ? this.probe : this.blank, uShine: shine ? 1 : 0, uRoom: s.size, uProbeAt: this.probeAt ?? [1, 1, 1],
       uScreen: screen, uClip: clip, uMean: this.mean, uSky: (s.sky ?? 0) * this.mean, uPick: pick, uPicked: picked,
     });
@@ -370,7 +423,8 @@ export class Painter {
   sized(w, h) {
     if (this.out?.w === w && this.out.h === h) return;
     const gl = this.gl;
-    for (const t of [this.out, this.reflection, ...(this.glow ?? [])]) this.drop(t);
+    for (const t of [this.out, this.reflection, this.all, this.one, this.floor, ...(this.glow ?? [])]) this.drop(t);
+    if (this.deep) { gl.deleteTexture(this.deep.depth); gl.deleteFramebuffer(this.deep.fb); } this.deep = this.all = this.one = this.floor = null; this.stills = 0;
     if (this.many) { gl.deleteFramebuffer(this.many.fb); this.many.rb.forEach((r) => gl.deleteRenderbuffer(r)); }
     this.out = this.target(w, h); this.reflection = this.target(w >> 1, h >> 1, 1, gl.RGBA16F, true);
     this.glow = []; for (let i = 0, a = w >> 1, b = h >> 1; i < 5 && Math.min(a, b) > 8; i++, a >>= 1, b >>= 1) this.glow.push(this.target(a, b));
@@ -386,22 +440,54 @@ export class Painter {
     const gl = this.gl, s = this.scene; if (!s || this.lost || !this.rounds) return false;
     const w = this.canvas.width, h = this.canvas.height; this.sized(w, h);
     const view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift);
-    let mirror = null;
-    if (s.mirror && dot4(s.mirror, cam.eye) > 0 && !cam.clip) {
-      const flip = (v, full) => { const t = 2 * (s.mirror[0] * v[0] + s.mirror[1] * v[1] + s.mirror[2] * v[2] + (full ? s.mirror[3] : 0)); return v.map((q, k) => q - t * s.mirror[k]); };
-      this.onto(this.reflection);
-      this.paint(times(view, reflect(s.mirror)), flip(cam.eye, true), { screen: [w >> 1, h >> 1], clip: s.mirror });
-      mirror = this.reflection.tex[0];
-    }
+    const mirror = this.mirrored(view, cam);
     this.onto(this.many); this.paint(view, cam.eye, { screen: [w, h], mirror, pick, picked, clip: cam.clip, open: cam.open, hide: cam.hide });
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.many.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.out.fb); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    this.stills = 0; this.finish(exposure);
+    return true;
+  }
+  /** What the mirror on the wall shows. */
+  mirrored(view, cam, still = 0) {
+    const s = this.scene, { w, h } = this.reflection; if (!s.mirror || dot4(s.mirror, cam.eye) <= 0 || cam.clip) return null;
+    const flip = (v) => { const t = 2 * dot4(s.mirror, v); return v.map((q, k) => q - t * s.mirror[k]); };
+    this.onto(this.reflection); this.paint(times(view, reflect(s.mirror)), flip(cam.eye), { screen: [w, h], clip: s.mirror });
+    return this.reflection.tex[0];
+  }
+  /**
+   * One more picture for a view that has stopped moving, on top of the ones before: with smooth edges, true reflections in the floor,
+   * and shade where things touch. Call after render() with the same `cam`.
+   */
+  still(cam, { exposure = 1 } = {}) {
+    const gl = this.gl, s = this.scene, w = this.canvas.width, h = this.canvas.height; if (!s || this.lost || !this.out) return;
+    const view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift), rare = 0.35 / this.mean * (s.key ?? 0.22), lens = 0.5 / Math.tan(cam.fov * Math.PI / 360);
+    if (!this.stills) {
+      if (!this.all) {
+        this.all = this.target(w, h); this.one = this.target(w, h, 1, gl.RGBA16F, true); this.floor = this.target(w >> 1, h >> 1, 1, gl.RGBA16F, true);
+        this.deep = { w, h, depth: this.texture(gl.TEXTURE_2D, gl.NEAREST), fb: gl.createFramebuffer() }; gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.deep.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.deep.depth, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+      }
+      this.onto(this.deep); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
+      this.use('deep', VERT, DEEP, { uView: view, uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uPaper: this.paper, uArt: this.art, uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
+      gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, 0);
+      this.onto(this.all); gl.disable(gl.BLEND); this.use('gather', FULL, GATHER, { uA: this.out.tex[0], uAmount: 1, uFirst: rare }); this.full();
+    }
+    const n = ++this.stills, jolt = [(halton(n, 2) - 0.5) * 2 / w, (halton(n, 3) - 0.5) * 2 / h], now = times([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...jolt, 0, 1], view);
+    const under = [0, 0, 1, 0]; if (!cam.clip) { this.onto(this.floor); this.paint(times(now, reflect(under)), [cam.eye[0], cam.eye[1], -cam.eye[2]], { screen: [w >> 1, h >> 1], clip: [0, 0, 1, -0.02], heights: true }); }
+    const mirror = this.mirrored(now, cam);
+    this.onto(this.one); this.paint(now, cam.eye, { screen: [w, h], mirror, clip: cam.clip, open: cam.open, hide: cam.hide, still: n, lens });
+    this.onto(this.all); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); this.use('gather', FULL, GATHER, { uA: this.one.tex[0], uAmount: 1 / (n + 2), uFirst: rare }); this.full(); gl.disable(gl.BLEND);
+    this.onto(this.out); this.use('gathered', FULL, GATHERED, { uA: this.all.tex[0], uFirst: rare }); this.full();
+    this.finish(exposure);
+  }
+  /** Adds the glow round lamps, and turns light into colours for the screen. */
+  finish(exposure) {
+    const gl = this.gl, s = this.scene;
     let from = this.out;
     this.glow.forEach((g, i) => { this.onto(g); this.use('down', FULL, DOWN, { uA: from.tex[0], uFirst: i ? 0 : 0.05 / this.mean }); this.full(); from = g; });
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.glow.length - 1; i > 0; i--) { this.onto(this.glow[i - 1]); this.use('up', FULL, UP, { uA: this.glow[i].tex[0], uAmount: 0.75 }); this.full(); }
     gl.disable(gl.BLEND);
     this.onto(null); this.use('finish', FULL, FINISH, { uA: this.out.tex[0], uB: this.glow[0].tex[0], uExposure: (s.key ?? 0.22) * exposure / this.mean, uWhite: this.white, uTime: 0 }); this.full();
-    return true;
   }
 
   /** What is at a point of the screen (0..1 from the top left): { object, material }. */
@@ -410,7 +496,7 @@ export class Painter {
     const w = this.canvas.width, h = this.canvas.height, view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift);
     const zoom = [w, 0, 0, 0, 0, h, 0, 0, 0, 0, 1, 0, -(x * 2 - 1) * w, -(1 - y * 2) * h, 0, 1];
     this.onto(this.pickTo); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
-    this.use('pick', VERT, PICK, { uView: times(zoom, view), uMats: this.mats, uPatterns: this.patterns, uPaper: this.paper, uArt: this.art, uClip: cam.clip ?? [0, 0, 0, 1], uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
+    this.use('pick', VERT, PICK, { uView: times(zoom, view), uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uPaper: this.paper, uArt: this.art, uClip: cam.clip ?? [0, 0, 0, 1], uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
     gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, 0);
     const d = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
     return { object: d[0], material: d[1] };

@@ -7,6 +7,25 @@ export const SIZE = 512;
 const NAMES = ['plain', 'plaster', 'oak', 'grain', 'linen', 'velvet', 'pile', 'boucle', 'stripes', 'plaid', 'quilt', 'sprigs', 'weave', 'planks', 'ticking', 'leaf', 'cane'];
 export const LAYER = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 
+// Real surfaces, scanned (Poly Haven and ambientCG, both free for any use). Each file holds four grey pictures under one another:
+// how light, tilt to the right, tilt upwards, and how much of the second colour or how tall the pile. Colours are the material's own.
+const SCANS = ['linen', 'burlap', 'velvet', 'teddy', 'plaster', 'pile', 'wood', 'boards', 'planks', 'crease'];
+export const SCAN = 1024, SCANNED = Object.fromEntries(SCANS.map((n, i) => [n, i]));
+/** Fetches them all; `put(number, dots)` gets each one. One that can't be had is left plain, and the room still shows. */
+export async function scans(put) {
+  let turn = Promise.resolve(); // fetched together, unpacked one by one: that takes less memory
+  await Promise.all(SCANS.map(async (name, k) => {
+    const all = new Uint8Array(SCAN * SCAN * 4).fill(128); for (let i = 3; i < all.length; i += 4) all[i] = 255;
+    try {
+      const response = await fetch(new URL(`../../assets/${name}.webp`, import.meta.url)); if (!response.ok) throw new Error(`${name}: ${response.status}`);
+      const file = await response.blob(), before = turn; let done; turn = new Promise((r) => { done = r; }); await before;
+      try { const picture = await createImageBitmap(file, { colorSpaceConversion: 'none' }), c = new OffscreenCanvas(SCAN, SCAN * 4).getContext('2d', { willReadFrequently: true }); c.drawImage(picture, 0, 0); picture.close();
+      for (let part = 0; part < 4; part++) { const d = c.getImageData(0, part * SCAN, SCAN, SCAN).data; for (let i = 0; i < d.length; i += 4) all[i + part] = d[i]; } } finally { done(); }
+    } catch (error) { console.warn(error); }
+    put(k, all);
+  }));
+}
+
 /** Smooth noise that repeats after `px`×`py` cells. */
 function noise(px, py, seed) {
   const r = dice(seed), t = new Float32Array(px * py).map(() => r());

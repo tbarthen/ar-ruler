@@ -36,6 +36,9 @@ function ripple(seed) {
   return (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j); return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v; };
 }
 
+// Scanned surfaces at their true size: `size` is how many inches one scan covers, `tilt` how strongly its relief shows.
+const WOOD = { scan: 'wood', size: 39, mixes: true }, LINEN = { scan: 'linen', size: 10.7 }, TEDDY = { scan: 'teddy', size: 13.2, tilt: 1.6 }, WEAVE = { scan: 'burlap', size: 10.6, tilt: 1.2 }, PILE = { scan: 'pile', size: 38, tilt: 1.3 }, VELVET = { scan: 'velvet', size: 11.2, tilt: 1.5 };
+
 const cached = {};
 const once = (kind, key, make) => { if (cached[kind]?.key !== key) cached[kind] = { key, value: make() }; return cached[kind].value; };
 
@@ -74,25 +77,25 @@ export function build(room) {
   const wood = pick.wood, floor = pick.floor;
 
   // These three come first: the light tracer knows them as 0, 1 and 2.
-  const wall = mat('wall', () => ({ colour: wallColour, pattern: 'plaster', scale: 150, rough: 0.92, bump: 0.02 }));
+  const wall = mat('wall', () => ({ colour: wallColour, scan: 'plaster', size: 84, tilt: 0.3, stain: 0.18, rough: 0.92 }));
   const ceiling = mat('ceiling', () => ({ colour: pick.trim.match ? mixed(wallColour, [1, 1, 1], 0.06) : rgb('#efe9de'), rough: 0.95 }));
-  const ground = mat('floor', () => (floor.carpet ? { colour: rgb(floor.c), pattern: 'pile', scale: 24, rough: 0.95, bump: 0.25, sheen: 0.2 }
-    : { colour: rgb(floor.c), second: rgb(floor.c2), pattern: 'oak', scale: 54, rough: 0.34, bump: 0.02 }));
+  const ground = mat('floor', () => (floor.carpet ? { colour: rgb(floor.c), scan: 'pile', size: 30, tilt: 1.3, rough: 0.95, sheen: 0.2 }
+    : { colour: rgb(floor.c), second: rgb(floor.c2), scan: 'boards', size: 54, mixes: true, rough: 0.34 }));
   const trim = mat('trim', () => ({ colour: trimColour, rough: 0.5 }));
   const M = {
-    wood: () => mat('wood', () => ({ colour: rgb(wood.c), second: rgb(wood.c2), pattern: 'grain', scale: 40, rough: 0.36, bump: 0.01 })),
+    wood: () => mat('wood', () => ({ colour: rgb(wood.c), second: rgb(wood.c2), ...WOOD, rough: 0.36 })),
     nickel: () => mat('nickel', () => ({ colour: [0.75, 0.7, 0.63], rough: 0.28, flags: FLAG.metal })),
     brass: () => mat('brass', () => ({ colour: rgb('#c49a55'), rough: 0.3, flags: FLAG.metal })),
     black: () => mat('black', () => ({ colour: [0.02, 0.018, 0.016], rough: 0.45 })),
-    linen: () => mat('linen', () => ({ colour: rgb('#cdbb9d'), pattern: 'boucle', scale: 14, rough: 0.95, bump: 0.12, sheen: 0.3 })),
-    cream: () => mat('creamfabric', () => ({ colour: rgb('#e6dac5'), pattern: 'boucle', scale: 16, rough: 0.95, bump: 0.14, sheen: 0.35 })),
+    linen: () => mat('linen', () => ({ colour: rgb('#cdbb9d'), ...TEDDY, rough: 0.95, sheen: 0.3 })),
+    cream: () => mat('creamfabric', () => ({ colour: rgb('#e6dac5'), ...TEDDY, rough: 0.95, sheen: 0.35 })),
     ceramic: () => mat('ceramic', () => ({ colour: rgb('#e3d6c0'), pattern: 'plaster', scale: 30, rough: 0.6 })),
-    shade: () => mat('shade', () => ({ colour: [1, 0.8, 0.57], glow: day ? 0 : 1, rough: 0.9 })), // glow is set at the end
+    shade: () => mat('shade', () => ({ colour: [1, 0.8, 0.57], glow: day ? 0 : 1, rough: 0.9 })), drum: () => mat('drum', () => ({ colour: day ? rgb('#efe6d6') : [1, 0.64, 0.34], ...LINEN, tilt: 1.4, glow: day ? 0 : 0.8, rough: 0.95, flags: FLAG.lampshade })), // glow is set at the end
     bloom: () => mat('bloom', () => ({ colour: rgb('#f3e8d8'), rough: 0.9, sheen: 0.3 })),
     stem: () => mat('stem', () => ({ colour: rgb('#8a6b48'), rough: 0.9 })),
     leaf: () => mat('leaf', () => ({ colour: rgb('#5d7347'), pattern: 'leaf', scale: 6, rough: 0.55, sheen: 0.2 })),
     art: () => mat('art', () => ({ colour: rgb('#b9a68c'), flags: FLAG.art, rough: 0.7 })),
-    frame: () => mat('frame', () => ({ colour: rgb('#9a6d42'), second: rgb('#7d5431'), pattern: 'grain', scale: 30, rough: 0.5 })),
+    frame: () => mat('frame', () => ({ colour: rgb('#9a6d42'), second: rgb('#7d5431'), ...WOOD, rough: 0.5 })),
     mount: () => mat('mount', () => ({ colour: rgb('#f3eee3'), rough: 0.9 })),
     basket: () => mat('basket', () => ({ colour: rgb('#b08a55'), pattern: 'weave', scale: 9, rough: 0.9, bump: 0.12 })),
   };
@@ -112,12 +115,13 @@ export function build(room) {
     s.as({ object: O.trim }, () => s.quad([0, 0, H], [0, D, 0], [W, 0, 0], ceiling, { detail: 0.8 }));
   });
   const feature = pick.feature;
+  const front = (wall) => (feature.kind === 'slats' && bed && wall === headWall ? 1.2 : 0); // how far out from a wall pictures hang
   let paper = null;
   const featureMat = () => {
     const c = feature.c && rgb(feature.c), c2 = feature.c2 && rgb(feature.c2);
-    if (feature.kind === 'lime') return mat('feature', () => ({ colour: c, second: times(c, 0.8), pattern: 'plaster', scale: 110, rough: 0.95, bump: 0.05 }));
-    if (feature.kind === 'planks') return mat('feature', () => ({ colour: c, second: c2, pattern: 'planks', scale: 48, rough: 0.6, bump: 0.05 }));
-    if (feature.kind === 'slats') return mat('feature', () => ({ colour: c, second: c2, pattern: 'grain', scale: 44, rough: 0.55, bump: 0.02 }));
+    if (feature.kind === 'lime') return mat('feature', () => ({ colour: c, second: times(c, 0.8), pattern: 'plaster', scale: 110, scan: 'plaster', size: 78, tilt: 0.9, rough: 0.95 }));
+    if (feature.kind === 'planks') return mat('feature', () => ({ colour: c, second: c2, scan: 'planks', size: 48, mixes: true, rough: 0.6 }));
+    if (feature.kind === 'slats') return mat('feature', () => ({ colour: c, second: c2, ...WOOD, rough: 0.55 }));
     if (feature.kind === 'paper') { paper = once('paper', feature.paper, () => drawPaper(feature.paper)); return mat('feature', () => ({ colour: c, second: c2, third: rgb(feature.c3), flags: FLAG.paper, rough: 0.92, average: mixed(c, c2, 0.2) })); }
     return wall;
   };
@@ -195,9 +199,9 @@ export function build(room) {
   s.as({ object: O.curtains, finer: 1.15 }, () => {
     for (let k = 0; k < 4; k++) {
       const c = curtainOn(room, k); if (!c) continue;
-      const cloth = (name, colour, more) => mat(name, () => (cu.fabric === 'velvet' ? { colour: rgb(colour), pattern: 'velvet', scale: 40, rough: 0.9, sheen: 1.1 } : { colour: rgb(colour), pattern: 'linen', scale: 9, rough: 0.95, bump: 0.05, sheen: 0.25, ...more }));
+      const cloth = (name, colour, more) => mat(name, () => (cu.fabric === 'velvet' ? { colour: rgb(colour), ...VELVET, crease: 0.9, rough: 0.9, sheen: 1.1 } : { colour: rgb(colour), ...LINEN, tilt: 1.3, crease: 0.9, rough: 0.95, sheen: 0.25, ...more }));
       const lit = (name, colour) => mat(`${name}lit`, () => ({ colour: mixed(rgb(colour), [1, 1, 1], 0.45), glow: 1.5, rough: 0.95 })); // thin cloth or paper with the day behind it
-      const timber = () => mat('screen', () => ({ colour: rgb(cu.c), second: rgb(cu.c2 ?? cu.c), pattern: 'grain', scale: 40, rough: 0.5, bump: 0.01 }));
+      const timber = () => mat('screen', () => ({ colour: rgb(cu.c), second: rgb(cu.c2 ?? cu.c), ...WOOD, rough: 0.5 }));
       const m = cu.fabric === 'wood' ? timber() : cloth('curtain', cu.c), board = () => mat('board', () => ({ colour: pick.trim.match ? times(wallColour, 0.9) : trimColour, rough: 0.6 }));
       const wide = c.to - c.from, mid = (c.from + c.to) / 2, sash = room.openings.filter((o) => o.wall === k && o.kind === 'window').map((o) => [o.at - 1, o.at + o.width + 1]);
       const rolled = day ? Math.min(0.17, 20 / wide + 0.04) : 0.5; // how much of the wall each side takes
@@ -242,7 +246,7 @@ export function build(room) {
         wallBox(k, c.from - 0.6, c.to + 0.6, 0.2, 7.6, z, H - 0.6, m, { r: 1.1 });
         for (const e of [z + 0.5, H - 1.2]) { const p = onWall(room, k, c.from, 7.5), q = onWall(room, k, c.to, 7.5); s.tube([[...p, e], [...q, e]], 0.32, m, { n: 8 }); }
       } else if (cu.hang === 'panel') {
-        const weave = mat('grasscloth', () => ({ colour: rgb(cu.c), pattern: 'linen', scale: 20, rough: 0.95, bump: 0.16, sheen: 0.15 }));
+        const weave = mat('grasscloth', () => ({ colour: rgb(cu.c), ...WEAVE, rough: 0.95, sheen: 0.15 }));
         screens(25, false, (p, q, off) => { wallBox(k, p, q, off, off + 0.35, 1.4, H - 1.4, weave, { grain: 0 }); wallBox(k, p, q, off - 0.1, off + 0.6, 0.6, 2, M.wood(), { r: 0.15 }); });
       } else if (cu.hang === 'slat') {
         const back = mat('backing', () => ({ colour: times(rgb(cu.c2 ?? cu.c), 0.3), rough: 0.95 }));
@@ -253,7 +257,7 @@ export function build(room) {
           for (const [a, b] of [[0.6, 2.6], [H - 3.4, H - 1.6]]) wallBox(k, p, q, off, off + 1.1, a, b, m, { r: 0.12 });
         });
       } else if (cu.hang === 'shoji') {
-        const paper = mat('shojipaper', () => ({ colour: rgb('#eee5d2'), pattern: 'plaster', scale: 30, rough: 0.95, bump: 0.01 }));
+        const paper = mat('shojipaper', () => ({ colour: rgb('#eee5d2'), ...LINEN, stain: 0.5, tilt: 0.6, rough: 0.95 }));
         s.as({ casts: !day }, () => screens(35, true, (p, q, off, bright) => {
           const lo = 0.6, hi = H - 1.6, cols = 3, rows = 7, a = p + 1.7, b = q - 1.7;
           wallBox(k, p, q, off, off + 0.25, lo, hi, bright ? lit('paper', '#eee5d2') : paper);
@@ -305,13 +309,13 @@ export function build(room) {
     }
   }
   function pillow(w, { h, t, y, z, tilt, sag }, m, x, seed) {
-    const r = dice(seed), p = [r() * 6, r() * 6, r() * 6], c = Math.cos(tilt), q = Math.sin(tilt), yaw = (r() - 0.5) * 0.09, cy = Math.cos(yaw), sy = Math.sin(yaw), N = 14;
+    const r = dice(seed), p = [r() * 6, r() * 6, r() * 6], c = Math.cos(tilt), q = Math.sin(tilt), yaw = (r() - 0.5) * 0.09, cy = Math.cos(yaw), sy = Math.sin(yaw), N = 26;
     for (const side of [1, -1]) s.grid(N, N, (u, v) => {
       const a = Math.sin((u - 0.5) * Math.PI), b = Math.sin((v - 0.5) * Math.PI), e = Math.max(0, (1 - Math.abs(a) ** 3.2) * (1 - Math.abs(b) ** 3.2)) ** 0.55;
-      const wr = 0.1 * Math.sin(5 * a + p[0] + 3 * b) * Math.sin(4 * b + p[1]) + 0.05 * Math.sin(9 * a * b + p[2]);
+      const rim = Math.max(Math.abs(a), Math.abs(b)), along = Math.abs(a) > Math.abs(b) ? b : a, wr = 0.13 * Math.sin(3.2 * a + p[0] + 2 * b) * Math.sin(2.8 * b + p[1]) + 0.05 * Math.sin(8 * a * b + p[2]) + 0.07 * Math.sin(along * 21 + p[1] + 3 * Math.sin(along * 5 + p[0])) * smooth((rim - 0.55) / 0.3) * smooth((1 - rim) / 0.12);
       const px = a * w / 2 * (1 - 0.07 * (1 - b * b) * a ** 6), py = b * h / 2 * (1 - 0.09 * (1 - a * a) * b ** 6), pz = (tilt ? side * t / 2 : side > 0 ? t * 0.78 : -t * 0.22) * e * (1 + wr) - sag * (1 - e) ** 0.8, // lying down, its underside is nearly flat
         y1 = py * c - pz * q, z1 = py * q + pz * c;
-      return { p: [x + px * cy - y1 * sy, y + px * sy + y1 * cy, z + z1], uv: [px + 40, py + 40] };
+      return { p: [x + px * cy - y1 * sy, y + px * sy + y1 * cy, z + z1], uv: [px + 40 + seed * 17, py + 40 + seed * 29] };
     }, m, { side });
   }
   const FURNITURE = {
@@ -322,8 +326,8 @@ export function build(room) {
       s.box(-hw + 3.2, hw - 3.2, 0.4, 3.6, 17, item.h - 1.2, M.linen(), { r: 1.4 }); strip(-hw + 2, hw - 2, 0.6, 2.6, 13, 17.4, m, { r: 0.3 });
       const b = pick.bedding;
       s.as({ object: O.bedding, finer: 1.25 }, () => {
-        const plain = (name, c) => mat(name, () => ({ colour: rgb(c), pattern: 'linen', scale: 7, rough: 0.95, bump: 0.025, sheen: 0.2 }));
-        const cover = mat('duvet', () => ({ colour: rgb(b.c), second: b.c2 && rgb(b.c2), third: b.c3 && rgb(b.c3), pattern: b.pattern ?? 'linen', scale: b.scale ?? 7, rough: 0.95, bump: b.pattern === 'quilt' ? 0.5 : 0.025, sheen: 0.22 }));
+        const plain = (name, c) => mat(name, () => ({ colour: rgb(c), ...LINEN, crease: 3.4, rough: 0.95, sheen: 0.2 }));
+        const cover = mat('duvet', () => ({ colour: rgb(b.c), second: b.c2 && rgb(b.c2), third: b.c3 && rgb(b.c3), pattern: b.pattern, scale: b.scale ?? 7, ...LINEN, crease: b.pattern === 'quilt' ? 1 : 4.2, rough: 0.95, bump: b.pattern === 'quilt' ? 0.9 : 0, sheen: 0.22 }));
         s.box(-mw, mw, 3.8, long, rail, 23.6 + lift, plain('sheet', '#eee8dd'), { r: 2.4 });
         // The simulated duvet was laid on a bed 61 wide and 79 long. Its hanging edges keep their size; the middle stretches.
         const { nx, ny, at } = duvet, X = (x) => (Math.abs(x) < 26 ? x * (mw - 4.5) / 26 : Math.sign(x) * (mw - 30.5 + Math.abs(x))), Y = (y) => (y < 30 ? y : y > 76 ? y + long - 83 : 30 + (y - 30) * (long - 7 - 30) / 46);
@@ -339,8 +343,9 @@ export function build(room) {
           if (dj <= 0) return dj < -18 ? lies(i, j) : mix(lies(i, j), sideAt(right, di, j), near(dj));
           if (di <= 0) return di < -18 ? lies(i, j) : mix(lies(i, j), footAt(i, dj), near(di));
           const deep = Math.max(di, dj), t = dj / (di + dj), a = t * Math.PI / 2, side = sideAt(right, deep, ny - C), foot = footAt(right ? nx - C : C, deep), o = lies(right ? nx - C : C, ny - C), bend = Math.sin(2 * a), low = deep / C;
-          const q = Math.abs(side[0] - o[0]) * (1 - t) + (foot[1] - o[1]) * t + low ** 2 * bend * (0.9 * Math.cos(6 * a) + 0.5);
-          return [o[0] + (right ? 1 : -1) * Math.cos(a) * q, o[1] + Math.sin(a) * q, side[2] * (1 - t) + foot[2] * t - low ** 3 * 0.8 * bend];
+          const q = Math.abs(side[0] - o[0]) * (1 - t) + (foot[1] - o[1]) * t + low ** 2 * bend * (0.9 * Math.cos(6 * a) + 0.5), z = side[2] * (1 - t) + foot[2] * t - low ** 3 * 0.8 * bend;
+          const clear = Math.min((hw - 0.2 - Math.abs(o[0])) / Math.max(1e-6, Math.cos(a)), (d - 0.2 - o[1]) / Math.max(1e-6, Math.sin(a))), wide = q + Math.max(0, clear - q) * smooth((rail + 9 - z) / 9); // it hangs outside the corner of the bed
+          return [o[0] + (right ? 1 : -1) * Math.cos(a) * wide, o[1] + Math.sin(a) * wide, z];
         }, T = 1.5, clampI = (i) => Math.max(0, Math.min(nx, i)), clampJ = (j) => Math.max(0, Math.min(ny, j));
         const normal = (i, j) => { const a = spot(clampI(i - 1), j), c = spot(clampI(i + 1), j), e = spot(i, clampJ(j - 1)), f = spot(i, clampJ(j + 1)), u = c.map((v, q) => v - a[q]), g = f.map((v, q) => v - e[q]), n = [u[1] * g[2] - u[2] * g[1], u[2] * g[0] - u[0] * g[2], u[0] * g[1] - u[1] * g[0]], l = Math.hypot(...n) || 1; return n.map((v) => v / l); };
         const E = 3, soft = ripple(9), fine = ripple(23), thick = (i, j) => { const e = Math.min(i, nx - i, j, ny - j), full = Math.sqrt(1 - (1 - Math.min(1, e / 4)) ** 2 * 0.75); return full * (T + 1.5 * soft(i / 9, j / 9) + 0.55 * fine(i / 4.2 + j / 9, j / 3.6)); };
@@ -379,7 +384,7 @@ export function build(room) {
     chair({ w, d, h }) {
       const f = M.cream(), a = w / 2; s.box(-a + 4, a - 4, 4, d - 1, 9, 17.4, f, { r: 2.6 }); s.box(-a + 1.5, a - 1.5, 0, 8.5, 7, h, f, { r: 3.6 });
       for (const q of [-1, 1]) s.box(Math.min(q * a, q * (a - 5.6)), Math.max(q * a, q * (a - 5.6)), 1.5, d - 2, 7, 23, f, { r: 2.6 }); legs(w, d, 8.5, M.wood(), 4, 0.8);
-      pillow(16, PILLOWS.cushion, mat('cushion', () => ({ colour: rgb(pick.bedding.front), pattern: 'linen', scale: 7, rough: 0.95, sheen: 0.25 })), 0, 31);
+      pillow(16, PILLOWS.cushion, mat('cushion', () => ({ colour: rgb(pick.bedding.front), ...LINEN, crease: 3, rough: 0.95, sheen: 0.25 })), 0, 31);
     },
     bench({ w, d, h }) { s.box(-w / 2, w / 2, 0, d, h * 0.42, h, M.linen(), { r: 1.9 }); legs(w, d, h * 0.45, M.wood(), 2.6, 0.75); },
     tv({ w, h }) { const m = mat('screen', () => ({ colour: [0.008, 0.008, 0.01], rough: 0.12 })); s.box(-w / 2, w / 2, 0.3, 2.2, 38, 38 + h, m, { r: 0.3, light: false }); },
@@ -408,20 +413,22 @@ export function build(room) {
   // ---- rug ----
   if (!pick.rug.none) {
     const p = pick.rug, f = bed;
-    const m = mat('rug', () => ({ colour: rgb(p.c), pattern: p.pattern ?? 'pile', scale: p.pattern === 'weave' ? 12 : 20, rough: 0.98, bump: 0.32, sheen: 0.3 }));
+    const m = mat('rug', () => ({ colour: rgb(p.c), ...(p.pattern === 'weave' ? { ...WEAVE, size: 16, tilt: 1.6 } : p.pattern ? { pattern: p.pattern, scale: 20, bump: 0.32 } : PILE), rough: 0.98, sheen: 0.3 }));
     const { w, y0, y1, along: c } = rugPlace(room);
+    /** Tufts standing above a pile: thin layers, each with only what reaches that high. */
+    const tufts = (name, colour, x0, x1, a, b, z) => { if (p.pattern) return; s.as({ casts: false }, () => [0.3, 0.52, 0.72].forEach((q, k) => s.quad([x0, a, z + 0.13 * (k + 1)], [x1 - x0, 0, 0], [0, b - a, 0], mat(`${name}tuft${k}`, () => ({ colour: rgb(colour), ...PILE, pile: q, rough: 0.98, sheen: 0.3 })), { detail: 0.45, uv: (u, v) => [x0 + (x1 - x0) * u + 200, a + (b - a) * v + 200] }))); };
     s.as({ object: O.rug, finer: 1.2 }, () => {
       const put = () => {
-        if (p.round) { const R = Math.min(w, y1 - y0) / 2; s.lathe(0, (y0 + y1) / 2 + 6, [[R, 0.1], [R - 0.4, 0.7], [0, 0.7]], m, { n: 56 }); return; }
-        s.box(-w / 2, w / 2, y0, y1, 0, 0.6, m, { r: 0.3, skip: '-z', light: false }); s.block(-w / 2, w / 2, y0, y1, 0, 0.6, m);
-        if (p.edge) { const e = mat('edge', () => ({ colour: rgb(p.edge), pattern: 'pile', scale: 20, rough: 0.98, bump: 0.3, sheen: 0.2 })), i = 4, b = 1.7, x = w / 2 - i; for (const [a, q, g, z] of [[-x, x, y0 + i, y0 + i + b], [-x, x, y1 - i - b, y1 - i], [-x, -x + b, y0 + i + b, y1 - i - b], [x - b, x, y0 + i + b, y1 - i - b]]) s.quad([a, g, 0.66], [q - a, 0, 0], [0, z - g, 0], e); }
+        if (p.round) { const R = Math.min(w, y1 - y0) / 2; const y = (y0 + y1) / 2 + 6, q = R - 0.3; s.lathe(0, y, [[R, 0.05], [q, 0.7]], m, { n: 72, flat: true }); s.grid(24, 24, (u, v) => { const a = u * 2 - 1, b = v * 2 - 1, p = [a * Math.sqrt(1 - b * b / 2) * q, y + b * Math.sqrt(1 - a * a / 2) * q, 0.7]; return { p, uv: [p[0], p[1]], n: [0, 0, 1] }; }, m); return; }
+        s.box(-w / 2, w / 2, y0, y1, 0, 0.6, m, { r: 0.3, skip: '-z', light: false }); s.block(-w / 2, w / 2, y0, y1, 0, 0.6, m); tufts('rug', p.c, -w / 2, w / 2, y0, y1, 0.6);
+        if (p.edge) { const e = mat('edge', () => ({ colour: rgb(p.edge), ...PILE, rough: 0.98, sheen: 0.2 })), i = 4, b = 1.7, x = w / 2 - i; for (const [a, q, g, z] of [[-x, x, y0 + i, y0 + i + b], [-x, x, y1 - i - b, y1 - i], [-x, -x + b, y0 + i + b, y1 - i - b], [x - b, x, y0 + i + b, y1 - i - b]]) { s.quad([a, g, 1.0], [q - a, 0, 0], [0, z - g, 0], e); tufts('edge', p.edge, a, q, g, z, 0.92); } }
       };
       if (f) { const [x, y] = onWall(room, f.turn, c, 0); s.at(x, y, f.turn * 90, put); } else s.at(W / 2, 0, 0, put);
     });
   }
 
   // ---- lamps ----
-  function shade(x, y, z, r0, r1, h) { s.as({ casts: false }, () => { s.lathe(x, y, [[r0, z], [r1, z + h]], M.shade(), { n: 32, detail: 0.3 }); s.lathe(x, y, [[r1 - 0.1, z + h - 0.05], [r0 - 0.1, z + 0.05]], M.shade(), { n: 32, detail: 0.3 }); }); }
+  function shade(x, y, z, r0, r1, h) { s.as({ casts: false }, () => { const tall = [0, 1, 2, 3, 4].map((k) => [r0 + (r1 - r0) * k / 4, z + h * k / 4]); s.lathe(x, y, tall, M.drum(), { n: 40, detail: 0.3 }); s.lathe(x, y, tall.map(([a, b]) => [a - 0.12, b]).reverse(), M.drum(), { n: 40, detail: 0.3 }); for (const [a, b] of [tall[0], tall[4]]) s.lathe(x, y, [[a + 0.06, b - 0.16], [a + 0.12, b], [a + 0.06, b + 0.16]], M.drum(), { n: 40, detail: 0.3 }); }); }
   function glowAt(x, y, z, power, r = 1.8, colour = WARM) { if (day) return; const p = s.world([x, y, z]); lamps.push({ kind: 'ball', at: p, r, flux: times(colour, power), near: Math.max(9, r * r * 2) }); }
   function globe(x, y, z, r, power) { s.as({ casts: false }, () => s.ball(x, y, z, r, M.shade())); glowAt(x, y, z, power, r); }
   const lp = pick.lamps;
@@ -456,10 +463,10 @@ export function build(room) {
   const ar = pick.art;
   if (!ar.none && bed && !overBed(room)) {
     const over = room.openings.some((o) => o.wall === headWall && o.kind === 'window') && curtainOn(room, headWall);
-    if (!over) s.as({ object: O.art }, () => s.at(...onWall(room, headWall, horizontal(headWall) ? bed.x : bed.y, 0), headWall * 90, () => {
+    if (!over) s.as({ object: O.art }, () => s.at(...onWall(room, headWall, horizontal(headWall) ? bed.x : bed.y, front(headWall)), headWall * 90, () => {
       const zc = Math.min(H - 26, bed.h + 26);
       if (ar.kind === 'moon') {
-        const R = Math.min(17, bed.w * 0.27), m = mat('moon', () => ({ colour: rgb('#c79d66'), second: rgb('#a87c48'), pattern: 'grain', scale: 30, rough: 0.6 }));
+        const R = Math.min(17, bed.w * 0.27), m = mat('moon', () => ({ colour: rgb('#c79d66'), second: rgb('#a87c48'), ...WOOD, rough: 0.6 }));
         s.lathe(0, 0, [[R, 1.4], [R, 2.2], [R - 0.4, 2.6], [0, 2.6]], m, { n: 64, flat: true, tilt: ([x, y, z], dir) => (dir ? [-x, z, y] : [-x, z, y + zc]) });
         const c = s.world([0, 0.9, zc]), e = s.world([1, 0.9, zc]); if (!day) lamps.push({ kind: 'ring', at: c, r: R - 1.6, a: [e[0] - c[0], e[1] - c[1], 0], b: [0, 0, 1], flux: times([1, 0.7, 0.42], 2600), often: 5, near: 5 });
       } else {
@@ -474,7 +481,7 @@ export function build(room) {
   }
 
   // ---- what was picked for the other walls ----
-  for (const { place, idea, scheme } of up) for (const [n, p] of idea.pieces.entries()) s.as({ object: O.art }, () => s.at(...onWall(room, place.wall, p.at, 0), place.wall * 90, () => {
+  for (const { place, idea, scheme } of up) for (const [n, p] of idea.pieces.entries()) s.as({ object: O.art }, () => s.at(...onWall(room, place.wall, p.at, front(place.wall)), place.wall * 90, () => {
     const a = p.w / 2, b = p.h / 2, z = p.z, c = scheme.colors, border = (g, off, m) => { for (const [x0, x1, z0, z1] of [[-a, -a + g, z - b, z + b], [a - g, a, z - b, z + b], [-a + g, a - g, z - b, z - b + g], [-a + g, a - g, z + b - g, z + b]]) strip(x0, x1, off, off + 1.4, z0, z1, m, { r: 0.15 }); };
     if (p.ledge) { strip(-a, a, 0, 4, z - 0.8, z, M.wood(), { r: 0.15 }); strip(-a, a, 3.6, 4, z, z + 0.8, M.wood(), { r: 0.1 }); s.block(-a, a, 0, 4, z - 0.8, z, M.wood()); return; }
     if (idea.kind === 'mirror') {

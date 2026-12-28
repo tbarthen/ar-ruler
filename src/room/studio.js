@@ -92,7 +92,7 @@ export class Studio {
   frame = (time) => {
     if (!this.running) return;
     requestAnimationFrame(this.frame);
-    const p = this.painter; if (p.lost) return;
+    const p = this.painter; if (p.lost || this.busy) return;
     try {
       // As many tiny lights per frame as this phone can do smoothly.
       const took = time - (this.last ?? time); this.last = time;
@@ -101,7 +101,9 @@ export class Studio {
       if (p.bake(Math.round(holding ? Math.max(1, this.speed / 2) : this.speed)) && p.rounds > 1) this.dirty = true;
       if (this.picked > 0) { this.picked = Math.max(0, this.picked - took / 900); this.dirty = true; }
       if (this.free !== this.freed) { const by = Math.min(took, 50) / 260; this.free = this.free < this.freed ? Math.min(this.freed, this.free + by) : Math.max(this.freed, this.free - by); this.dirty = true; }
-      if (this.dirty && (p.rounds > 1 || p.settled)) { this.fit(); p.render(this.camera(), { pick: this.pick, picked: Math.min(1, this.picked * 1.6) }); this.dirty = false; }
+      if (this.dirty && (p.rounds > 1 || p.settled)) { this.fit(); p.render(this.camera(), { pick: this.pick, picked: Math.min(1, this.picked * 1.6) }); this.dirty = false; this.rest = time; }
+      // Nothing moves: the picture develops into a finer one.
+      else if (p.settled && !holding && this.picked === 0 && p.stills < Studio.stills && time - this.rest > 120) p.still(this.camera());
       if (p.settled && !this.told && this.picked === 0 && !holding) { this.told = true; this.on.onSettled?.(); }
     } catch (e) { this.running = false; console.error(e); this.on.onProblem?.(e); }
   };
@@ -149,15 +151,20 @@ export class Studio {
   highlight(object) { this.pick = object; this.picked = 1; this.dirty = true; }
   showSlot(slot) { this.highlight(SLOTS[slot].object); }
 
+  /** Draws a view in its finest form. */
+  async develop(cam, n) {
+    this.painter.render(cam);
+    for (let i = 0; i < Math.round(n * Math.min(1, Studio.quality * 1.2)); i++) { this.painter.still(cam); await new Promise((r) => setTimeout(r)); } // the app stays quick to answer meanwhile
+  }
   /** A picture of what is on screen, or of the room at a size asked for. */
   async picture({ width, height, quality = 0.92, type = 'image/jpeg' } = {}) {
     const c = this.canvas, w = c.width, h = c.height;
-    if (width) { c.width = width; c.height = height; }
-    const first = { ...this.camera() };
-    this.painter.render(first);
-    const blob = await new Promise((resolve) => c.toBlob(resolve, type, quality));
-    if (width) { c.width = w; c.height = h; this.painter.render(this.camera()); }
-    return blob;
+    this.busy = true;
+    try {
+      if (width) { c.width = width; c.height = height; }
+      await this.develop({ ...this.camera() }, 24);
+      return await new Promise((resolve) => c.toBlob(resolve, type, quality));
+    } finally { if (width) { c.width = w; c.height = h; } this.painter.render(this.camera()); this.busy = false; this.dirty = true; }
   }
   /** The room's small picture for the list: always as it looks when first opened, wherever the view is now. */
   async first() {
@@ -173,7 +180,7 @@ export class Studio {
     return out.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
   }
 }
-Studio.mapSize = 1280; Studio.quality = 0.9; try { Studio.quality = +localStorage.roomQuality || 0.9; } catch { /* private window */ } Studio.dots = 1.5e6;
+Studio.mapSize = 1280; Studio.quality = 0.9; try { Studio.quality = +localStorage.roomQuality || 0.9; } catch { /* private window */ } Studio.dots = 1.5e6; Studio.stills = Math.round(56 * Studio.quality);
 
 const FARTHEST = 0.35;
 const turned = (a) => Math.atan2(Math.sin(a), Math.cos(a));
