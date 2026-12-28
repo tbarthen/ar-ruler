@@ -42,11 +42,19 @@ bool leftOut(vec3 P, int O) {
 const VERT = `${HEAD}
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in vec2 uv; layout(location=3) in vec2 light; layout(location=4) in uvec4 tag;
 uniform mat4 uView; out vec3 P, N; centroid out vec2 UV, L; // centroid: never read beside a chart at an outline
- flat out int M; flat out int O;
-void main() { P = pos; N = nor; UV = uv; L = light; M = int(tag.x); O = int(tag.y); gl_Position = uView * vec4(pos, 1.); }`;
+ flat out int M; flat out int O; flat out int G;
+uniform vec4 uFromTo[8], uSpin[8]; // pieces being moved by hand: from x, y to x, y; their group and how far they turned
+void main() {
+  P = pos; N = nor; UV = uv; L = light; M = int(tag.x); O = int(tag.y); G = int(tag.z);
+  if (G > 0) for (int i = 0; i < 8; i++) if (int(uSpin[i].x) == G) {
+    mat2 r = mat2(uSpin[i].y, uSpin[i].z, -uSpin[i].z, uSpin[i].y); P.xy = r * (P.xy - uFromTo[i].xy) + uFromTo[i].zw; N.xy = r * N.xy; break;
+  }
+  gl_Position = uView * vec4(P, 1.);
+}`;
 
 const DRAW = `${HEAD}${MATERIAL}${OPEN}
-in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; out vec4 colour;
+in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; flat in int G; out vec4 colour;
+uniform vec4 uWas[4], uWarn[2]; // group, and how red or amber it glows
 uniform sampler2D uLight, uToward, uMirror; uniform samplerCube uProbe;
 uniform vec3 uEye, uRoom, uProbeAt; uniform vec2 uScreen; uniform vec4 uClip; uniform float uMean, uSky, uShine, uPicked; uniform int uPick;
 uniform mat4 uView; uniform sampler2D uDeep, uFloor, uGarden; uniform float uStill, uLens; uniform int uHeight;
@@ -78,7 +86,10 @@ void main() {
     vec3 T = b1 * ux.x + b2 * uy.x, B = b1 * ux.y + b2 * uy.y; float big = max(dot(T, T), dot(B, B));
     if (big > 0.) { g = normalize(g + (T * k.tilt.x - B * k.tilt.y) / sqrt(big)); if (dot(g, V) < .05) g = normalize(g + V * (.05 - dot(g, V))); }
   }
-  vec3 E = texture(uLight, L).rgb; vec4 t = texture(uToward, L);
+  vec3 E = texture(uLight, L).rgb;
+  for (int i = 0; i < 4; i++) if (uWas[i].z > uWas[i].x) { // no light was worked out for where a piece stood that is being moved
+    vec2 far = max(uWas[i].xy - P.xy, P.xy - uWas[i].zw); E = max(E, vec3(1., .84, .68) * uMean * .8 * smoothstep(9., 1., max(far.x, far.y)));
+  } vec4 t = texture(uToward, L);
   vec3 toward = t.xyz / max(t.w, 1e-9); float focus = clamp(length(toward), 0., 1.); vec3 D = focus > .01 ? toward / focus : n;
   float shape = mix(1., clamp((max(dot(g, D), 0.) + .12) / (max(dot(n, D), 0.) + .12), 0., 1.9), focus * .92);
   E *= shape;
@@ -109,6 +120,7 @@ void main() {
   col += k.sheen * E * mix(vec3(1.), k.colour * 3., .8) * pow(1. - max(dot(normalize(n * 2.5 + g), V), 0.), 3.) * .42;
   if (k.glow > 0.) col = k.colour * k.glow * (.72 + .28 * facing) * ((k.flags & ${FLAG.lampshade}) != 0 ? .42 + .8 * exp(-pow((UV.y - 5.) / 4.2, 2.)) : 1.);
   if (O == uPick) col = mix(col, vec3(1., .82, .5) * uMean * 1.3, uPicked * (.16 + .5 * pow(1. - facing, 2.)));
+  for (int i = 0; i < 2; i++) if (G > 0 && O != 5 && int(uWarn[i].x) == G) col = mix(col, vec3(1., uWarn[i].z, .05) * uMean * 1.6, uWarn[i].y * (.55 + .45 * pow(1. - facing, 2.)));
   colour = vec4(col, uHeight > 0 ? P.z : 1.);
 }`;
 
@@ -166,8 +178,8 @@ const CROSS = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uAmount; o
 // A still picture gathers from many, each a hair's breadth apart. Bright dots count for less, so that edges beside lamps come out smooth.
 const GATHER = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uAmount, uFirst; out vec4 c; void main() { vec3 v = texture(uA, uv).rgb; c = vec4(v / (1. + uFirst * max(v.r, max(v.g, v.b))), uAmount); }`;
 const GATHERED = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uFirst; out vec4 c; void main() { vec3 v = texture(uA, uv).rgb; c = vec4(v / max(1e-4, 1. - uFirst * max(v.r, max(v.g, v.b))), 1.); }`;
-const PICK = `${HEAD}${MATERIAL}${OPEN} in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; out vec4 c; uniform vec4 uClip;
-void main() { if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard; Look k = look(M, UV); if (k.gap || ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2)) discard; c = vec4(float(O) / 255., float(M) / 255., 0., 1.); }`;
+const PICK = `${HEAD}${MATERIAL}${OPEN} in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; flat in int G; out vec4 c; uniform vec4 uClip;
+void main() { if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard; Look k = look(M, UV); if (k.gap || ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2)) discard; c = vec4(float(O) / 255., float(M) / 255., float(G) / 255., 1.); }`;
 
 // How far off the first thing seen is, in inches: that keeps its precision on every phone, which a depth buffer does not.
 const DEEP = `${HEAD}${MATERIAL}${OPEN} in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O;
@@ -281,7 +293,7 @@ export class Painter {
    * `keep`: go on showing the old light until the new has taken shape.
    */
   setScene(scene, quality = 1) {
-    const gl = this.gl;
+    const gl = this.gl; this.shift();
     if (this.scene) { for (const b of this.scene.buffers) gl.deleteBuffer(b); gl.deleteVertexArray(this.scene.vao); }
     const { shape } = scene, vao = gl.createVertexArray(), buffers = [];
     gl.bindVertexArray(vao);
@@ -394,12 +406,24 @@ export class Painter {
     const gl = this.gl, s = this.scene, around = open ? [0.27, 0.18, 0.11].map((v) => v * this.mean) : [0, 0, 0];
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(...around, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
     this.use('draw', VERT, DRAW, {
+      ...this.shifted, 'uWarn[0]': this.warned, 'uWas[0]': this.were,
       uFromEye: eye, uSize: s.size, uOpen: open ? 1 : 0, uHide: hide,
       uView: view, uEye: eye, uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uStill: still, uLens: lens, uHeight: heights ? 1 : 0, uDeep: still ? this.deep.tex[0] : this.pickTo.tex[0], uFloor: still ? this.floor.tex[0] : this.pickTo.tex[0], uGarden: this.garden, uPaper: this.paper, uArt: this.art, uLight: this.shown.tex[0], uToward: this.shown.tex[1],
       uMirror: mirror ?? this.pickTo.tex[0], uProbe: shine ? this.probe : this.blank, uShine: shine ? 1 : 0, uRoom: s.size, uProbeAt: this.probeAt ?? [1, 1, 1],
       uScreen: screen, uClip: clip, uMean: this.mean, uSky: (s.sky ?? 0) * this.mean, uPick: pick, uPicked: picked,
     });
     gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, 0);
+  }
+
+  /**
+   * Shows furniture somewhere else than it was built, until the next scene: [{ group, from, to, turn, was }], `turn` in quarters, `was` the floor it covered.
+   * The light stays as it was. `warn`: up to two groups that glow, [{ group, red }], amber if not `red`.
+   */
+  shift(moves = [], warn = []) {
+    const ft = new Float32Array(32), spin = new Float32Array(32), glow = new Float32Array(8), was = new Float32Array(16);
+    moves.slice(0, 8).forEach(({ group, from, to, turn, was: f }, i) => { const a = turn * Math.PI / 2; if (f && i < 4) was.set([f.x0, f.y0, f.x1, f.y1], i * 4); ft.set([...from, ...to], i * 4); spin.set([group, Math.cos(a), Math.sin(a), 0], i * 4); });
+    warn.slice(0, 2).forEach(({ group, red }, i) => glow.set([group, red ? 0.5 : 0.2, red ? 0.1 : 0.55, 0], i * 4));
+    this.shifted = { 'uFromTo[0]': ft, 'uSpin[0]': spin }; this.warned = glow; this.were = was;
   }
 
   /** What shiny things reflect: the room as seen from its middle. */
@@ -462,7 +486,7 @@ export class Painter {
         this.deep = this.target(w, h, 1, gl.RGBA16F, true); gl.bindTexture(gl.TEXTURE_2D, this.deep.tex[0]); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       }
       this.onto(this.deep); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(6e4, 6e4, 6e4, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
-      this.use('deep', VERT, DEEP, { uView: view, uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uPaper: this.paper, uArt: this.art, uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
+      this.use('deep', VERT, DEEP, { ...this.shifted, uView: view, uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uPaper: this.paper, uArt: this.art, uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
       gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, 0);
       this.onto(this.all); gl.disable(gl.BLEND); this.use('gather', FULL, GATHER, { uA: this.out.tex[0], uAmount: 1, uFirst: rare }); this.full();
     }
@@ -491,10 +515,10 @@ export class Painter {
     const w = this.canvas.width, h = this.canvas.height, view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift);
     const zoom = [w, 0, 0, 0, 0, h, 0, 0, 0, 0, 1, 0, -(x * 2 - 1) * w, -(1 - y * 2) * h, 0, 1];
     this.onto(this.pickTo); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
-    this.use('pick', VERT, PICK, { uView: times(zoom, view), uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uPaper: this.paper, uArt: this.art, uClip: cam.clip ?? [0, 0, 0, 1], uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
+    this.use('pick', VERT, PICK, { ...this.shifted, uView: times(zoom, view), uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uPaper: this.paper, uArt: this.art, uClip: cam.clip ?? [0, 0, 0, 1], uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
     gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, 0);
     const d = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
-    return { object: d[0], material: d[1] };
+    return { object: d[0], material: d[1], group: d[2] };
   }
 }
 

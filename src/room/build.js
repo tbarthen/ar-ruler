@@ -2,13 +2,14 @@
 import { Shapes, dice, smooth } from './shapes.js';
 import { FLAG } from './light.js';
 import { ARTS, choice, rgb, SLOTS, PAINTS } from './style.js';
-import { hanging, overBed } from './wallart.js';
+import { hanging, lookArt } from './wallart.js';
 import { inksFrom } from './colors.js';
 import { onWall, wallLength, curtainOn, daylight, horizontal, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
 
 const O = Object.fromEntries(Object.entries(SLOTS).map(([k, v]) => [k, v.object]));
 export const ITEM = 20; // furniture item i is tagged ITEM + i
+export const HUNG = 200; // furniture item i, with all that goes along when it moves, is group i + 1; what hangs on the walls is group HUNG + n
 const WARM = [1, 0.79, 0.56], SOFT = [1, 0.85, 0.68], SKY = [0.86, 0.95, 1.12];
 const times = (c, k) => c.map((v) => v * k);
 const mixed = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -293,6 +294,7 @@ export function build(room) {
   });
 
   // ---- furniture ----
+  const goes = (item) => room.items.indexOf(item) + 1;
   function legs(w, d, h, m, inset = 2, size = 1) { for (const x of [-w / 2 + inset, w / 2 - inset]) for (const y of [inset, d - inset]) strip(x - size, x + size, y - size, y + size, 0, h, m, { grain: 2 }); }
   function drawers({ w, d, h }, rows, m) { // rows from the bottom: [share of height, number across]
     const foot = Math.min(4.5, h * 0.16), deep = d - 1.1;
@@ -411,7 +413,7 @@ export function build(room) {
   };
 
   room.items.forEach((item, index) => {
-    s.as({ object: ITEM + index }, () => s.at(item.x, item.y, item.turn * 90, () => FURNITURE[item.kind](item)));
+    s.as({ object: ITEM + index, group: index + 1 }, () => s.at(item.x, item.y, item.turn * 90, () => FURNITURE[item.kind](item)));
   });
 
   // ---- rug ----
@@ -421,7 +423,7 @@ export function build(room) {
     const { w, y0, y1, along: c } = rugPlace(room);
     /** Tufts standing above a pile: thin layers, each with only what reaches that high. */
     const tufts = (name, colour, x0, x1, a, b, z) => { if (p.pattern) return; s.as({ casts: false }, () => [0.3, 0.52, 0.72].forEach((q, k) => s.quad([x0, a, z + 0.13 * (k + 1)], [x1 - x0, 0, 0], [0, b - a, 0], mat(`${name}tuft${k}`, () => ({ colour: rgb(colour), ...PILE, pile: q, rough: 0.98, sheen: 0.3 })), { detail: 0.45, uv: (u, v) => [x0 + (x1 - x0) * u + 200, a + (b - a) * v + 200] }))); };
-    s.as({ object: O.rug, finer: 1.2 }, () => {
+    s.as({ object: O.rug, group: goes(bed), finer: 1.2 }, () => {
       const put = () => {
         if (p.round) { const R = Math.min(w, y1 - y0) / 2; const y = (y0 + y1) / 2 + 6, q = R - 0.3; s.lathe(0, y, [[R, 0.05], [q, 0.7]], m, { n: 72, flat: true }); s.grid(24, 24, (u, v) => { const a = u * 2 - 1, b = v * 2 - 1, p = [a * Math.sqrt(1 - b * b / 2) * q, y + b * Math.sqrt(1 - a * a / 2) * q, 0.7]; return { p, uv: [p[0], p[1]], n: [0, 0, 1] }; }, m); return; }
         s.box(-w / 2, w / 2, y0, y1, 0, 0.6, m, { r: 0.3, skip: '-z', light: false }); s.block(-w / 2, w / 2, y0, y1, 0, 0.6, m); tufts('rug', p.c, -w / 2, w / 2, y0, y1, 0.6);
@@ -439,13 +441,13 @@ export function build(room) {
   if (!lp.none && bed) {
     const stands = room.items.filter((i) => i.kind === 'nightstand'), base = () => mat('lampbase', () => ({ colour: rgb(lp.c), second: times(rgb(lp.c), 0.75), pattern: 'plaster', scale: 26, rough: lp.shiny ? 0.16 : 0.62 }));
     const spots = stands.length ? stands : [];
-    s.as({ object: O.lamps }, () => spots.forEach((n) => s.at(n.x, n.y, n.turn * 90, () => {
+    s.as({ object: O.lamps }, () => spots.forEach((n) => s.as({ group: goes(n) }, () => s.at(n.x, n.y, n.turn * 90, () => {
       const y = n.d * 0.5, z = n.h, k = 0.95;
       if (lp.kind === 'table') { s.lathe(0, y, [[0, z], [2.8 * k, z], [3 * k, z + 0.6], [4.4 * k, z + 3.6 * k], [4.8 * k, z + 6 * k], [4 * k, z + 9 * k], [2 * k, z + 11.4 * k], [1 * k, z + 12.6 * k], [0.8, z + 14 * k]], base(), { n: 36 }); shade(0, y, z + 13 * k, 7.6 * k, 5.6 * k, 10 * k); glowAt(0, y, z + 17.5 * k, 1500); }
       if (lp.kind === 'globe') { s.lathe(0, y, [[0, z], [2.6, z], [2.6, z + 0.7], [0, z + 0.7]], M.brass(), { n: 20 }); globe(0, y, z + 5.1, 4.6, 1350); }
       if (lp.kind === 'hang') { const q = z + 25; s.tube([[0, y, q + 3], [0, y, H]], 0.13, M.black(), { n: 5, detail: 0.2 }); s.lathe(0, y, [[1.1, q + 3.2], [1.1, q + 5], [0, q + 5.2]], M.brass(), { n: 16 }); globe(0, y, q, 3.7, 1350); }
       if (lp.kind === 'wall') { const q = z + 33; s.box(-1.5, 1.5, -0.4, 0.7, q - 4, q + 4, M.brass(), { r: 0.4, light: false }); s.tube([[0, 0.5, q], [0, 5, q]], 0.35, M.brass()); shade(0, 5.4, q - 4, 3.4, 3.4, 9); glowAt(0, 5.4, q + 0.5, 1250); }
-    })));
+    }))));
   }
   const cl = pick.light;
   if (!cl.none) {
@@ -465,9 +467,8 @@ export function build(room) {
 
   // ---- picture over the bed ----
   const ar = pick.art;
-  if (!ar.none && bed && !overBed(room)) {
-    const over = room.openings.some((o) => o.wall === headWall && o.kind === 'window') && curtainOn(room, headWall);
-    if (!over) s.as({ object: O.art }, () => s.at(...onWall(room, headWall, horizontal(headWall) ? bed.x : bed.y, front(headWall)), headWall * 90, () => {
+  if (lookArt(room)) {
+    s.as({ object: O.art, group: goes(bed) }, () => s.at(...onWall(room, headWall, horizontal(headWall) ? bed.x : bed.y, front(headWall)), headWall * 90, () => {
       const zc = Math.min(H - 26, bed.h + 26);
       if (ar.kind === 'moon') {
         const R = Math.min(17, bed.w * 0.27), m = mat('moon', () => ({ colour: rgb('#c79d66'), second: rgb('#a87c48'), ...WOOD, rough: 0.6 }));
@@ -485,7 +486,7 @@ export function build(room) {
   }
 
   // ---- what was picked for the other walls ----
-  for (const { place, idea, scheme } of up) for (const [n, p] of idea.pieces.entries()) s.as({ object: O.art }, () => s.at(...onWall(room, place.wall, p.at, front(place.wall)), place.wall * 90, () => {
+  for (const [k, { place, idea, scheme }] of up.entries()) for (const [n, p] of idea.pieces.entries()) s.as({ object: O.art, group: HUNG + k }, () => s.at(...onWall(room, place.wall, p.at, front(place.wall)), place.wall * 90, () => {
     const a = p.w / 2, b = p.h / 2, z = p.z, c = scheme.colors, border = (g, off, m) => { for (const [x0, x1, z0, z1] of [[-a, -a + g, z - b, z + b], [a - g, a, z - b, z + b], [-a + g, a - g, z - b, z - b + g], [-a + g, a - g, z + b - g, z + b]]) strip(x0, x1, off, off + 1.4, z0, z1, m, { r: 0.15 }); };
     if (p.ledge) { strip(-a, a, 0, 4, z - 0.8, z, M.wood(), { r: 0.15 }); strip(-a, a, 3.6, 4, z, z + 0.8, M.wood(), { r: 0.1 }); s.block(-a, a, 0, 4, z - 0.8, z, M.wood()); return; }
     if (idea.kind === 'mirror') {
@@ -514,12 +515,12 @@ export function build(room) {
 
   // ---- small things that make it lived in ----
   const stand = room.items.filter((i) => i.kind === 'nightstand');
-  if (stand[0]) s.as({ object: O.lamps }, () => s.at(stand[0].x, stand[0].y, stand[0].turn * 90, () => {
+  if (stand[0]) s.as({ object: O.lamps, group: goes(stand[0]) }, () => s.at(stand[0].x, stand[0].y, stand[0].turn * 90, () => {
     const { w, h: z } = stand[0], x = w / 2 - 4, y = 5, r = dice(3);
     s.lathe(x, y, [[0, z], [1.5, z], [2.2, z + 2], [1.8, z + 4.8], [0.95, z + 6.4], [1.15, z + 7.2]], M.ceramic(), { n: 20 });
     for (let k = 0; k < 8; k++) { const a = r() * 6.28, t = 0.12 + r() * 0.26, l = 8 + r() * 5, e = [x + Math.cos(a) * t * l, y + Math.abs(Math.sin(a)) * t * l, z + 7 + l]; s.tube([[x, y, z + 6.5], e], 0.06, M.stem(), { n: 4, detail: 0.2 }); for (let q = 0; q < 7; q++) { const f = 0.42 + q * 0.09; s.ball(x + (e[0] - x) * f + (r() - 0.5) * 1.1, y + (e[1] - y) * f + (r() - 0.5) * 1.1, z + 6.5 + (e[2] - z - 6.5) * f, 0.4, M.bloom(), { n: 6 }); } }
   }));
-  if (stand[1]) s.as({ object: O.lamps }, () => s.at(stand[1].x, stand[1].y, stand[1].turn * 90, () => {
+  if (stand[1]) s.as({ object: O.lamps, group: goes(stand[1]) }, () => s.at(stand[1].x, stand[1].y, stand[1].turn * 90, () => {
     const { w, d, h } = stand[1]; let z = h; [[7.4, 5.2, 1, '#8c6a4c'], [6.8, 4.9, 0.9, '#e3d8c4'], [6, 4.4, 0.8, pick.bedding.front]].forEach(([a, b, t, c], i) => { const x = w / 2 - 5 + i * 0.2; strip(x - a / 2, x + a / 2, d - b - 1 + i * 0.2, d - 1 - i * 0.1, z, z + t, mat(`book${c}`, () => ({ colour: rgb(c), rough: 0.75 })), { r: 0.08 }); z += t; });
   }));
 

@@ -4,10 +4,10 @@
 
 export class Shapes {
   constructor() {
-    this.pos = []; this.nor = []; this.uv = []; this.chartUv = []; this.mat = []; this.obj = []; this.chartOf = [];
+    this.pos = []; this.nor = []; this.uv = []; this.chartUv = []; this.mat = []; this.obj = []; this.chartOf = []; this.goes = [];
     this.index = []; this.charts = []; this.parts = []; this.blocks = [];
     this.turn = [1, 0, 0, 0]; // cos, sin, x, y
-    this.object = 0; this.casts = true; this.finer = 1;
+    this.object = 0; this.group = 0; this.casts = true; this.finer = 1;
   }
 
   /** Runs `make` with everything it builds turned by `degrees` and moved to x, y. */
@@ -18,12 +18,12 @@ export class Shapes {
     this.turn = old;
   }
 
-  /** Tags what `make` builds: `object` is what a tap finds; `casts` whether it blocks light; `finer` light map detail. */
-  as({ object = this.object, casts = this.casts, finer = this.finer }, make) {
-    const old = [this.object, this.casts, this.finer];
-    [this.object, this.casts, this.finer] = [object, casts, finer];
+  /** Tags what `make` builds: `object` is what a tap finds; `casts` whether it blocks light; `finer` light map detail; what has the same `group` can be moved as one. */
+  as({ object = this.object, group = this.group, casts = this.casts, finer = this.finer }, make) {
+    const old = [this.object, this.group, this.casts, this.finer];
+    [this.object, this.group, this.casts, this.finer] = [object, group, casts, finer];
     make();
-    [this.object, this.casts, this.finer] = old;
+    [this.object, this.group, this.casts, this.finer] = old;
   }
 
   world([x, y, z]) { const [c, s, tx, ty] = this.turn; return [c * x - s * y + tx, s * x + c * y + ty, z]; }
@@ -61,7 +61,7 @@ export class Shapes {
       this.nor.push(c * n[0] - s * n[1], s * n[0] + c * n[1], n[2]);
       this.uv.push(...(g.uv ?? [i / nu * su, j / nv * sv]));
       this.chartUv.push(i / nu, j / nv);
-      this.mat.push(mat); this.obj.push(this.object); this.chartOf.push(chart);
+      this.mat.push(mat); this.obj.push(this.object); this.goes.push(this.group); this.chartOf.push(chart);
     }
     const start = this.index.length;
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
@@ -181,7 +181,7 @@ export class Shapes {
     }
     return {
       pos: new Float32Array(this.pos), nor: new Float32Array(this.nor), uv: new Float32Array(this.uv), light,
-      tag: new Uint8Array(this.mat.flatMap((m, i) => [m, this.obj[i], 0, 0])), index: new Uint32Array(this.index),
+      tag: new Uint8Array(this.mat.flatMap((m, i) => [m, this.obj[i], this.goes[i], 0])), index: new Uint32Array(this.index),
       parts: this.parts.map((p) => ({ ...p, ...this.bounds(p) })), blocks: this.blocks, density,
     };
   }

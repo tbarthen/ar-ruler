@@ -144,11 +144,11 @@ test('hanging things draw, and taking one down leaves the others', async () => {
 test('a tap finds the wall behind it, from inside and from outside the room', async () => {
   const { Studio } = await import('../src/room/studio.js'), { camera } = await import('../src/room/light.js'), room = { size: { w: 150, d: 130, h: 96 } }; let seen = 0;
   for (const [eye, dir] of [[[20, 20, 60], [0.7, 0.6, -0.2]], [[130, 30, 60], [-0.8, 0.3, 0.1]], [[75, 65, 50], [0.1, -1, 0]], [[-160, -140, 260], [0.65, 0.55, -0.5]]]) for (const shift of [0, 0.4]) {
-    const l = Math.hypot(...dir), cam = { eye, dir: dir.map((v) => v / l), fov: 70, shift }, view = camera(eye, cam.dir, [0, 0, 1], 70, 0.5, 3, shift), at = { camera: () => cam, room, canvas: { width: 400, height: 800 } };
+    const l = Math.hypot(...dir), cam = { eye, dir: dir.map((v) => v / l), fov: 70, shift }, view = camera(eye, cam.dir, [0, 0, 1], 70, 0.5, 3, shift), at = Object.assign(Object.create(Studio.prototype), { camera: () => cam, room, canvas: { width: 400, height: 800 } });
     for (let wall = 0; wall < 4; wall++) for (const along of [15, 60, 110]) for (const z of [20, 70]) {
       if (eye[0] < 0 && (wall === 0 || wall === 3)) continue; // the near walls are left out of the view from outside
       const p = [[along, 0, z], [150, along, z], [along, 130, z], [0, along, z]][wall], q = [0, 1, 3].map((k) => view[k] * p[0] + view[4 + k] * p[1] + view[8 + k] * p[2] + view[12 + k]); if (q[2] < 1 || Math.abs(q[0] / q[2]) > 1 || Math.abs(q[1] / q[2]) > 1) continue;
-      const got = Studio.prototype.wallAt.call(at, (q[0] / q[2] + 1) / 2, (1 - q[1] / q[2]) / 2); seen++; assert.equal(got.wall, wall); assert.ok(Math.abs(got.along - along) < 0.5, `${got.along} for ${along}`);
+      const got = at.wallAt((q[0] / q[2] + 1) / 2, (1 - q[1] / q[2]) / 2); seen++; const [sx, sy] = at.seen(p); assert.ok(Math.hypot(sx - (q[0] / q[2] + 1) / 2, sy - (1 - q[1] / q[2]) / 2) < 1e-3, 'and where it is in the picture'); assert.equal(got.wall, wall); assert.ok(Math.abs(got.along - along) < 0.5, `${got.along} for ${along}`);
     }
   }
   assert.ok(seen > 20, `${seen}`);
@@ -238,4 +238,42 @@ test('a wall goes where it is pulled, by finger and by mouse, on a phone and on 
 test('phones are told to read every picture finely, or walls get stripes', () => {
   const code = readFileSync(new URL('../src/room/light.js', import.meta.url), 'utf8'), head = code.slice(code.indexOf('const HEAD'), code.indexOf('const MATERIAL'));
   for (const kind of new Set([...code.matchAll(/uniform (sampler\w+)/g)].map((m) => m[1]))) assert.ok(head.includes(`precision highp ${kind};`), kind);
+});
+
+// ---- moving furniture ----
+/** A finger that goes anywhere, also off the floor. */
+const anywhere = (r, n) => [n(-10, r.size.w + 10), n(-10, r.size.d + 10)];
+test('in 200 made-up rooms, a move that is allowed never leaves anything where it cannot be, and no piece is ever lost', async () => {
+  const { carry, judge, setAside, bringBack, turned } = await import('../src/room/moving.js'); let ok = 0, no = 0, back = 0;
+  for (let s = 1; s <= 200; s++) {
+    const { room, n, pick } = anyRoom(s); if (!bedFits(room) || cannot(room).length) continue; room.set.art = 'sea'; room.hung = startWith(room); room.aside ??= []; const everyone = () => [...room.items, ...room.aside].map((i) => i.id).sort().join(), who = everyone(), sizes = new Map([...room.items, ...room.aside].map((i) => [i.id, i.kind === 'nightstand' ? 0 : i.w * i.d * i.h]));
+    const check = (what) => { assert.equal(everyone(), who, what); assert.deepEqual(cannot(room).map((t) => t.text), [], `${what} ${told(room)}`); assert.deepEqual(brute(room), [], `${what} ${told(room)}`); for (const i of [...room.items, ...room.aside]) if (sizes.get(i.id)) assert.equal(i.w * i.d * i.h, sizes.get(i.id)); };
+    for (let k = 0; k < 8; k++) {
+      const all = [...room.items, ...room.aside], i = pick(all), was = JSON.stringify(room), how = n(0, 5);
+      if (how < 4) { const next = carry(room, i.id, anywhere(room, n)), says = judge(room, next, i.id); assert.equal(JSON.stringify(room), was, 'only looked at'); if (says.no) { no++; continue; } ok++; Object.assign(room, next); check(`${i.kind} moved`); }
+      else if (how === 4) { Object.assign(room, setAside(room, i.id)); check('aside'); const next = bringBack(room, i.id); if (next) { back++; Object.assign(room, next); check(`${i.kind} back`); } }
+      else if (room.items.includes(i)) { const next = turned(room, i.id); if (next) { Object.assign(room, next); check(`${i.kind} turned`); } }
+    }
+  }
+  assert.ok(ok > 150 && no > 100 && back > 60, `${ok} ${no} ${back}`);
+});
+test('a picture that no longer fits is told before letting go, and comes back when there is room again', async () => {
+  const { carry, judge } = await import('../src/room/moving.js'), { pictures } = await import('../src/room/wallart.js');
+  const room = makeRoom({ size: { w: 170, d: 160, h: 96 }, openings: [], things: ['low', 'tall'], set: { ...NOW, ...LOOKS[0].set, art: 'none', feature: 'same' } }), at = (kind, x, y, turn) => Object.assign(room.items.find((i) => i.kind === kind), { x, y, turn });
+  at('bed', 85, 1, 0); at('low', 85, 159, 2); at('tall', 169, 130, 1); const place = places(room, 2).find((p) => p.item?.kind === 'low'); room.hung = hangUp(room, place, 'one');
+  const tall = room.items.find((i) => i.kind === 'tall'), low = room.items.find((i) => i.kind === 'low'), was = pictures(room); assert.equal(was.length, 1);
+  assert.deepEqual(judge(room, carry(room, tall.id, [150, 40]), tall.id).hung, []); const clear = { ...room, items: room.items.filter((i) => i !== low), aside: [low] }, had = pictures(clear); assert.equal(had.length, 1);
+  const next = carry(clear, tall.id, [85, 148]), says = judge(clear, next, tall.id); assert.equal(says.no, null); assert.equal(says.hung.length, 1); assert.match(says.hung[0].text, /smaller here|No room for the/); assert.deepEqual(pictures(room), was);
+});
+test('pieces left out are remembered with their size, and nothing else knows of them', async () => {
+  await loadDuvet(`data:application/octet-stream;base64,${readFileSync(new URL('../assets/duvet.bin', import.meta.url)).toString('base64')}`);
+  const { toLink, fromLink } = await import('../src/room/keep.js'), { shopping } = await import('../src/room/shopping.js'), { tipsFor } = await import('../src/room/tips.js'), { startingDesign } = await import('../src/room/plan.js'), { setAside } = await import('../src/room/moving.js');
+  const room = makeRoom({ size: { w: 170, d: 160, h: 96 }, openings: [{ kind: 'door', wall: 1, at: 100, width: 32, bottom: 0, top: 80 }], things: ['low', 'tall'], set: { ...NOW, ...LOOKS[0].set } }), tall = room.items.find((i) => i.kind === 'tall'); Object.assign(tall, { w: 47, h: 55, real: true }); room.hung = [];
+  const never = { ...room, items: room.items.filter((i) => i !== tall), aside: [] }; Object.assign(room, setAside(room, tall.id)); const say = (r) => JSON.stringify([shopping(r), tipsFor(r, null), tipsFor(r, 'rug'), troubles(r), arrange(r).map((l) => l.items), [0, 1, 2, 3].map((w) => places(r, w)), build(r).shape.pos.length]);
+  assert.equal(say(room), say(never));
+  room.saved = [{ id: 'v', name: 'V', set: room.set, items: room.items, aside: room.aside }]; room.base = { set: room.set, items: [...room.items, { ...tall, w: 42 }], hung: [] };
+  const { room: got } = await fromLink(await toLink(room)), real = got.aside[0]; assert.deepEqual([real.id, real.w, real.h, real.real], [tall.id, 47, 55, true]); assert.equal(got.saved[0].aside[0].w, 47); assert.ok(!got.items.some((i) => i.id === tall.id));
+  const start = startingDesign(got); assert.equal(start.items.find((i) => i.id === tall.id).w, 47, 'the starting design has it, at its real size'); assert.deepEqual(start.aside, []);
+  const later = startingDesign({ ...got, base: { set: room.set, items: room.items, hung: [] } }); assert.equal(later.aside[0].w, 47, 'a real piece the starting design never had is kept');
+  assert.deepEqual(checkRoom({ ...JSON.parse(JSON.stringify(got)), aside: [{ kind: 'nonsense' }, got.items[0], { kind: 'low', w: 1e9 }] }).aside.map((i) => [i.kind, i.w]), [['low', 120]], 'nothing odd, and nothing twice');
 });

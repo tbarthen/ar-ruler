@@ -343,6 +343,7 @@ export function makeRoom({ name = 'My room', size, openings = [], bed = 'queen',
   const items = [...(bed ? [makeBed(bed)] : []), ...things.map((k) => ({ ...makeItem(k), ...sizes[k] }))];
   const best = arrange(room, items)[0];
   room.checked = CHECKED;
+  room.aside = best?.left ?? [];
   room.items = best?.items ?? items.map((i) => ({ ...i, x: size.w / 2, y: 10, turn: 0 }));
   return room;
 }
@@ -353,11 +354,13 @@ export const makeBed = (bedSize) => ({ ...makeItem('bed'), bed: bedSize, w: BEDS
 export function startingDesign(room) {
   const { base } = room, r = { ...room, set: { ...base.set }, items: structuredClone(base.items), hung: structuredClone(base.hung) };
   for (const k of room.keep ?? []) if (room.now?.[k]) r.set[k] = room.now[k];
-  for (const i of room.items.filter((q) => q.real)) {
-    const was = r.items.find((q) => q.id === i.id); if (!was) { const spot = i.kind !== 'bed' && fitIn(r, { ...i }); if (spot) r.items.push(spot); continue; }
+  r.aside = structuredClone(base.aside ?? []); const out = room.aside ?? [];
+  for (const i of [...room.items, ...out].filter((q) => q.real)) { // a real piece is never lost: what has no place in this design is kept aside
+    const kept = r.aside.find((q) => q.id === i.id); if (kept) { Object.assign(kept, { w: i.w, d: i.d, h: i.h, real: true, ...(i.top ? { top: i.top } : {}), ...(i.bed ? { bed: i.bed } : {}) }); continue; }
+    const was = r.items.find((q) => q.id === i.id); if (!was) { const spot = i.kind !== 'bed' && !out.includes(i) && fitIn(r, { ...i }); if (spot) r.items.push(spot); else r.aside.push({ ...i }); continue; }
     if (!was.real || ['w', 'd', 'h', 'top'].some((k) => was[k] !== i[k])) r.items = giveSize(r, i.id, { w: i.w, d: i.d, h: i.h, ...(i.top ? { top: i.top } : {}) }).items;
   }
-  r.items = tidy(r)?.items ?? r.items; return { set: r.set, items: r.items, hung: r.hung };
+  r.items = tidy(r)?.items ?? r.items; return { set: r.set, items: r.items, aside: r.aside, hung: r.hung };
 }
 
 /** Goes up when the rules above change, so that rooms made before are looked over once. */
@@ -373,10 +376,11 @@ export function checkRoom(r) {
     const L = [2, 0].includes(o.wall) ? size.w : size.d, width = n(o.width, 10, L - 2, 32);
     return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}) };
   });
-  room.items = list(r.items).slice(0, 40).filter((i) => ITEMS[i?.kind]).map((i) => ({
+  const pieces = (l) => list(l).slice(0, 40).filter((i) => ITEMS[i?.kind]).map((i) => ({
     id: text(i.id, newId()), kind: i.kind, w: n(i.w, 6, 120, ITEMS[i.kind].w), d: n(i.d, 2, 120, ITEMS[i.kind].d), h: n(i.h, 4, 96, ITEMS[i.kind].h),
     x: n(i.x, 0, size.w, size.w / 2), y: n(i.y, 0, size.d, size.d / 2), turn: [0, 1, 2, 3].includes(i.turn) ? i.turn : 0, ...(i.kind === 'bed' ? { bed: BEDS[i.bed] ? i.bed : 'queen', ...(Number.isFinite(i.top) ? { top: n(i.top, 14, 42, 25) } : {}) } : {}), ...(i.real ? { real: true } : {}),
   }));
+  room.items = pieces(r.items); room.aside = pieces(r.aside).filter((i) => !room.items.some((q) => q.id === i.id)); // left out of the design, but not forgotten
   for (const [k, v] of Object.entries(r.set ?? {})) if (typeof v === 'string' && /^\w+$/.test(k)) room.set[k] = v.slice(0, 48);
   room.now = Object.fromEntries(Object.entries(r.now ?? {}).filter(([k, v]) => /^\w+$/.test(k) && typeof v === 'string').map(([k, v]) => [k, v.slice(0, 48)]));
   room.keep = list(r.keep).filter((k) => ['walls', 'floor', 'wood', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', 'trim'].includes(k));
@@ -384,9 +388,10 @@ export function checkRoom(r) {
   room.inspo = list(r.inspo).slice(0, 30).filter((i) => i && /^(room|bedding|curtains|rug|lamps|light|art|feature|walls|wood)$/.test(i.of)).map((i) => ({ id: text(i.id, newId()), of: i.of, by: ['color', 'feel', 'both'].includes(i.by) ? i.by : 'both', photo: !!i.photo, palette: list(i.palette).filter(color).slice(0, 6), url: typeof i.url === 'string' && /^https?:\/\//i.test(i.url) ? i.url.slice(0, 1000) : '' }));
   const hung = (v) => list(v).slice(0, 24).filter((h) => h && [0, 1, 2, 3].includes(h.wall) && /^[a-z]{2,8}$/.test(h.id)).map((h) => ({ wall: h.wall, at: n(h.at, 0, 480, 0), id: h.id, colors: ['match', 'quiet', 'bold'].includes(h.colors) ? h.colors : 'match' }));
   room.hung = hung(r.hung);
-  const design = (d) => ({ set: Object.fromEntries(Object.entries(d.set).filter(([k, v]) => /^\w+$/.test(k) && typeof v === 'string').map(([k, v]) => [k, v.slice(0, 48)])), items: checkRoom({ size, openings: [], items: d.items }).items, hung: hung(d.hung) });
+  const both = (d) => { const { items, aside } = checkRoom({ size, openings: [], items: d.items, aside: d.aside }); return { items, aside }; };
+  const design = (d) => ({ set: Object.fromEntries(Object.entries(d.set).filter(([k, v]) => /^\w+$/.test(k) && typeof v === 'string').map(([k, v]) => [k, v.slice(0, 48)])), ...both(d), hung: hung(d.hung) });
   if (r.base && typeof r.base.set === 'object' && r.base.set && Array.isArray(r.base.items)) room.base = design(r.base);
   const others = list(r.aka).filter((v) => typeof v === 'string').slice(0, 10); if (others.length) room.aka = others;
-  room.saved = list(r.saved).slice(0, 40).filter((s) => s && typeof s.set === 'object').map((s) => ({ id: text(s.id, newId()), name: text(s.name, 'Idea'), set: Object.fromEntries(Object.entries(s.set).filter(([, v]) => typeof v === 'string')), ...(s.items ? { items: checkRoom({ size, openings: [], items: s.items }).items } : {}), ...(s.hung ? { hung: hung(s.hung) } : {}) }));
+  room.saved = list(r.saved).slice(0, 40).filter((s) => s && typeof s.set === 'object').map((s) => ({ id: text(s.id, newId()), name: text(s.name, 'Idea'), set: Object.fromEntries(Object.entries(s.set).filter(([, v]) => typeof v === 'string')), ...(s.items ? both(s) : {}), ...(s.hung ? { hung: hung(s.hung) } : {}) }));
   return room;
 }

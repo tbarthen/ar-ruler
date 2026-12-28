@@ -202,6 +202,18 @@ export const hanging = (room) => picked(room).filter((o) => o.idea);
 export const hungAt = (room, place) => picked(room).find((o) => covers(o, place));
 /** Whether what was picked for the wall behind the bed takes the place of the picture that a look puts there. */
 export const overBed = (room) => picked(room).some((o) => o.place.item?.kind === 'bed');
+const CALLED = { frame: 'picture', mirror: 'mirror', cloth: 'wall hanging', lights: 'wall light', ledge: 'picture shelf' };
+/** Whether the picture that comes with a look hangs over the bed: not where a window is, or something picked. */
+export function lookArt(room) {
+  const bed = room.items.find((i) => i.kind === 'bed');
+  return !!bed && !choice('art', room.set.art).none && !overBed(room) && !(room.openings.some((o) => o.wall === bed.turn && o.kind === 'window') && curtainOn(room, bed.turn));
+}
+/** All that hangs on the walls, simply: [{ key, what, many, wall, at, W, T }], in the order of `hanging`. `key` stays the same when furniture moves. */
+export function pictures(room) {
+  const out = hanging(room).map(({ idea, pick }) => { const many = idea.pieces.length > 1 && idea.kind !== 'ledge'; return { key: `${pick.wall}.${pick.at}`, what: (CALLED[idea.kind] ?? 'picture') + (many ? 's' : ''), many, wall: pick.wall, at: idea.at, W: idea.W, T: idea.T }; });
+  if (lookArt(room)) { const bed = room.items.find((i) => i.kind === 'bed'); out.push({ key: 'bed', what: 'picture over the bed', many: false, wall: bed.turn, at: horizontal(bed.turn) ? bed.x : bed.y, W: Math.min(bed.w * 0.86, 62), T: 30 }); }
+  return out;
+}
 /** The room's picks with this one for a place, or without any if `id` is null. */
 export function hangUp(room, place, id, colors) {
   const old = hungAt(room, place), idea = id && hangIdeas(room, place).find((i) => i.id === id), gone = picked(room).filter((o) => o === old || o.pick === old?.pick || (idea?.whole && covers({ place, idea }, o.place))).map((o) => o.pick), rest = (room.hung ?? []).filter((p) => !gone.includes(p));

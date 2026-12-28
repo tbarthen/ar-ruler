@@ -1,19 +1,27 @@
-// The room from above, for moving things: drag furniture, doors and windows with a finger.
-import { INWARD, ITEMS, WALK, CURTAIN, curtains, feet, footprint, horizontal, onWall, overlap, troubles, wallLength, besideBed, curtainOn, spotAt } from './plan.js';
+// The room from above, for moving things: drag furniture, doors and windows with a finger. Beside it is a strip for what is out of the way.
+import { INWARD, ITEMS, WALK, CURTAIN, curtains, feet, footprint, horizontal, onWall, troubles, wallLength, curtainOn } from './plan.js';
+import { buzz, cannot, carry, judge, middle, setAside } from './moving.js';
+import { pictures } from './wallart.js';
 
 const NS = 'http://www.w3.org/2000/svg', M = 26; // margin round the room, in inches
 const el = (tag, at = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); e.append(...kids); return e; };
 const COLOUR = { bed: '#e9d9bd', nightstand: '#8a624a', tall: '#7a5340', low: '#7a5340', wide: '#7a5340', shelf: '#8a624a', desk: '#9a7050', chair: '#d8c4a4', bench: '#b9aa94', tv: '#3a322d', lamp: '#eacb8f', plant: '#8fa27a', petbed: '#dccbb0' };
 
 export class FloorPlan {
-  /** `onChange(done)`: things moved; `done` once let go. `onPick(thing)`: { item } or { opening } or null. */
-  constructor(svg, { onChange, onPick }) {
-    this.svg = svg; this.onChange = onChange; this.onPick = onPick; this.picked = null; this.view = { k: 1, x: 0, y: 0 }; this.fingers = new Map();
+  /** `onChange(done)`: things moved; `done` once let go. `onPick(thing)`: something else is picked. `strip`: where pieces can be put aside. */
+  constructor(svg, { onChange, onPick, strip }) {
+    this.svg = svg; this.side = strip; this.onChange = onChange; this.onPick = onPick; this.picked = null; this.view = { k: 1, x: 0, y: 0 }; this.fingers = new Map();
     svg.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY / 500), [e.clientX, e.clientY]); }, { passive: false });
     svg.addEventListener('pointerdown', this.down); svg.addEventListener('pointermove', this.move);
-    for (const e of ['pointerup', 'pointercancel']) svg.addEventListener(e, this.up);
+    for (const e of ['pointerup', 'pointercancel']) { svg.addEventListener(e, this.up); strip.addEventListener(e, this.up); }
+    strip.addEventListener('pointerdown', this.lift); strip.addEventListener('pointermove', this.move);
+    strip.addEventListener('click', (e) => { const b = e.target.closest('[data-off]'); if (b && !e.detail) this.choose(b.dataset.off); }); // from the keyboard
   }
-  show(room, picked = this.picked) { this.view = { k: 1, x: 0, y: 0 }; this.fingers.clear(); this.drag = null; this.room = room; this.picked = picked; this.draw(); }
+  /** `aside`: whether pieces can be put aside, for a room that is being rearranged. */
+  show(room, picked = this.picked, { aside = false } = {}) {
+    this.view = { k: 1, x: 0, y: 0 }; this.fingers.clear(); this.drag = this.says = this.from = this.note = null; this.ghost(null); this.room = room; this.picked = picked;
+    this.strip = aside ? this.side : null; this.side.hidden = !aside; if (aside) room.aside ??= []; this.draw();
+  }
   y(v) { return this.room.size.d - v; } // the screen's y goes down
 
   /** What part of the plan shows: `view` holds how close, and how far its middle is from the room's. */
@@ -30,7 +38,7 @@ export class FloorPlan {
   pan(x, y) { this.view.x += x; this.view.y += y; this.frame(); }
 
   draw() {
-    const { size: { w, d }, openings, items } = this.room, bad = this.bad = troubles(this.room), svg = this.svg;
+    const { size: { w, d }, openings, items } = this.room, bad = this.bad = this.says?.all ?? troubles(this.room), svg = this.svg;
     this.frame();
     const rect = (f, at) => el('rect', { x: f.x0, y: this.y(f.y1), width: Math.max(0, f.x1 - f.x0), height: Math.max(0, f.y1 - f.y0), ...at });
     const text = (x, y, s, at = {}) => { const t = el('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', ...at }); t.textContent = s; return t; };
@@ -50,7 +58,7 @@ export class FloorPlan {
     }
     // Small things are drawn last, so they stay within reach.
     for (const i of [...items].sort((a, b) => b.w * b.d - a.w * a.d)) {
-      const f = footprint(i), cx = (f.x0 + f.x1) / 2, cy = this.y((f.y0 + f.y1) / 2), wrong = bad.some((t) => t.kind !== 'tight' && t.items.includes(i.id)), g = el('g', { 'data-item': i.id, class: `item${this.picked === i.id ? ' picked' : ''}${wrong ? ' wrong' : ''}` });
+      const f = footprint(i), cx = (f.x0 + f.x1) / 2, cy = this.y((f.y0 + f.y1) / 2), wrong = bad.some((t) => cannot(t) && t.items.includes(i.id)), g = el('g', { 'data-item': i.id, class: `item${this.picked === i.id ? ' picked' : ''}${wrong ? ' wrong' : ''}` });
       g.append(rect(f, { rx: 2.5, fill: COLOUR[i.kind] }));
       const inner = (x0, x1, y0, y1, fill) => { const [ix, iy] = INWARD[i.turn], at = (u, v) => (ix ? [i.x + ix * v, i.y - ix * u] : [i.x + iy * u, i.y + iy * v]); g.append(rect(box(at(x0, y0), at(x1, y1)), { rx: 2, fill })); };
       if (i.kind === 'bed') { inner(-i.w / 2, i.w / 2, 0, 3.5, '#6f4a38'); inner(-i.w / 2 + 5, -2, 6, 20, '#fff9ee'); inner(2, i.w / 2 - 5, 6, 20, '#fff9ee'); inner(-i.w / 2 + 2, i.w / 2 - 2, 24, i.d - 2, '#d3bd98'); }
@@ -61,13 +69,28 @@ export class FloorPlan {
       if (Math.max(wide, tall) > 24 && Math.min(wide, tall) > 9) { const up = tall > wide * 1.3, words = i.kind === 'bed' ? [label] : label.length * 3.6 > Math.max(wide, tall) ? [label.split(' ').at(-1).replace(/^./, (c) => c.toUpperCase())] : [label]; g.append(text(cx, cy, words[0], { class: `name${['tall', 'low', 'wide', 'shelf', 'nightstand', 'desk', 'tv'].includes(i.kind) ? ' light' : ''}`, ...(up ? { transform: `rotate(-90 ${cx} ${cy})` } : {}) })); }
       out.push(g);
     }
+    if (this.strip) { // what hangs on the walls, and in red what will not fit as it was
+      const lost = this.says?.hung ?? [], show = [...pictures(this.room).filter((p) => !lost.some((q) => q.key === p.key)), ...lost];
+      for (const p of show) {
+        const a = onWall(this.room, p.wall, p.at - p.W / 2, -4.2), b = onWall(this.room, p.wall, p.at + p.W / 2, -0.8), mid = onWall(this.room, p.wall, p.at, -13), name = p.what.replace(' over the bed', '').replace(/^./, (c) => c.toUpperCase());
+        out.push(el('g', { class: `hung${p.text ? ' wrong' : ''}` }, rect(box(a, b), { rx: 1 }), text(mid[0], this.y(mid[1]), name, horizontal(p.wall) ? { class: 'tag' } : { class: 'tag', transform: `rotate(${p.wall === 1 ? 90 : -90} ${mid[0]} ${this.y(mid[1])})` })));
+      }
+    }
     for (const t of bad) if (t.place.x1 - t.place.x0 > 0.5 && t.place.y1 - t.place.y0 > 0.5) out.push(rect(t.place, { class: 'bad' }));
     // How far the picked thing is from what is beside it.
     const mine = items.find((i) => i.id === this.picked);
     if (mine) out.push(...this.gaps(mine).map(({ a, b, n, sure }) => { const mx = (a[0] + b[0]) / 2, my = this.y((a[1] + b[1]) / 2); return el('g', { class: `gap${n < WALK && n > 3 ? ' tight' : ''}` }, el('path', { d: `M${a[0]} ${this.y(a[1])}L${b[0]} ${this.y(b[1])}` }), el('rect', { x: mx - (sure ? 10 : 12), y: my - 5, width: sure ? 20 : 24, height: 10, rx: 5 }), text(mx, my + 0.4, (sure ? '' : '≈ ') + feet(n))); }));
-    else { out.push(text(w / 2, d + 16, feet(w), { class: 'size' }), text(w + 16, d / 2, feet(d), { class: 'size', transform: `rotate(90 ${w + 16} ${d / 2})` })); }
-    svg.replaceChildren(...out);
+    else { out.push(text(w / 2, d + 21, feet(w), { class: 'size' }), text(w + 21, d / 2, feet(d), { class: 'size', transform: `rotate(90 ${w + 21} ${d / 2})` })); }
+    svg.replaceChildren(...out); this.drawStrip();
   }
+  /** What stands aside, all to one scale. */
+  drawStrip() {
+    if (!this.strip || (this.drag?.moved && this.drag.out)) return; // while one is taken out, the strip stays as it is
+    const { aside } = this.room; this.strip.classList.toggle('empty', !aside.length);
+    this.strip.replaceChildren(...(aside.length ? aside.map((i) => { const b = document.createElement('button'); b.dataset.off = i.id; b.className = this.picked === i.id ? 'on' : ''; b.append(this.small(i), ITEMS[i.kind].name.replace(' on the wall', '').replace(' and chair', '')); return b; }) : ['Drag pieces here to set them aside']));
+    this.strip.classList.toggle('more', this.strip.scrollWidth > this.strip.clientWidth + 1 || this.strip.scrollHeight > this.strip.clientHeight + 1);
+  }
+  small(i, k = Math.min(60 / i.w, 38 / i.d, 1)) { return el('svg', { viewBox: `-1 -1 ${i.w + 2} ${i.d + 2}`, style: `width: ${Math.max(12, i.w * k)}px; height: ${Math.max(7, i.d * k)}px`, 'aria-hidden': true }, el('rect', { width: i.w, height: i.d, rx: 2.5, fill: COLOUR[i.kind], stroke: '#57463a', 'stroke-width': 1.5 }), ...(i.kind === 'bed' ? [el('rect', { x: 5, y: 6, width: i.w / 2 - 7, height: 14, rx: 2, fill: '#fff9ee' }), el('rect', { x: i.w / 2 + 2, y: 6, width: i.w / 2 - 7, height: 14, rx: 2, fill: '#fff9ee' }), el('rect', { x: 2, y: 24, width: i.w - 4, height: i.d - 26, rx: 2, fill: '#d3bd98' })] : [])); }
 
   /** Straight lines from each side to the nearest thing, curtain or wall, wherever along that side it is. `sure` if both sizes are real. */
   gaps(item) {
@@ -85,22 +108,33 @@ export class FloorPlan {
 
   at(e) { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(this.svg.getScreenCTM().inverse()); return [p.x, this.room.size.d - p.y]; }
   pinch() { const [a, b] = [...this.fingers.values()]; return { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], apart: Math.hypot(a[0] - b[0], a[1] - b[1]) }; }
+  /** The room as it is, to go back to. */
+  keep() { const { items, openings, aside = [] } = this.room; return structuredClone({ items, openings, aside }); }
   down = (e) => {
     this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (this.fingers.size === 2) { // a pinch: whatever the first finger was moving goes back
-      const g = this.drag; if (g?.moved) { Object.assign(this.room, structuredClone(g.before)); this.draw(); this.onChange(false); }
-      if (g?.was !== undefined && this.picked !== g.was) { this.picked = g.was; const i = this.room.items.find((x) => x.id === g.was), o = this.room.openings.find((x) => x.id === g.was); this.onPick(i ? { item: i } : o ? { opening: o } : null); this.draw(); }
+      const g = this.drag; if (g?.moved && !g.pan) { this.letGo(g.before); this.onChange(false); }
+      if (g?.was !== undefined && this.picked !== g.was) this.choose(g.was);
       this.drag = null; this.spread = this.pinch(); this.svg.setPointerCapture(e.pointerId); return;
     }
     if (!e.isPrimary) return;
-    const g = e.target.closest('[data-item],[data-opening]'), p = this.at(e);
-    if (!g) { this.svg.setPointerCapture(e.pointerId); this.drag = { pan: [e.clientX, e.clientY], from: p }; return; }
-    e.preventDefault(); this.svg.setPointerCapture(e.pointerId);
-    const item = this.room.items.find((i) => i.id === g.dataset.item), opening = this.room.openings.find((o) => o.id === g.dataset.opening), thing = item ?? opening;
-    const f = item && footprint(item);
-    this.drag = { item, opening, from: p, moved: false, was: this.picked, before: structuredClone({ items: this.room.items, openings: this.room.openings }), centre: f && [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2], start: opening && { at: opening.at } };
-    this.picked = thing.id; this.onPick(item ? { item } : { opening }); this.draw();
+    const g = e.target.closest('[data-item],[data-opening]'), p = this.at(e); this.svg.setPointerCapture(e.pointerId);
+    if (!g) { this.drag = { pan: [e.clientX, e.clientY], from: p }; return; }
+    e.preventDefault();
+    const item = this.room.items.find((i) => i.id === g.dataset.item), opening = this.room.openings.find((o) => o.id === g.dataset.opening);
+    this.drag = { id: item?.id, opening, from: p, moved: false, was: this.picked, before: this.keep(), centre: item && middle(item), turn: item?.turn, start: opening && { at: opening.at } };
+    this.choose((item ?? opening).id);
   };
+  /** Picking up a piece from the strip. */
+  lift = (e) => {
+    const b = e.target.closest('[data-off]'); if (!b || !e.isPrimary || this.fingers.size) return;
+    this.strip.setPointerCapture(e.pointerId); this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    this.drag = { id: b.dataset.off, out: true, at: [e.clientX, e.clientY], moved: false, was: this.picked, before: this.keep() }; this.choose(b.dataset.off);
+  };
+  choose(id) {
+    this.picked = id ?? null; this.note = null; const by = (l) => (l ?? []).find((q) => q.id === id), item = by(this.room.items), opening = by(this.room.openings), aside = by(this.room.aside);
+    this.onPick(item ? { item } : opening ? { opening } : aside ? { aside } : null); this.draw(); this.onChange(false);
+  }
   move = (e) => {
     if (this.fingers.has(e.pointerId)) this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
     if (this.fingers.size === 2 && this.spread) {
@@ -110,35 +144,44 @@ export class FloorPlan {
     const g = this.drag; if (!g || !e.isPrimary) return;
     const p = this.at(e);
     if (g.pan) { if (!g.moved && Math.hypot(e.clientX - g.pan[0], e.clientY - g.pan[1]) < 6) return; g.moved = true; this.pan(g.from[0] - p[0], p[1] - g.from[1]); return; }
-    const dx = p[0] - g.from[0], dy = p[1] - g.from[1];
-    if (!g.moved && Math.hypot(dx, dy) < 2.5) return;
+    if (!g.moved && (g.out ? Math.hypot(e.clientX - g.at[0], e.clientY - g.at[1]) < 6 : Math.hypot(p[0] - g.from[0], p[1] - g.from[1]) < 2.5)) return;
     g.moved = true;
-    if (g.item) this.place(g.item, [g.centre[0] + dx, g.centre[1] + dy]); else this.slide(g.opening, p, g);
+    if (g.id) this.haul(g, p, e); else this.slide(g.opening, p, g);
     this.draw(); this.onChange(false);
   };
+  /** Moves the piece in hand: over the floor, over the strip, or from the strip and not yet over the floor. */
+  haul(g, p, e) {
+    const { w, d } = this.room.size, near = (r, by) => e.clientX > r.left - by && e.clientX < r.right + by && e.clientY > r.top - by && e.clientY < r.bottom + by;
+    const over = !!this.strip && near(this.strip.getBoundingClientRect(), 4), off = g.out && (p[0] < -8 || p[1] < -8 || p[0] > w + 8 || p[1] > d + 8), from = { ...this.room, ...g.before }; this.from ??= from;
+    if (over || off) { Object.assign(this.room, over ? setAside(from, g.id) : { items: g.before.items, aside: g.before.aside }); this.says = null; }
+    else {
+      const next = carry(from, g.id, g.out ? p : [g.centre[0] + p[0] - g.from[0], g.centre[1] + p[1] - g.from[1]], g.turn), had = !!this.says?.hung.length;
+      Object.assign(this.room, next); g.turn = next.items.find((i) => i.id === g.id)?.turn; this.says = judge(this.from, next, g.id); if (this.says.hung.length && !had) buzz(35);
+    }
+    this.strip?.classList.toggle('over', over); this.ghost(g.out && (over || off) ? e : null);
+  }
+  /** A piece from the strip, following the finger until it is over the floor. */
+  ghost(e) {
+    if (!e) { this.shade?.remove(); this.shade = null; return; }
+    if (!this.shade) { this.shade = document.createElement('div'); this.shade.className = 'inHand'; this.shade.append(this.small(this.room.aside.find((i) => i.id === this.drag.id), this.svg.getScreenCTM().a)); document.body.append(this.shade); }
+    this.shade.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+  }
+  /** Ends a move, going back to how it was if `before` is given. */
+  letGo(before) { if (before) Object.assign(this.room, before); this.says = this.from = null; this.strip?.classList.remove('over'); this.ghost(null); this.draw(); }
   up = (e) => {
-    this.fingers.delete(e.pointerId); this.spread = null; const g = this.drag; this.drag = null;
-    if (g?.pan) { if (!g.moved && this.picked) { this.picked = null; this.onPick(null); this.draw(); } return; }
-    if (g?.moved) { this.draw(); this.onChange(true); }
+    this.fingers.delete(e.pointerId); this.spread = null; const g = this.drag; if (!g || !e.isPrimary) return; this.drag = null;
+    if (g.pan) { if (!g.moved && this.picked) this.choose(null); return; }
+    if (!g.moved) return;
+    const { says } = this, there = this.room.items.find((i) => i.id === g.id), lost = says && !says.no && this.room.aside.find((i) => i.id !== g.id && g.before.items.some((q) => q.id === i.id));
+    if (e.type === 'pointercancel') this.letGo(g.before);
+    else if (says?.no) { // it cannot stand there: back to where it was
+      this.letGo(g.before); this.note = { text: `${says.no.text}. It went back`, bad: true }; buzz(25, 50, 25);
+      const back = this.room.items.find((i) => i.id === g.id), a = there && middle(there), b = back && middle(back), el = [...this.svg.querySelectorAll('[data-item]')].find((q) => q.dataset.item === g.id);
+      if (a && b && el && !matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate([{ transform: `translate(${a[0] - b[0]}px, ${b[1] - a[1]}px)` }, { transform: 'none' }], { duration: 220, easing: 'ease-out' });
+    } else { this.letGo(); this.note = lost ? { text: `No room for the ${ITEMS[lost.kind].name.toLowerCase()} there, so it’s in the strip`, bad: false } : says?.hung.length ? { text: says.hung[0].after, bad: false } : null; }
+    if (g.id) this.onPick(); this.onChange(true);
   };
 
-  /** Puts a piece with its middle near `c`. Close to a wall it turns its back to it and stands against it. */
-  place(item, c) {
-    const room = this.room, { w, d } = room.size, was = item.turn;
-    const dist = [c[1], w - c[0], d - c[1], c[0]], near = [0, 1, 2, 3].sort((a, b) => (dist[a] - (a === was ? 5 : 0)) - (dist[b] - (b === was ? 5 : 0)))[0];
-    if (dist[near] < item.d / 2 + 15 || item.kind === 'tv') item.turn = near;
-    const h = horizontal(item.turn), L = wallLength(room, item.turn); let along = h ? c[0] : c[1];
-    if (item.kind === 'bed' && Math.abs(along - L / 2) < 3) along = L / 2; // easy to centre
-    let off = [c[1], w - c[0], d - c[1], c[0]][item.turn] - item.d / 2; if (off < 15 || item.kind === 'tv') off = 0; // against the wall
-    const stands = item.kind === 'bed' && room.items.some((i) => i.kind === 'nightstand');
-    [item.x, item.y] = spotAt(room, item, along, off);
-    if (stands) room.items = besideBed(room, room.items, { keepAll: true }); // nightstands go along with their bed
-  }
-  /** Stands a bed with its head against the wall it is turned to, with its nightstands. */
-  back(bed, along) {
-    const r = this.room; [bed.x, bed.y] = spotAt(r, bed, along, 0);
-    if (r.items.some((i) => i.kind === 'nightstand')) r.items = besideBed(r, r.items, { keepAll: true });
-  }
   slide(o, p, g) {
     const { w, d } = this.room.size, dist = [p[1], w - p[0], d - p[1], p[0]], near = dist.indexOf(Math.min(...dist));
     const L = wallLength(this.room, near), at = horizontal(near) ? p[0] : p[1];
@@ -148,5 +191,3 @@ export class FloorPlan {
   }
 }
 const box = (a, b) => ({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) });
-/** Whether anything keeps a piece from standing where it is. */
-export const clash = (room, item) => room.items.some((o) => o !== item && o.kind !== 'tv' && item.kind !== 'tv' && overlap(footprint(o), footprint(item)));

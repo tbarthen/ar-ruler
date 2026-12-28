@@ -28,8 +28,8 @@ export const deletePicture = (id) => run('pictures', 'readwrite', (s) => s.delet
 const squeeze = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 const round = (k, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 export async function toLink(room, kind = 'room') {
-  const { v, id, name, size, openings, items, set, now, keep, day, saved, edited, checked, decor, hung, base, aka } = room;
-  const text = JSON.stringify({ v, id, name, size, openings, items, set, now, keep, day, edited, checked, decor, hung, base, aka, saved: kind === 'pick' ? saved : saved.slice(0, 12) }, round);
+  const { v, id, name, size, openings, items, set, now, keep, day, saved, edited, checked, decor, hung, base, aka, aside } = room;
+  const text = JSON.stringify({ v, id, name, size, openings, items, set, now, keep, day, edited, checked, decor, hung, base, aka, ...(aside?.length ? { aside } : {}), saved: kind === 'pick' ? saved : saved.slice(0, 12) }, round);
   const data = await squeeze(new TextEncoder().encode(text), new CompressionStream('deflate-raw'));
   return `#${kind}=${btoa(String.fromCharCode(...data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 }

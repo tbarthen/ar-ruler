@@ -9,6 +9,7 @@ import { emptyInbox, findLink, inbox, readPhoto, siteOf, together } from './insp
 import { FloorPlan } from './floor.js';
 import { THIS, tipsFor } from './tips.js';
 import { shopping } from './shopping.js';
+import { bringBack as putBack, buzz, cannot, carry, middle, setAside, turned } from './moving.js';
 import { canScan, scan } from './scan.js';
 
 const $ = (q, root = document) => root.querySelector(q);
@@ -114,7 +115,7 @@ function useSize() {
   const r = inRoom(), i = r.items.find((q) => q.id === sizing.id), name = ITEMS[i.kind].name.toLowerCase(), got = giveSize(r, i.id, sizing.z);
   closeSheet(); const put = () => { r.items = got.items; };
   if (here === 'plan') { put(); redraw(); } else { change(put); picked = r.items.find((q) => q.id === i.id); drawPanel(); }
-  toast({ stay: `The ${name} is now its real size`, slide: `Now its real size. I moved the ${name} ${got.moved}″ so it fits`, wall: `At its real size it didn’t fit there, so the ${name} is in a new spot`, all: `Now its real size. I moved a few things so it all fits`, tight: `Now its real size. ${got.trouble}. Tap Move it to try other spots` }[got.how], got.how === 'stay' ? 3000 : 7000);
+  toast({ stay: `The ${name} is now its real size`, slide: `Now its real size. I moved the ${name} ${got.moved}″ so it fits`, wall: `At its real size it didn’t fit there, so the ${name} is in a new spot`, all: `Now its real size. I moved a few things so it all fits`, tight: `Now its real size. ${got.trouble}. Drag it somewhere else` }[got.how], got.how === 'stay' ? 3000 : 7000);
 }
 const begin = (more = {}) => { draft = { step: 0, name: 'My bedroom', size: { w: 144, d: 144, h: 96 }, openings: [], bed: 'queen', things: ['nightstand', 'nightstand', 'low'], sizes: {}, now: { ...NOW }, keep: ['walls', 'floor', 'wood'], items: [], set: {}, ...more }; };
 function ask(name) { draft.step = ORDER.indexOf(name); drawAsk(); go('ask'); $('#askBody').scrollTop = 0; }
@@ -129,7 +130,7 @@ async function finishAsking() {
   made.set = dress(made, { ...NOW, ...LOOKS[0].set }); if (made.set.floor === undefined) made.set.floor = now.floor;
   for (const k of ['floor', 'wood']) made.set[k] = now[k];
   draft = null; await open(made, true);
-  const left = things.length + 1 - made.items.length; if (left > 0) toast(`${left} thing${left > 1 ? 's don’t' : ' doesn’t'} fit well. Add ${left > 1 ? 'them' : 'it'} back under Move things`, 6000);
+  const left = things.length + 1 - made.items.length; if (left > 0) toast(`${left} thing${left > 1 ? 's don’t' : ' doesn’t'} fit well. ${left > 1 ? 'They’re' : 'It’s'} set aside under Rearrange`, 6000);
 }
 async function startScan() {
   let found; try { found = await scan($('#scan')); } catch (e) { console.error(e); return toast(e.name === 'NotAllowedError' ? 'The camera needs your OK. Tap Allow next time' : 'Scanning didn’t start. You can type the size instead', 6000); }
@@ -144,12 +145,12 @@ function putRight() {
   const t = tidy(room); if (!t) return false; past.push(snapshot()); room.items = t.items; room.edited = Date.now();
   if (t.moved) toast(`I moved the ${t.moved} so everything fits`, 7000); return true;
 }
-const asIs = (r) => JSON.stringify([Object.entries(r.set).sort(), r.items, r.hung ?? []]);
+const asIs = (r) => JSON.stringify([Object.entries(r.set).sort(), r.items, r.aside ?? [], r.hung ?? []]);
 /** A room always opens with its starting design. What was only being tried last time is one undo away; what was saved is under My versions. */
 function startOver(fresh) {
   const last = snapshot(), was = room.base && !room.guest && asIs(room), older = !fresh && !room.base;
   if (!room.guest && (room.decor ?? 0) < DECOR) { room.decor = DECOR; room.hung = startWith(room); }
-  room.base ??= { set: room.guest || fresh ? { ...room.set } : dress(room, { ...room.set, ...LOOKS[0].set }), items: structuredClone(room.items), hung: structuredClone(room.guest || fresh ? room.hung ?? [] : startWith(room)) };
+  room.base ??= { set: room.guest || fresh ? { ...room.set } : dress(room, { ...room.set, ...LOOKS[0].set }), items: structuredClone(room.items), aside: structuredClone(room.aside ?? []), hung: structuredClone(room.guest || fresh ? room.hung ?? [] : startWith(room)) };
   room.base = startingDesign(room); Object.assign(room, structuredClone(room.base)); if (older || (was && was !== asIs(room))) past.push(last);
   keep.saveRoom(room).catch(() => {});
 }
@@ -168,7 +169,7 @@ async function open(r, fresh) {
     $('#cover').classList.remove('gone');
     try {
       const { Studio } = await import('./studio.js');
-      const made = new Studio($('#view'), { onTap, onSettled: keepPicture, onProblem: trouble, onLook: slideAway });
+      const made = new Studio($('#view'), { onMove, onMoved, onTap, onSettled: keepPicture, onProblem: trouble, onLook: slideAway });
       await made.start((p) => { $('#cover b').style.width = `${Math.round(p * 100)}%`; });
       studio = made;
     } catch (e) { console.error(e); return trouble(e); }
@@ -181,7 +182,7 @@ async function open(r, fresh) {
 }
 function trouble() { $('#cover').classList.remove('gone'); $('#cover').innerHTML = '<p>Your phone stopped drawing the room.</p><button class="primary" onclick="location.reload()">Open it again</button>'; }
 function show(stay = true) { if (!studio) return; studio.show(room, { stay }); $('[data-do=undo]').hidden = !past.length; $('[data-do=day] use').setAttribute('href', room.day ? '#i-moon' : '#i-sun'); $('[data-do=day]').hidden = !daylight(room); $('[data-do=day]').setAttribute('aria-label', room.day ? 'Show it in the evening' : 'Show it by day'); }
-const snapshot = () => JSON.stringify({ set: room.set, items: room.items, keep: room.keep, now: room.now, hung: room.hung ?? [] });
+const snapshot = () => JSON.stringify({ set: room.set, items: room.items, aside: room.aside ?? [], keep: room.keep, now: room.now, hung: room.hung ?? [] });
 function change(action) { past.push(snapshot()); if (past.length > 60) past.shift(); action(); changed(); }
 function changed() { room.edited = Date.now(); show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }
 async function keepPicture() { const r = room; if (!starting()) return; try { if (studio?.painter.rounds) await keep.savePicture(r.id, await studio.first()); } catch { /* the old picture will do */ } }
@@ -189,6 +190,7 @@ const same = (a, b) => ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps
 const sets = () => [...(room.fresh ?? []).map((i, n) => ({ ...i, key: `fresh.${n}` })), ...LOOKS.map((l) => ({ name: l.name, set: l.set, key: `look.${l.id}` }))].map((l) => ({ ...l, set: dress(room, l.set) }));
 
 function drawPanel() {
+  if (studio) studio.held = piece()?.id ?? null; // what a drag moves, instead of turning the view
   $('#madeUp').hidden = room.name !== SAMPLE.name;
   const p = $('#panel'), left = Object.fromEntries([...p.querySelectorAll('.strip')].map((e) => [e.dataset.of, [e.scrollLeft, e.scrollTop]]));
   if (slot === 'hang') p.innerHTML = hangPanel();
@@ -199,7 +201,7 @@ function drawPanel() {
     p.innerHTML = `<div class="head"><div><h3>${slot === 'wood' && picked ? esc(ITEMS[picked.kind].name) : slot === 'curtains' ? 'Window wall' : s.name}</h3><small>${stay ? 'Stays like this in every idea' : esc(choice(slot, room.set[slot]).name)}</small></div>${switcher(slot, stay, slot === 'walls' ? 'Don’t repaint' : 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${slot === 'curtains' && !stay ? coverPanel(room.set.curtains) : `<div class="strip wrap" data-of="${slot}">${!room.guest && !stay && ABOUT[slot] ? `<button class="chip" data-inspire="${slot}"><i class="photo">${icon('photo')}</i>From a photo</button>` : ''}${chips(slot, room.set[slot])}</div>`}${onWallLine()}${tipLine()}${sizeBar()}`;
   } else {
     p.innerHTML = `<div class="head"><h3>${room.guest ? 'Pick what you love' : room.fresh ? 'New ideas first' : 'Try a look'}</h3>${switcher('walls', room.keep.includes('walls'), 'Don’t repaint the room')}</div><div class="strip" data-of="looks">${sets().map((l) => `<button class="look${same(l.set, room.set) ? ' on' : ''}" data-look="${l.key}">${lookCard(l.set)}<span>${esc(l.name)}</span></button>`).join('')}</div>
-    ${room.saved.length ? `<button class="tips" data-do="ideas">My versions (${room.saved.length})${icon('next')}</button>` : ''}<div class="bar${room.guest ? '' : ' five'}"><button class="ask" data-do="ai">${icon('ask')}Ask Claude</button>${room.guest ? '' : `<button data-do="inspo">${icon('photo')}Inspiration</button>`}<button data-do="surprise">${icon('dice')}Surprise me</button><button data-do="move">${icon('move')}Move things</button><button data-do="save">${icon('heart')}Save this</button></div>`;
+    ${room.saved.length ? `<button class="tips" data-do="ideas">My versions (${room.saved.length})${icon('next')}</button>` : ''}<div class="bar${room.guest ? '' : ' five'}"><button class="ask" data-do="ai">${icon('ask')}Ask Claude</button>${room.guest ? '' : `<button data-do="inspo">${icon('photo')}Inspiration</button>`}<button data-do="surprise">${icon('dice')}Surprise me</button><button data-do="move">${icon('move')}Rearrange</button><button data-do="save">${icon('heart')}Save this</button></div>`;
   }
   for (const strip of p.querySelectorAll('.strip')) if (left[strip.dataset.of]) [strip.scrollLeft, strip.scrollTop] = left[strip.dataset.of]; else { const on = $('.on', strip); if (on) { strip.scrollLeft = on.offsetLeft - 80; strip.scrollTop = on.offsetTop - strip.offsetTop - 60; } }
 }
@@ -230,6 +232,20 @@ function onTap({ slot: s, item, at }) {
   // A tap on something picked for this wall goes straight to it.
   if (s === 'art' && spot) { const place = placeAt(room, spot.wall, spot.along); if (place && hungAt(room, place)?.idea) slot = 'hang'; }
   drawPanel(); bringBack();
+  let seen; try { seen = localStorage.roomDrag; if (piece()) localStorage.roomDrag = '1'; } catch { /* private window */ } if (piece() && !seen) tip('Drag it to move it', 4000);
+}
+// ---- dragging what was tapped, in the room itself ----
+let said = '';
+/** What a move would do, while it goes on; null once it is over. */
+function onMove(v) {
+  const text = v?.no?.text ?? v?.hung[0]?.text ?? v?.tight?.text ?? '', first = v && !v.no && v.hung.length && text !== said; if (text === said) return;
+  if (first) buzz(35); said = text; if (text) tip(text, 60000); else $('#tip').hidden = true;
+}
+/** Let go: `next` is where it all stands now, or null if it could not stand there. */
+function onMoved(next, v) {
+  said = ''; $('#tip').hidden = true; if (!next) { buzz(25, 50, 25); return tip(`${v.no.text}. It went back`, 4000); }
+  const lost = next.aside.find((i) => room.items.some((q) => q.id === i.id)); change(() => Object.assign(room, next));
+  const text = lost ? `No room for the ${ITEMS[lost.kind].name.toLowerCase()} there. It’s set aside under Rearrange` : v.hung[0]?.after ?? v.tight?.text; if (text) tip(text, 4000);
 }
 
 // ---- what to hang on the wall that was tapped ----
@@ -255,7 +271,7 @@ function whyHang() {
 // ---- tips: one quiet line in the panel of whatever was tapped. Nothing opens unless that line is. ----
 const piece = () => (slot === 'bedding' ? room.items.find((i) => i.kind === 'bed') : slot === 'piece' || slot === 'wood' ? room.items.find((i) => i.id === picked?.id) : null) ?? null;
 const about = () => (slot === 'bedding' ? null : piece()); // whose tips: tapping the bedding asks about the bedding
-const sizeBar = () => { const i = piece(); return i ? `<div class="bar pair">${room.guest ? '' : `<button data-do="realSize">${scannable && i.kind !== 'tv' ? `Measure the real ${i.kind === 'bed' ? 'bed' : 'one'}` : 'Enter its real size'}<small>${i.real ? 'Real size' : 'Now a guess'}: ${Math.round(i.w)} × ${Math.round(i.d)} × ${Math.round(i.h)}″</small></button>`}<button data-do="move">Move it</button></div>` : ''; };
+const sizeBar = () => { const i = piece(); return i ? `<div class="bar pair">${room.guest ? '' : `<button data-do="realSize">${scannable && i.kind !== 'tv' ? `Measure the real ${i.kind === 'bed' ? 'bed' : 'one'}` : 'Enter its real size'}<small>${i.real ? 'Real size' : 'Now a guess'}: ${Math.round(i.w)} × ${Math.round(i.d)} × ${Math.round(i.h)}″</small></button>`}<button data-do="move">Rearrange</button></div>` : ''; };
 const aboutWhat = () => (about() ? `this ${ITEMS[about().kind].name.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())}` : THIS[slot]);
 const tipLine = () => (tipsFor(room, slot, about()).length ? `<button class="tips" data-do="tips">Tips for ${aboutWhat()}${icon('next')}</button>` : '');
 function tipSheet() {
@@ -278,18 +294,20 @@ function toggleKeep(k) {
 }
 
 // ---- moving things ----
-function planScreen({ title, text, room: r, done, button = 'Looks right' }) {
-  plan ??= new FloorPlan($('#floor'), { onChange: () => status(), onPick: () => tools() });
+function planScreen({ title, text, room: r, done, aside, button = 'Looks right' }) {
+  plan ??= new FloorPlan($('#floor'), { strip: $('#aside'), onChange: () => status(), onPick: () => tools() });
   plan.done = done; plan.layouts = null; $('#plan h2').textContent = title; $('#plan header p').textContent = text; $('#plan > .primary').textContent = button;
-  go('plan'); plan.show(r, null); status(); tools();
+  go('plan'); plan.show(r, null, { aside }); status(); tools();
 }
 function status() {
-  const t = plan.bad, e = $('#fits'); if (!plan.room.items.length) { e.textContent = ''; return; }
-  e.textContent = t.length ? `${t[0].text}${t.length > 1 ? ` (+${t.length - 1} more)` : ''}` : 'Everything fits, with room to walk'; e.className = t.length ? 'bad' : '';
+  const e = $('#fits'), { says, note, bad: t } = plan; if (!plan.room.items.length && !note) { e.textContent = ''; return; }
+  const [text, how] = says?.no ? [says.no.text, 'bad'] : says?.hung.length ? [says.hung[0].text, 'bad'] : says?.tight ? [says.tight.text, 'tight'] : note ? [note.text, note.bad ? 'bad' : 'tight'] : t.length ? [`${t[0].text}${t.length > 1 ? ` (+${t.length - 1} more)` : ''}`, t.some(cannot) ? 'bad' : 'tight'] : ['Everything fits, with room to walk', ''];
+  e.textContent = text; e.className = how;
 }
 function tools() {
-  const r = plan.room, item = r.items.find((i) => i.id === plan.picked), o = r.openings.find((q) => q.id === plan.picked), t = $('#tools');
-  if (item) t.innerHTML = `${item.kind === 'bed' ? `<div class="two">${Object.entries(BEDS).map(([k, b]) => `<button data-bedsize="${k}" class="${item.bed === k ? 'on' : ''}">${b.name}</button>`).join('')}</div>` : `<div class="two">${counter('item.w', 'Wide', `${Math.round(item.w)}″`)}${counter('item.d', 'Deep', `${Math.round(item.d)}″`)}</div>`}<div class="two">${scannable && item.kind !== 'tv' ? `<button data-measure="${item.kind}">Measure</button>` : ''}<button class="act" data-do="turn">${icon('turn')}Turn</button><button class="act" data-do="remove">${icon('bin')}Remove</button></div>`;
+  const r = plan.room, item = r.items.find((i) => i.id === plan.picked), o = r.openings.find((q) => q.id === plan.picked), off = r.aside?.find((i) => i.id === plan.picked), t = $('#tools');
+  if (off) { t.innerHTML = `<div class="two"><button class="act" data-do="putBack">${icon('up')}Put it back</button><button class="act" data-do="bin">${icon('bin')}Delete</button></div>`; return; }
+  if (item) t.innerHTML = `${item.kind === 'bed' ? `<div class="two">${Object.entries(BEDS).map(([k, b]) => `<button data-bedsize="${k}" class="${item.bed === k ? 'on' : ''}">${b.name}</button>`).join('')}</div>` : `<div class="two">${counter('item.w', 'Wide', `${Math.round(item.w)}″`)}${counter('item.d', 'Deep', `${Math.round(item.d)}″`)}</div>`}<div class="two">${scannable && item.kind !== 'tv' ? `<button data-measure="${item.kind}">Measure</button>` : ''}<button class="act" data-do="turn">${icon('turn')}Turn</button><button data-do="setAside">Set aside</button></div>`;
   else if (o) t.innerHTML = `<div class="two">${Object.entries(OPENINGS).map(([k]) => `<button data-kind="${k}" class="${(o.shut ? 'blocked' : o.kind) === k ? 'on' : ''}">${{ door: 'Door', closet: 'Closet', window: 'Window', blocked: 'Never used' }[k]}</button>`).join('')}</div><div class="two">${counter('open.width', 'Wide', `${Math.round(o.width)}″`)}<button class="act" data-do="remove">${icon('bin')}Remove</button></div>`;
   else t.innerHTML = `<div class="two">${r.items.length ? `<button class="act" data-do="layout">${icon('dice')}Try another layout</button>` : ''}<button data-do="add">+ Add something</button></div>`;
 }
@@ -298,9 +316,18 @@ function finishPlan() {
   const { done } = plan; plan.done = null; plan.picked = null; done?.();
 }
 function moveThings() {
-  const before = snapshot(), start = JSON.stringify([room.items, room.openings, room.size]);
-  planScreen({ title: 'Move things', text: `Drag anything. ${keep.onPhone() ? 'Pinch' : 'Scroll'} to zoom. Red means it’s too tight, ≈ that a size is still a guess.`, room, button: 'Done', done: () => { if (start !== JSON.stringify([room.items, room.openings, room.size])) { past.push(before); room.edited = Date.now(); } go('studio', true); slot = null; show(start === JSON.stringify([room.items, room.openings, room.size])); drawPanel(); keep.saveRoom(room).catch(() => {}); } });
+  const before = snapshot(), all = () => JSON.stringify([room.items, room.openings, room.size, room.aside ?? []]), start = all();
+  planScreen({ title: 'Rearrange', text: 'Drag anything. What stays in the strip is left out of the room. ≈ is a guess.', room, aside: true, button: 'Done', done: () => {
+    if (start !== all()) { past.push(before); room.edited = Date.now(); const t = tidy(room); if (t) { room.items = t.items; if (t.moved) toastSoon = `I moved the ${t.moved} so everything fits`; } }
+    go('studio', true); slot = null; show(start === all()); drawPanel(); keep.saveRoom(room).catch(() => {}); if (toastSoon) toast(toastSoon, 7000); toastSoon = '';
+  } });
 }
+let toastSoon = '';
+/** Puts what a move worked out into the room on the plan. */
+const place = (next) => {
+  const lost = next.aside?.find((i) => i.id !== plan.picked && plan.room.items.some((q) => q.id === i.id));
+  Object.assign(plan.room, next); plan.note = lost ? { text: `No room for the ${ITEMS[lost.kind].name.toLowerCase()} there, so it’s in the strip` } : null; redraw();
+};
 function layout() {
   const r = plan.room; plan.layouts ??= arrange(r).filter((l) => l.left.length === 0 || r.items.length > 8); plan.nth = (plan.nth ?? 0) + 1;
   const now = JSON.stringify(r.items.map((i) => [i.id, Math.round(i.x), Math.round(i.y)]).sort()), other = plan.layouts.filter((l) => JSON.stringify(l.items.map((i) => [i.id, Math.round(i.x), Math.round(i.y)]).sort()) !== now);
@@ -312,9 +339,8 @@ function addSheet() {
   sheet(`<h2>Add something</h2><div class="tiles">${(draft && !plan.room.items.length ? [] : [...(beds ? ['bed'] : []), ...SHOWN]).map((k) => `<button data-add="${k}">${ITEMS[k].name}</button>`).join('')}${Object.keys(OPENINGS).filter((k) => k !== 'blocked').map((k) => `<button data-hole="${k}">${OPENINGS[k]}</button>`).join('')}</div><button class="outline" data-do="roomSize">Change the room’s size</button>`);
 }
 function addItem(kind) {
-  const r = plan.room, item = kind === 'bed' ? makeBed('queen') : makeItem(kind);
-  const spot = kind === 'bed' ? arrange(r, [item])[0]?.items[0] : fitIn(r, item); r.items = [...r.items, spot ?? { ...item, x: r.size.w / 2, y: r.size.d / 2 - item.d / 2, turn: 0 }];
-  if (kind === 'nightstand') r.items = besideBed(r, r.items, { keepAll: true }); if (!spot) toast('There’s no free spot for it. Move something first'); plan.picked = item.id; closeSheet(); redraw();
+  const r = plan.room, item = kind === 'bed' ? makeBed('queen') : makeItem(kind); r.aside = [...(r.aside ?? []), item]; plan.picked = item.id; closeSheet();
+  const next = putBack(r, item.id); place(next ?? {}); if (!next) toast('There’s no free spot for it yet. It’s in the strip', 5000);
 }
 function addHole(kind) {
   const w = { door: 32, closet: 60, window: 40 }[kind], r = plan.room, o = { id: newId(), kind, wall: 2, width: w, at: Math.round(r.size.w / 2 - w / 2), bottom: kind === 'window' ? 36 : 0, top: 80 }; r.openings.push(o); plan.picked = o.id; closeSheet(); redraw();
@@ -345,7 +371,7 @@ function ideas() {
 async function saveIdea() {
   if (!room.guest && starting()) return toast('This is the starting design. Change something first');
   const already = room.saved.find((i) => same(i.set, room.set) && JSON.stringify([i.items ?? room.items, i.hung ?? []]) === JSON.stringify([room.items, room.hung ?? []])); if (already) { closeSheet(); return toast('Already saved'); }
-  const match = sets().find((l) => same(l.set, room.set)), base = match?.name ?? 'My version', n = room.saved.filter((i) => i.name.startsWith(base)).length, idea = { id: newId(), name: n ? `${base} ${n + 1}` : base, set: { ...room.set }, items: structuredClone(room.items), hung: structuredClone(room.hung ?? []) };
+  const match = sets().find((l) => same(l.set, room.set)), base = match?.name ?? 'My version', n = room.saved.filter((i) => i.name.startsWith(base)).length, idea = { id: newId(), name: n ? `${base} ${n + 1}` : base, set: { ...room.set }, items: structuredClone(room.items), aside: structuredClone(room.aside ?? []), hung: structuredClone(room.hung ?? []) };
   await keep.savePicture(idea.id, await studio.small()).catch(() => {}); room.saved.unshift(idea); await keep.saveRoom(room).catch(() => {}); closeSheet(); drawPanel(); toast('Saved under My versions');
 }
 // ---- inspiration: photos, links and palettes, for the room or for one thing in it, by color, by look and feel, or both ----
@@ -525,8 +551,9 @@ const actions = {
   restart: () => { closeSheet(); if (!starting()) change(() => Object.assign(room, structuredClone(room.base))); },
   hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
   tips: tipSheet, realSize, again, useSize, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
-  planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, remove: () => { const r = plan.room; r.items = r.items.filter((i) => i.id !== plan.picked); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
-  turn: () => { const i = plan.room.items.find((q) => q.id === plan.picked), was = i.turn; const h = was % 2 === 0, cx = h ? i.x : i.x + (was === 3 ? i.d : -i.d) / 2, cy = h ? i.y + (was === 0 ? i.d : -i.d) / 2 : i.y; i.turn = (was + 1) % 4; const L = wallLength(plan.room, i.turn), along = Math.max(i.w / 2, Math.min(L - i.w / 2, i.turn % 2 ? cy : cx)), off = [cy, plan.room.size.w - cx, plan.room.size.d - cy, cx][i.turn] - i.d / 2; if (i.kind === 'bed') { plan.back(i, along); return redraw(); } [i.x, i.y] = spotAt(plan.room, i, along, off); redraw(); },
+  planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, remove: () => { const r = plan.room; if (r.items.some((i) => i.id === plan.picked)) return actions.setAside(); if (r.aside?.some((i) => i.id === plan.picked)) return actions.bin(); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
+  setAside: () => place(setAside(plan.room, plan.picked)), putBack: () => { const next = putBack(plan.room, plan.picked); if (next) place(next); else toast('There’s no free spot for it. Move something first'); }, bin: () => place({ aside: plan.room.aside.filter((i) => i.id !== plan.picked) }),
+  turn: () => { const next = turned(plan.room, plan.picked); if (next) place(next); else toast('There’s no room to turn it here'); },
   sendPicture, sendNow: async () => { const how = await keep.send({ title: 'My room', file: sendPicture.file }); if (how) { closeSheet(); if (how === 'saved') toast('Picture saved'); } }, sendRoom, sendMine, shop, closer: () => zoom(1.35), farther: () => zoom(1 / 1.35), sendList: async () => { if (await keep.send({ title: 'Shopping list', text: shop.text }) === 'copied') toast('List copied'); },
   rename: () => { sheet(`<h2>Name this room</h2><textarea id="newName" maxlength="40">${esc(room.name)}</textarea><button class="primary" data-do="named">Save</button>`); }, named: () => { room.name = $('#newName').value.trim().slice(0, 40) || room.name; keep.saveRoom(room).catch(() => {}); closeSheet(); },
   backup: async () => { const how = await keep.send({ title: 'Room Ideas backup', file: await keep.backup(await keep.listRooms()) }); if (how === 'saved') toast('Backup saved to your downloads'); }, folders: async () => { try { await keep.saveFolders(await keep.listRooms(), listText); toast('Saved in your Room Ideas folder. It stays up to date from now on', 5000); await home(); } catch (e) { if (e.name !== 'AbortError') throw e; } }, restore: async () => { if (await keep.knownFolder()) sheet('<h2>Bring rooms back</h2><button class="primary" data-do="fromFolder">From my Room Ideas folder</button><button class="outline" data-do="pickFile">Pick another file</button>'); else $('#file').click(); }, pickFile: () => { closeSheet(); $('#file').click(); }, fromFolder: async () => { const n = await keep.restoreFolder(); closeSheet(); if (n) { toast(`${n} room${n === 1 ? '' : 's'} back`); await home(); } },
@@ -537,7 +564,7 @@ document.addEventListener('click', async (e) => {
     if (d.do) await actions[d.do]?.(); else if (d.room) await open((await keep.listRooms()).find((r) => r.id === d.room));
     else if (d.delete) { sheet(`<h2>Delete this room?</h2><p>Its saved ideas go too.</p><button class="primary" data-really="${esc(d.delete)}">Delete it</button>`); } else if (d.really) { await keep.deleteRoom((await keep.listRooms()).find((r) => r.id === d.really)); closeSheet(); await home(); }
     else if (d.hang) hang(d.hang); else if (d.scheme) hang(hungAt(room, placeAt(room, spot.wall, spot.along)).idea.id, d.scheme); else if (d.look) { const l = sets().find((q) => q.key === d.look); change(() => { room.set = l.set; }); } else if (d.cover) choose('curtains', coverAs(room.set.curtains, d.cover)); else if (d.choice) choose(d.slot, d.choice); else if (d.keep) toggleKeep(d.keep);
-    else if (d.less) step(d.less, -1); else if (d.more) step(d.more, 1); else if (d.name) { draft.name = d.name; drawAsk(); } else if (d.bed) { draft.bed = d.bed; drawAsk(); } else if (d.measure) await measurePiece(d.measure); else if (d.type) { draft.typing = draft.typing === d.type ? null : d.type; if (draft.typing) draft.sizes[d.type] ??= { w: ITEMS[d.type].w, d: ITEMS[d.type].d, h: ITEMS[d.type].h }; drawAsk(); } else if (d.bedsize) { const i = plan.room.items.find((q) => q.id === plan.picked); Object.assign(i, { bed: d.bedsize, w: BEDS[d.bedsize].w + 6, d: BEDS[d.bedsize].l + 6 }); plan.place(i, [i.x + [0, -1, 0, 1][i.turn] * i.d / 2, i.y + [1, 0, -1, 0][i.turn] * i.d / 2]); redraw(); }
+    else if (d.less) step(d.less, -1); else if (d.more) step(d.more, 1); else if (d.name) { draft.name = d.name; drawAsk(); } else if (d.bed) { draft.bed = d.bed; drawAsk(); } else if (d.measure) await measurePiece(d.measure); else if (d.type) { draft.typing = draft.typing === d.type ? null : d.type; if (draft.typing) draft.sizes[d.type] ??= { w: ITEMS[d.type].w, d: ITEMS[d.type].d, h: ITEMS[d.type].h }; drawAsk(); } else if (d.bedsize) { const i = plan.room.items.find((q) => q.id === plan.picked); Object.assign(i, { bed: d.bedsize, w: BEDS[d.bedsize].w + 6, d: BEDS[d.bedsize].l + 6 }); place(carry(plan.room, i.id, middle(i))); }
     else if (d.kind) { const o = plan.room.openings.find((q) => q.id === plan.picked); delete o.shut; if (o.kind === 'window' && d.kind === 'blocked') { o.shut = true; return redraw(); } // still a window, just always covered
       o.kind = d.kind; if (d.kind === 'window' && !o.bottom) o.bottom = 36; if (d.kind !== 'window') { o.bottom = 0; o.top = Math.max(o.top, 78); } redraw(); }
     else if (d.add) addItem(d.add); else if (d.hole) addHole(d.hole); else if (d.word) { const w = $('#wish'); w.value = w.value.trim() ? `${w.value.trim()}, ${d.word.toLowerCase()}` : d.word; }
@@ -548,7 +575,7 @@ document.addEventListener('click', async (e) => {
     else if (d.inspo) { const i = room.inspo.find((q) => q.id === d.inspo); adding = { of: i.of, by: i.by, edit: true, items: [{ ...i }] }; aboutSheet(); }
     else if (d.uninspo) { room.inspo = room.inspo.filter((i) => i.id !== d.uninspo); keep.deletePicture(d.uninspo).catch(() => {}); await keep.saveRoom(room); inspoSheet(); }
     else if (d.along) { if (along().some((i) => i.id === d.along)) without.add(d.along); else without.delete(d.along); wish = $('#wish').value; const at = $('.along').scrollLeft; aiSheet(); $('.along').scrollLeft = at; aiPicture(); }
-    else if (d.idea) { const i = room.saved.find((q) => q.id === d.idea); closeSheet(); change(() => { room.set = { ...room.set, ...i.set }; if (i.hung) room.hung = structuredClone(i.hung); if (i.items) { const real = room.items.filter((q) => q.real); room.items = structuredClone(i.items); for (const { id, w, d, h, top } of real) { const was = room.items.find((q) => q.id === id); if (was && (was.w !== w || was.d !== d || was.h !== h || was.top !== top)) room.items = giveSize(room, id, { w, d, h, ...(top ? { top } : {}) }).items; } }  const t = i.items && tidy(room); if (t) room.items = t.items; }); }
+    else if (d.idea) { const i = room.saved.find((q) => q.id === d.idea); closeSheet(); change(() => { room.set = { ...room.set, ...i.set }; if (i.hung) room.hung = structuredClone(i.hung); if (i.items) { const real = [...room.items, ...(room.aside ?? [])].filter((q) => q.real); room.items = structuredClone(i.items); room.aside = structuredClone(i.aside ?? []); for (const it of real) { const { id, w, d, h, top } = it, off = room.aside.find((q) => q.id === id); if (off) Object.assign(off, { w, d, h, real: true, ...(top ? { top } : {}) }); else if (!room.items.some((q) => q.id === id)) room.aside.push(structuredClone(it)); const was = room.items.find((q) => q.id === id); if (was && (was.w !== w || was.d !== d || was.h !== h || was.top !== top)) room.items = giveSize(room, id, { w, d, h, ...(top ? { top } : {}) }).items; } }  const t = i.items && tidy(room); if (t) room.items = t.items; }); }
     else if (d.unsave) { room.saved = room.saved.filter((i) => i.id !== d.unsave); keep.deletePicture(d.unsave).catch(() => {}); await keep.saveRoom(room); drawPanel(); if (room.saved.length) ideas(); else closeSheet(); }
   } catch (err) { console.error(err); toast(err.message || 'That didn’t work. Try again'); }
 });

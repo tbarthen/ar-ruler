@@ -27,7 +27,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
     }
     if (!await plant()) { await page.mouse.move(100, 200); await page.mouse.down(); await page.mouse.move(240, 200, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(400); }
   }
-  await shot('plant'); assert.match(await page.locator('#panel').innerText(), /Plant[\s\S]*Tips for this plant[\s\S]*Measure the real one[\s\S]*Move it/);
+  await shot('plant'); assert.match(await page.locator('#panel').innerText(), /Plant[\s\S]*Tips for this plant[\s\S]*Measure the real one[\s\S]*Rearrange/);
   await page.click('#panel .tips'); assert.ok(await page.locator('.advice li').count()); await shot('plant-tips'); await page.keyboard.press('Escape');
   // The picture in the list shows the room as it first opens, wherever the view was left.
   const leave = async () => { await page.click('.top [data-do=leave]'); await page.waitForSelector('#studio', { state: 'hidden' }); return page.evaluate(async () => { const k = await import('/src/room/keep.js'), b = await createImageBitmap(await k.getPicture((await k.listRooms())[0].id)), c = new OffscreenCanvas(48, 33).getContext('2d'); c.drawImage(b, 0, 0, 48, 33); return [...c.getImageData(0, 0, 48, 33).data]; }); };

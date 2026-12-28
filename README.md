@@ -11,6 +11,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `app.js` | The screens and every button |
 | `scan.js`, `measure.js` | Measuring the room or one piece of furniture with WebXR; the geometry is in `measure.js` |
 | `plan.js`, `floor.js` | The room as numbers: layouts, walkways, doors; and the view from above |
+| `moving.js` | Moving furniture: the one set of rules for the view from above and for dragging in the room |
 | `style.js`, `swatch.js` | Looks and choices, "Don't repaint the room" (`dress`), ideas from an AI; and their small pictures |
 | `build.js`, `shapes.js`, `textures.js` | Turns a room and its choices into shapes and materials |
 | `light.js`, `studio.js` | WebGL 2 renderer with bounced light that settles in over a second or two; looking around and tapping |
@@ -22,6 +23,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 - Every way of placing, moving or resizing furniture follows the same rules (`src/room/plan.js`): nothing in walls, curtains, each other, or the way of a door or closet, and a way to walk to everything. What breaks a rule shows in red and in words. `tests/layout.test.js` checks this in hundreds of made-up rooms, down to the drawn shapes.
 - Phones, tablets and computers: the panel sits under the room on tall screens and beside it on wide ones. Zoom with two fingers, the wheel, + and −, or the buttons. All the way out, you see the whole room from outside, with the nearest walls left out. Measuring needs an Android phone.
 - **Ask Claude** sends a picture and a question through Android's share menu to the AI app the user already has, so no key or bill is involved. The question explains how to answer with a link like `#ideas=Name:cream.vineblue.linen…`, which opens the ideas in the room. Any AI that can write a link works.
+- **Rearrange.** `moving.js` works out every move without changing the room: `carry` places a piece, `judge` says what that does. What cannot be springs back; what is only tight is allowed and said; pictures that shrink or come down glow red first. Pieces in the strip are in `room.aside`, not in `room.items`, so layouts, tips, shopping and drawing never see them. In the room itself the piece that was tapped is moved by the painter (`shift`), and the light is worked out again once it is let go.
 - **Real sizes.** Tapping furniture offers to measure the real piece with the camera, or to type its size. `giveSize` in `plan.js` then fits the room around it: it stays, slides along its wall or changes walls; the bed never changes walls. A link made for another device replaces the room there if it is newer (`edited`).
 - **Inspiration** is for the whole room or one thing in it, by color, by look and feel, or both. Colors are read and used on the phone. Look and feel needs an AI: *Ask Claude* puts the photos under the picture of the room, since not every app takes several. Once installed, the app is in Android's Share menu (`share_target` in the manifest); `sw.js` keeps what was shared until the app has opened.
 - A shared room is packed into the part of the link after `#`, which browsers do not send to the server.
