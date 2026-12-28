@@ -1,5 +1,5 @@
 // Room Ideas: the screens and what the buttons do.
-import { arrange, BEDS, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign } from './plan.js';
+import { arrange, BEDS, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight } from './plan.js';
 import { ABOUT, askText, choice, dress, LIKED, LOOKS, readIdeas, SLOTS, surprise, COVERS, coverAs, coverColors } from './style.js';
 import { lookCard, swatch, wallCard, coverCard } from './swatch.js';
 import { bareWhy, hangIdeas, hangUp, dressed, hungAt, inShort, named, placeAt, schemes, startWith, whereTo } from './wallart.js';
@@ -69,11 +69,11 @@ const chips = (k, now) => { const list = SLOTS[k].list, own = choice(k, now); re
 const coverOf = (id) => COVERS.find((o) => o.id === choice('curtains', id).hang);
 function coverPanel(now) {
   const o = coverOf(now), list = coverColors(o), own = list.some((q) => q.id === now) ? [] : [{ ...choice('curtains', now), id: now }];
-  return `<div class="strip covers" data-of="covers">${COVERS.map((q) => `<button class="look${q === o ? ' on' : ''}" data-cover="${q.id}">${coverCard(room, choice('curtains', coverAs(now, q.id)))}<span>${q.name}</span></button>`).join('')}</div><p class="where">${o.why} <b>${o.dark}</b></p>
+  return `<div class="strip covers" data-of="covers">${COVERS.map((q) => `<button class="look${q === o ? ' on' : ''}" data-cover="${q.id}">${coverCard(room, choice('curtains', coverAs(now, q.id)))}<span>${q.name}</span></button>`).join('')}</div><p class="where">${o.why} <b>${o.dark}</b></p>${room.guest ? '' : `<button class="switch closed" role="switch" aria-checked="${!daylight(room)}" data-do="shut"><i></i>Always closed, hiding this wall</button>`}
     <div class="strip wrap" data-of="curtains">${room.guest ? '' : `<button class="chip" data-inspire="curtains"><i class="photo">${icon('photo')}</i>From a photo</button>`}${[...own, ...list].map((q) => `<button class="chip${q.id === now ? ' on' : ''}" data-slot="curtains" data-choice="${esc(q.id)}"><i style='${swatch('curtains', q)}'></i>${esc(q.name)}</button>`).join('')}<label class="chip"><i class="any"><input type="color" data-any="curtains" value="${choice('curtains', now).c}" aria-label="Any color"></i>Any color</label></div>`;
 }
 const STEPS = {
-  size: { html: () => `<h2>How big is the room?</h2><p>About right is fine. You can fix it later.</p><div style="margin-top:14px">${[['w', 'Wide'], ['d', 'Deep'], ['h', 'Ceiling height']].map(([k, n]) => counter(`size.${k}`, n, feet(draft.size[k]), { wide: true })).join('')}</div>`, next: () => planScreen({ title: 'Doors and windows', text: 'Drag each one to where it is. Tap one to change it.', room: draft, done: () => ask('name') }) },
+  size: { html: () => `<h2>How big is the room?</h2><p>About right is fine. You can fix it later.</p><div style="margin-top:14px">${[['w', 'Wide'], ['d', 'Deep'], ['h', 'Ceiling height']].map(([k, n]) => counter(`size.${k}`, n, feet(draft.size[k]), { wide: true })).join('')}</div>`, next: () => planScreen({ title: 'Doors and windows', text: 'Tap Add for each one the room has, then drag it to its place.', room: draft, done: () => ask('name') }) },
   name: { html: () => `<h2>Which room is it?</h2><div class="tiles">${['My bedroom', 'Guest room', 'Kid’s room', 'Vacation place'].map((n) => `<button data-name="${n}" class="${draft.name === n ? 'on' : ''}">${n}</button>`).join('')}</div><input id="roomName" maxlength="40" aria-label="Or type a name" placeholder="Or type a name" value="${['My bedroom', 'Guest room', 'Kid’s room', 'Vacation place'].includes(draft.name) ? '' : esc(draft.name)}">`, next: () => ask('bed') },
   bed: { html: () => `<h2>What size is the bed?</h2><div class="tiles">${Object.entries(BEDS).map(([k, b]) => `<button data-bed="${k}" class="${draft.bed === k ? 'on' : ''}">${b.name}<small>${b.w}″ × ${b.l}″</small></button>`).join('')}</div>`, next: () => ask('things') },
   things: { html: () => `<h2>What are you keeping?</h2><p>The furniture you have now that stays in the room.</p><div style="margin-top:12px">${SHOWN.map((k) => { const n = draft.things.filter((t) => t === k).length; return counter(`thing.${k}`, ITEMS[k].name, n, { has: n }); }).join('')}</div>`, next: () => ask(draft.things.length ? 'sizes' : 'now') },
@@ -157,7 +157,10 @@ const starting = () => room.base && asIs(room) === asIs(room.base);
 async function open(r, fresh) {
   if (!fresh) keep.saveRoom(r).catch(() => {}); // the last one worked on comes first
   room = r; room.keep ??= []; room.now ??= {}; past = []; slot = null; settle();
-  if ((room.checked ?? 0) < CHECKED) { room.checked = CHECKED; putRight(); keep.saveRoom(room).catch(() => {}); } // made before the rules it should follow
+  if ((room.checked ?? 0) < CHECKED) {
+    // Curtains that already hide a door nobody uses are there to hide the wall, so they stay closed.
+    for (const o of room.openings) if (o.kind === 'window' && room.openings.some((q) => q.kind === 'blocked' && q.wall === o.wall)) o.shut = true;
+    room.checked = CHECKED; putRight(); keep.saveRoom(room).catch(() => {}); } // made before the rules it should follow
   startOver(fresh);
   go('studio', here === 'ask' || here === 'plan'); drawPanel();
   if (fresh) await keep.saveRoom(room).catch(() => toast('This phone won’t let the app save. Free up some space'));
@@ -177,7 +180,7 @@ async function open(r, fresh) {
   if (!seen) { tip(keep.onPhone() ? 'Drag to look around, pinch to zoom' : 'Drag to look around, scroll to zoom'); setTimeout(() => { if (here === 'studio') tip('Tap anything to change it', 6000); }, 5200); }
 }
 function trouble() { $('#cover').classList.remove('gone'); $('#cover').innerHTML = '<p>Your phone stopped drawing the room.</p><button class="primary" onclick="location.reload()">Open it again</button>'; }
-function show(stay = true) { if (!studio) return; studio.show(room, { stay }); $('[data-do=undo]').hidden = !past.length; $('[data-do=day] use').setAttribute('href', room.day ? '#i-moon' : '#i-sun'); $('[data-do=day]').setAttribute('aria-label', room.day ? 'Show it in the evening' : 'Show it by day'); }
+function show(stay = true) { if (!studio) return; studio.show(room, { stay }); $('[data-do=undo]').hidden = !past.length; $('[data-do=day] use').setAttribute('href', room.day ? '#i-moon' : '#i-sun'); $('[data-do=day]').hidden = !daylight(room); $('[data-do=day]').setAttribute('aria-label', room.day ? 'Show it in the evening' : 'Show it by day'); }
 const snapshot = () => JSON.stringify({ set: room.set, items: room.items, keep: room.keep, now: room.now, hung: room.hung ?? [] });
 function change(action) { past.push(snapshot()); if (past.length > 60) past.shift(); action(); changed(); }
 function changed() { room.edited = Date.now(); show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }
@@ -287,7 +290,7 @@ function status() {
 function tools() {
   const r = plan.room, item = r.items.find((i) => i.id === plan.picked), o = r.openings.find((q) => q.id === plan.picked), t = $('#tools');
   if (item) t.innerHTML = `${item.kind === 'bed' ? `<div class="two">${Object.entries(BEDS).map(([k, b]) => `<button data-bedsize="${k}" class="${item.bed === k ? 'on' : ''}">${b.name}</button>`).join('')}</div>` : `<div class="two">${counter('item.w', 'Wide', `${Math.round(item.w)}″`)}${counter('item.d', 'Deep', `${Math.round(item.d)}″`)}</div>`}<div class="two">${scannable && item.kind !== 'tv' ? `<button data-measure="${item.kind}">Measure</button>` : ''}<button class="act" data-do="turn">${icon('turn')}Turn</button><button class="act" data-do="remove">${icon('bin')}Remove</button></div>`;
-  else if (o) t.innerHTML = `<div class="two">${Object.entries(OPENINGS).map(([k]) => `<button data-kind="${k}" class="${o.kind === k ? 'on' : ''}">${{ door: 'Door', closet: 'Closet', window: 'Window', blocked: 'Never used' }[k]}</button>`).join('')}</div><div class="two">${counter('open.width', 'Wide', `${Math.round(o.width)}″`)}<button class="act" data-do="remove">${icon('bin')}Remove</button></div>`;
+  else if (o) t.innerHTML = `<div class="two">${Object.entries(OPENINGS).map(([k]) => `<button data-kind="${k}" class="${(o.shut ? 'blocked' : o.kind) === k ? 'on' : ''}">${{ door: 'Door', closet: 'Closet', window: 'Window', blocked: 'Never used' }[k]}</button>`).join('')}</div><div class="two">${counter('open.width', 'Wide', `${Math.round(o.width)}″`)}<button class="act" data-do="remove">${icon('bin')}Remove</button></div>`;
   else t.innerHTML = `<div class="two">${r.items.length ? `<button class="act" data-do="layout">${icon('dice')}Try another layout</button>` : ''}<button data-do="add">+ Add something</button></div>`;
 }
 const redraw = () => { plan.draw(); status(); tools(); };
@@ -512,10 +515,11 @@ addEventListener('keydown', (e) => {
 
 // ---- every tap ----
 const actions = {
-  scan: startScan, type: () => { begin(); draft.openings = [{ id: newId(), kind: 'window', wall: 3, at: 50, width: 44, bottom: 36, top: 80 }, { id: newId(), kind: 'door', wall: 2, at: 8, width: 32, bottom: 0, top: 80 }]; ask('size'); },
+  scan: startScan, type: () => { begin(); ask('size'); },
   sample: async () => open(await sampleRoom(), true),
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave: () => home(), undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
-  day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); }, stand: () => studio.next(), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
+  day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); },
+  shut: () => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') { if (on) o.shut = true; else delete o.shut; } show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }, stand: () => studio.next(), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
   surprise: () => { const seen = sets().map((l) => l.set); let s; for (let i = 0; i < 8; i++) { s = dress(room, surprise(room.set, room.keep.filter((k) => k !== 'walls'))); if (!seen.some((q) => same(q, s))) break; } change(() => { room.set = s; }); },
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend,
   restart: () => { closeSheet(); if (!starting()) change(() => Object.assign(room, structuredClone(room.base))); },
@@ -534,7 +538,8 @@ document.addEventListener('click', async (e) => {
     else if (d.delete) { sheet(`<h2>Delete this room?</h2><p>Its saved ideas go too.</p><button class="primary" data-really="${esc(d.delete)}">Delete it</button>`); } else if (d.really) { await keep.deleteRoom((await keep.listRooms()).find((r) => r.id === d.really)); closeSheet(); await home(); }
     else if (d.hang) hang(d.hang); else if (d.scheme) hang(hungAt(room, placeAt(room, spot.wall, spot.along)).idea.id, d.scheme); else if (d.look) { const l = sets().find((q) => q.key === d.look); change(() => { room.set = l.set; }); } else if (d.cover) choose('curtains', coverAs(room.set.curtains, d.cover)); else if (d.choice) choose(d.slot, d.choice); else if (d.keep) toggleKeep(d.keep);
     else if (d.less) step(d.less, -1); else if (d.more) step(d.more, 1); else if (d.name) { draft.name = d.name; drawAsk(); } else if (d.bed) { draft.bed = d.bed; drawAsk(); } else if (d.measure) await measurePiece(d.measure); else if (d.type) { draft.typing = draft.typing === d.type ? null : d.type; if (draft.typing) draft.sizes[d.type] ??= { w: ITEMS[d.type].w, d: ITEMS[d.type].d, h: ITEMS[d.type].h }; drawAsk(); } else if (d.bedsize) { const i = plan.room.items.find((q) => q.id === plan.picked); Object.assign(i, { bed: d.bedsize, w: BEDS[d.bedsize].w + 6, d: BEDS[d.bedsize].l + 6 }); plan.place(i, [i.x + [0, -1, 0, 1][i.turn] * i.d / 2, i.y + [1, 0, -1, 0][i.turn] * i.d / 2]); redraw(); }
-    else if (d.kind) { const o = plan.room.openings.find((q) => q.id === plan.picked); o.kind = d.kind; if (d.kind === 'window' && !o.bottom) o.bottom = 36; if (d.kind !== 'window') { o.bottom = 0; o.top = Math.max(o.top, 78); } redraw(); }
+    else if (d.kind) { const o = plan.room.openings.find((q) => q.id === plan.picked); delete o.shut; if (o.kind === 'window' && d.kind === 'blocked') { o.shut = true; return redraw(); } // still a window, just always covered
+      o.kind = d.kind; if (d.kind === 'window' && !o.bottom) o.bottom = 36; if (d.kind !== 'window') { o.bottom = 0; o.top = Math.max(o.top, 78); } redraw(); }
     else if (d.add) addItem(d.add); else if (d.hole) addHole(d.hole); else if (d.word) { const w = $('#wish'); w.value = w.value.trim() ? `${w.value.trim()}, ${d.word.toLowerCase()}` : d.word; }
     else if (d.try) { const { set } = tipSheet.list[d.try]; closeSheet(); change(() => { Object.assign(room.set, set); }); toast('Not for you? Tap undo at the top', 5000); }
     else if (d.inspire) { addPhotos.of = d.inspire; $('#photo').click(); } else if (d.about) { adding.of = d.about; aboutSheet(); } else if (d.by) { adding.by = d.by; aboutSheet(); }

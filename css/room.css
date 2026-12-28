@@ -133,3 +133,4 @@ dialog:focus-visible { outline: none; } dialog [data-do=addInspo] { position: st
 /* Ways to cover the window wall, above their colors. */
 .covers .look { width: 104px; } .covers .look svg { height: 78px; } .covers .look span { font-size: 13px; line-height: 1.2; white-space: normal; text-align: center; } .covers .look { display: flex; flex-direction: column; justify-content: flex-start; } .covers + .where { margin-top: 0; }
 @media (min-width: 900px) { #panel .covers.strip { flex: 1 1 50%; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } #panel .covers .look { width: auto; } #panel .covers .look svg { width: 100%; height: auto; } }
+#panel .closed { margin: 0 16px 10px; }

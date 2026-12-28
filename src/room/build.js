@@ -4,7 +4,7 @@ import { FLAG } from './light.js';
 import { ARTS, choice, rgb, SLOTS, PAINTS } from './style.js';
 import { hanging, overBed } from './wallart.js';
 import { inksFrom } from './colors.js';
-import { onWall, wallLength, curtainOn, horizontal, rugPlace } from './plan.js';
+import { onWall, wallLength, curtainOn, daylight, horizontal, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
 
 const O = Object.fromEntries(Object.entries(SLOTS).map(([k, v]) => [k, v.object]));
@@ -68,7 +68,7 @@ const INKS = ARTS.find((a) => a.id === 'sunset').inks;
 
 export function build(room) {
   const up = hanging(room), [pictures, picture] = layPictures(up.length ? 2048 : 640), fine = up.reduce((t, o) => t + o.idea.pieces.length, 0) > 12 ? 9 : 14; // `fine`: dots for an inch of picture
-  const s = new Shapes(), { w: W, d: D, h: H } = room.size, day = !!room.day;
+  const s = new Shapes(), { w: W, d: D, h: H } = room.size, day = !!room.day && daylight(room);
   const pick = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, choice(k, room.set[k])]));
   const materials = [], names = new Map();
   /** The number of a material, made the first time it is asked for. */
@@ -161,17 +161,17 @@ export function build(room) {
   // ---- doors, closets, windows ----
   let mirror = null, sky = 0;
   for (const o of room.openings) {
-    const { wall: k, at: a, width: w, top, bottom } = o, b = a + w;
+    const { wall: k, at: a, width: w, top, bottom } = o, b = a + w, sunny = day && !o.shut;
     s.as({ object: o.kind === 'window' ? O.curtains : O.trim }, () => {
       const c = 2.6; // casing
       wallBox(k, a - c, a, 0, 1, bottom ? bottom - c : 0, top + c, trim, { r: 0.25 }); wallBox(k, b, b + c, 0, 1, bottom ? bottom - c : 0, top + c, trim, { r: 0.25 }); wallBox(k, a, b, 0, 1, top, top + c, trim, { r: 0.25 });
       if (o.kind === 'window') {
-        wallBox(k, a - c - 0.6, b + c + 0.6, 0, day ? 2.4 : 1, bottom - 1.4, bottom, trim, { r: 0.3 });
-        const glass = mat('sky', () => ({ colour: [0.5, 0.6, 0.8], flags: day ? FLAG.sky : 0, rough: 0.1 })), p = onWall(room, k, a, 0.25), q = onWall(room, k, b, 0.25), flip = k === 0 || k === 1, [f, t] = flip ? [q, p] : [p, q];
-        s.as({ casts: false }, () => s.quad([...f, bottom], [t[0] - f[0], t[1] - f[1], 0], [0, 0, top - bottom], day ? glass : mat('night', () => ({ colour: [0.01, 0.013, 0.025], rough: 0.05 })), { uv: (u, v) => [u, v] }));
+        wallBox(k, a - c - 0.6, b + c + 0.6, 0, sunny ? 2.4 : 1, bottom - 1.4, bottom, trim, { r: 0.3 });
+        const glass = () => mat('sky', () => ({ colour: [0.5, 0.6, 0.8], flags: FLAG.sky, rough: 0.1 })), p = onWall(room, k, a, 0.25), q = onWall(room, k, b, 0.25), flip = k === 0 || k === 1, [f, t] = flip ? [q, p] : [p, q];
+        s.as({ casts: false }, () => s.quad([...f, bottom], [t[0] - f[0], t[1] - f[1], 0], [0, 0, top - bottom], sunny ? glass() : mat('night', () => ({ colour: [0.01, 0.013, 0.025], rough: 0.05 })), { uv: (u, v) => [u, v] }));
         for (const x of w > 40 ? [a + w / 2] : []) wallBox(k, x - 0.7, x + 0.7, 0.2, 0.9, bottom, top, trim);
         wallBox(k, a, b, 0.2, 0.9, (bottom + top) / 2 - 0.7, (bottom + top) / 2 + 0.7, trim);
-        if (day) {
+        if (sunny) {
           const [x, y] = onWall(room, k, a + w / 2, 1.6), n = [[0, 1, 0], [-1, 0, 0], [0, -1, 0], [1, 0, 0]][k];
           lamps.push({ kind: 'sheet', at: [x, y, (bottom + top) / 2], a: horizontal(k) ? [w, 0, 0] : [0, w, 0], b: [0, 0, top - bottom], axis: n, flux: times(SKY, w * (top - bottom) * 9), often: 4, near: 60 }); sky = 3.2;
         }
@@ -199,16 +199,17 @@ export function build(room) {
   s.as({ object: O.curtains, finer: 1.15 }, () => {
     for (let k = 0; k < 4; k++) {
       const c = curtainOn(room, k); if (!c) continue;
+      const sunny = day && room.openings.some((o) => o.wall === k && o.kind === 'window' && !o.shut); // a window kept covered stays so by day
       const cloth = (name, colour, more) => mat(name, () => (cu.fabric === 'velvet' ? { colour: rgb(colour), ...VELVET, crease: 0.9, rough: 0.9, sheen: 1.1 } : { colour: rgb(colour), ...LINEN, tilt: 1.3, crease: 0.9, rough: 0.95, sheen: 0.25, ...more }));
       const lit = (name, colour) => mat(`${name}lit`, () => ({ colour: mixed(rgb(colour), [1, 1, 1], 0.45), glow: 1.5, rough: 0.95 })); // thin cloth or paper with the day behind it
       const timber = () => mat('screen', () => ({ colour: rgb(cu.c), second: rgb(cu.c2 ?? cu.c), ...WOOD, rough: 0.5 }));
       const m = cu.fabric === 'wood' ? timber() : cloth('curtain', cu.c), board = () => mat('board', () => ({ colour: pick.trim.match ? times(wallColour, 0.9) : trimColour, rough: 0.6 }));
-      const wide = c.to - c.from, mid = (c.from + c.to) / 2, sash = room.openings.filter((o) => o.wall === k && o.kind === 'window').map((o) => [o.at - 1, o.at + o.width + 1]);
-      const rolled = day ? Math.min(0.17, 20 / wide + 0.04) : 0.5; // how much of the wall each side takes
+      const wide = c.to - c.from, mid = (c.from + c.to) / 2, sash = room.openings.filter((o) => o.wall === k && o.kind === 'window' && !o.shut).map((o) => [o.at - 1, o.at + o.width + 1]);
+      const rolled = sunny ? Math.min(0.17, 20 / wide + 0.04) : 0.5; // how much of the wall each side takes
       const rod = (z) => { const p = onWall(room, k, c.from + 0.5, 4), q = onWall(room, k, c.to - 0.5, 4); s.tube([[...p, z], [...q, z]], 0.62, M.brass(), { n: 10 }); for (const e of [p, q]) s.ball(...e, z, 1.2, M.brass(), { n: 12 }); };
       /** Cloth in folds from `lo` to `hi` off the floor. `wave`: even ones from a track, or else pinched pleats. */
-      const hang = (from, to, seed, off, { cloth: made = m, wave = glow, top = wave ? H - 1.5 : H - 8.4, lo = 0.4, hi = top, full = day ? 0.55 : 1, deep = 1 } = {}) => {
-        const r = dice(seed), per = (wave ? 6.2 : 6.6) * full, folds = Math.max(3, Math.round((to - from) / per)), amp = (wave ? 1.9 : 2.1) * (day ? 1.15 : 1) * deep;
+      const hang = (from, to, seed, off, { cloth: made = m, wave = glow, top = wave ? H - 1.5 : H - 8.4, lo = 0.4, hi = top, full = sunny ? 0.55 : 1, deep = 1 } = {}) => {
+        const r = dice(seed), per = (wave ? 6.2 : 6.6) * full, folds = Math.max(3, Math.round((to - from) / per)), amp = (wave ? 1.9 : 2.1) * (sunny ? 1.15 : 1) * deep;
         const e = [0]; for (let i = 0; i < folds; i++) e.push(e[i] + (wave ? 0.95 + r() * 0.1 : 0.84 + r() * 0.32));
         const strength = e.map(() => (wave ? 0.95 + r() * 0.1 : 0.78 + r() * 0.36)), phase = e.map(() => r() * 6.28), per2 = 14, rows = Math.max(6, Math.round(26 * (hi - lo) / top)), total = e.at(-1);
         s.grid(folds * per2, rows, (u, v, i, j) => {
@@ -222,13 +223,13 @@ export function build(room) {
       };
       // By day they open just for the window: a door that is never used stays behind them.
       const hidden = room.openings.filter((o) => o.wall === k && o.kind === 'blocked'), lo = Math.min(...sash.map((q) => q[0])), hi = Math.max(...sash.map((q) => q[1]));
-      const left = !day ? mid + 2 : hidden.some((o) => o.at + o.width <= lo + 4 && o.at + o.width > c.from) ? lo - 1 : c.from + wide * rolled, right = !day ? mid - 2 : hidden.some((o) => o.at >= hi - 4 && o.at < c.to) ? hi + 1 : c.to - wide * rolled;
-      const both = (more) => { hang(c.from, left, 3 + k, 3.7, { ...(day && left > c.from + wide * rolled + 4 ? { full: 0.9 } : {}), ...more }); hang(right, c.to, 8 + k, 4.4, { ...(day && right < c.to - wide * rolled - 4 ? { full: 0.9 } : {}), ...more }); };
+      const left = !sunny ? mid + 2 : hidden.some((o) => o.at + o.width <= lo + 4 && o.at + o.width > c.from) ? lo - 1 : c.from + wide * rolled, right = !sunny ? mid - 2 : hidden.some((o) => o.at >= hi - 4 && o.at < c.to) ? hi + 1 : c.to - wide * rolled;
+      const both = (more) => { hang(c.from, left, 3 + k, 3.7, { ...(sunny && left > c.from + wide * rolled + 4 ? { full: 0.9 } : {}), ...more }); hang(right, c.to, 8 + k, 4.4, { ...(sunny && right < c.to - wide * rolled - 4 ? { full: 0.9 } : {}), ...more }); };
       /** A stretch of wall in parts: over a window, by day, or not. */
-      const parts = (from, to) => { const out = []; let x = from; if (day) for (const [p, q] of sash) { const a = Math.max(x, p), b = Math.min(to, q); if (b - a < 2) continue; if (a > x + 0.5) out.push([x, a]); out.push([a, b, true]); x = b; } if (to > x + 0.5) out.push([x, to]); return out; };
+      const parts = (from, to) => { const out = []; let x = from; if (sunny) for (const [p, q] of sash) { const a = Math.max(x, p), b = Math.min(to, q); if (b - a < 2) continue; if (a > x + 0.5) out.push([x, a]); out.push([a, b, true]); x = b; } if (to > x + 0.5) out.push([x, to]); return out; };
       /** Flat screens side by side on tracks. By day the ones over a window slide in front of their neighbours, unless light comes through them. */
       const screens = (size, through, draw) => {
-        const n = Math.max(3, Math.round(wide / size)), w = wide / n, over = (i) => day && sash.some(([p, q]) => Math.min(q, c.from + (i + 1) * w) - Math.max(p, c.from + i * w) > w * 0.2), clear = Array.from({ length: n }, (_, i) => i).filter((i) => !over(i)), used = new Set();
+        const n = Math.max(3, Math.round(wide / size)), w = wide / n, over = (i) => sunny && sash.some(([p, q]) => Math.min(q, c.from + (i + 1) * w) - Math.max(p, c.from + i * w) > w * 0.2), clear = Array.from({ length: n }, (_, i) => i).filter((i) => !over(i)), used = new Set();
         for (let i = 0; i < n; i++) {
           const away = over(i) && !through, to = !away ? i : clear.length ? clear.reduce((p, q) => (Math.abs(q - i) < Math.abs(p - i) ? q : p)) : i < n / 2 ? 0 : n - 1; if (away && used.has(to)) continue; if (away) used.add(to);
           const x = c.from + to * w; draw(Math.max(c.from, x - 0.6), Math.min(c.to, x + w + 0.6), away ? 5.2 : i % 2 ? 3.6 : 2, over(i));
@@ -236,8 +237,8 @@ export function build(room) {
         wallBox(k, c.from, c.to, 0.4, 6.4, H - 1.6, H, board());
       };
       if (cu.hang === 'layers') {
-        const side = Math.max(16, wide * (day ? 0.13 : 0.2)), sheer = cloth('sheer', cu.c2, { rough: 1, sheen: 0.4, bump: 0.02 });
-        s.as({ casts: !day }, () => { for (const [p, q, bright] of parts(c.from + side * 0.7, c.to - side * 0.7)) hang(p, q + 0.4, 5 + k + Math.round(p), 3.9, { cloth: bright ? lit('sheer', cu.c2) : sheer, wave: true, top: H - 9, full: 0.62, deep: 0.62 }); });
+        const side = Math.max(16, wide * (sunny ? 0.13 : 0.2)), sheer = cloth('sheer', cu.c2, { rough: 1, sheen: 0.4, bump: 0.02 });
+        s.as({ casts: !sunny }, () => { for (const [p, q, bright] of parts(c.from + side * 0.7, c.to - side * 0.7)) hang(p, q + 0.4, 5 + k + Math.round(p), 3.9, { cloth: bright ? lit('sheer', cu.c2) : sheer, wave: true, top: H - 9, full: 0.62, deep: 0.62 }); });
         hang(c.from, c.from + side, 3 + k, 5.2, { full: 0.75, deep: 0.85 }); hang(c.to - side, c.to, 8 + k, 5.2, { full: 0.75, deep: 0.85 }); rod(H - 6.9);
       } else if (cu.hang === 'twotone') {
         const hem = Math.round(H * 0.24), second = cloth('hem', cu.c2); both({ lo: hem }); both({ cloth: second, hi: hem }); rod(H - 6.9);
@@ -258,7 +259,7 @@ export function build(room) {
         });
       } else if (cu.hang === 'shoji') {
         const paper = mat('shojipaper', () => ({ colour: rgb('#eee5d2'), ...LINEN, stain: 0.5, tilt: 0.6, rough: 0.95 }));
-        s.as({ casts: !day }, () => screens(35, true, (p, q, off, bright) => {
+        s.as({ casts: !sunny }, () => screens(35, true, (p, q, off, bright) => {
           const lo = 0.6, hi = H - 1.6, cols = 3, rows = 7, a = p + 1.7, b = q - 1.7;
           wallBox(k, p, q, off, off + 0.25, lo, hi, bright ? lit('paper', '#eee5d2') : paper);
           for (const [x, y] of [[p, a], [b, q]]) wallBox(k, x, y, off, off + 1.2, lo, hi, m, { grain: 2, r: 0.12 }); for (const [x, y] of [[lo, lo + 5], [hi - 2, hi]]) wallBox(k, a, b, off, off + 1.2, x, y, m, { r: 0.12 });
@@ -266,9 +267,9 @@ export function build(room) {
           for (let i = 1; i < rows; i++) { const z = lo + 5 + (hi - lo - 7) * i / rows; wallBox(k, a, b, off, off + 0.65, z - 0.28, z + 0.28, m, { detail: 0.6 }); }
         }));
       } else if (cu.hang === 'shutter') {
-        const n = Math.max(2, 2 * Math.round(wide / 46)), w = wide / n, lo = 0.8, hi = H - 5.5, tilt = day ? 0.35 : 1.3, inward = [[0, 1], [-1, 0], [0, -1], [1, 0]][k], paint = cu.c === cu.c2 ? mat('shutter', () => ({ colour: rgb(cu.c), rough: 0.45 })) : m;
+        const n = Math.max(2, 2 * Math.round(wide / 46)), w = wide / n, lo = 0.8, hi = H - 5.5, tilt = sunny ? 0.35 : 1.3, inward = [[0, 1], [-1, 0], [0, -1], [1, 0]][k], paint = cu.c === cu.c2 ? mat('shutter', () => ({ colour: rgb(cu.c), rough: 0.45 })) : m;
         wallBox(k, c.from, c.to, 0.3, 4.6, hi, hi + 2.6, paint, { r: 0.3 });
-        s.as({ casts: !day }, () => { for (let i = 0; i < n; i++) {
+        s.as({ casts: !sunny }, () => { for (let i = 0; i < n; i++) {
           const p = c.from + i * w + 0.12, q = c.from + (i + 1) * w - 0.12, rails = [[lo, lo + 4.5], [H * 0.42, H * 0.42 + 3], [hi - 3.6, hi - 0.2]];
           for (const [a, b] of [[p, p + 2], [q - 2, q]]) wallBox(k, a, b, 2, 3.4, lo, hi - 0.2, paint, { grain: 2, r: 0.15 }); for (const [a, b] of rails) wallBox(k, p + 2, q - 2, 2, 3.4, a, b, paint, { r: 0.15 });
           for (const [a, b] of [[rails[0][1], rails[1][0]], [rails[1][1], rails[2][0]]]) { const m2 = Math.round((b - a) / 3.1), gap = (b - a) / m2; for (let j = 0; j < m2; j++) { const z = a + (j + 0.5) * gap;
@@ -276,7 +277,7 @@ export function build(room) {
         } });
       } else if (cu.hang === 'vane') {
         const top = H - 1.6, vane = 4.2;
-        s.as({ casts: !day }, () => { for (const [p, q, bright] of parts(c.from, c.to)) {
+        s.as({ casts: !sunny }, () => { for (const [p, q, bright] of parts(c.from, c.to)) {
           const n = Math.max(1, Math.round((q - p) / vane)), fine = 10; s.grid(n * fine, 4, (u, v, i) => { const f = i % fine / fine, saw = f < 0.72 ? f / 0.72 : 1 - smooth((f - 0.72) / 0.28), [px, py] = onWall(room, k, p + u * (q - p), 3 + 1.9 * saw + 0.35 * Math.sin(Math.PI * Math.min(1, f / 0.72))); return { p: [px, py, 0.5 + v * (top - 0.5)] }; }, bright ? lit('vane', cu.c) : m, { side: k < 2 ? -1 : 1 });
         } });
         wallBox(k, c.from, c.to, 0.4, 6.4, H - 1.8, H, board());
@@ -285,7 +286,7 @@ export function build(room) {
         if (glow) { // light hidden behind a board along the ceiling
           wallBox(k, c.from - 1, c.to + 1, 8.2, 9, H - 9, H, board());
           const [x, y] = onWall(room, k, mid, 6.8), L = wide - 4;
-          if (!day) lamps.push({ kind: 'sheet', at: [x, y, H - 1.2], a: horizontal(k) ? [L, 0, 0] : [0, L, 0], b: horizontal(k) ? [0, 1, 0] : [1, 0, 0], axis: [0, 0, -1], flux: times(WARM, 90 * wide), often: 3, near: 6 });
+          if (!sunny) lamps.push({ kind: 'sheet', at: [x, y, H - 1.2], a: horizontal(k) ? [L, 0, 0] : [0, L, 0], b: horizontal(k) ? [0, 1, 0] : [1, 0, 0], axis: [0, 0, -1], flux: times(WARM, 90 * wide), often: 3, near: 6 });
         } else rod(H - 6.9);
       }
     }

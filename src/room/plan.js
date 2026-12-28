@@ -44,6 +44,8 @@ export const overlap = (a, b, slack = 0.5) => a.x0 < b.x1 - slack && b.x0 < a.x1
 const reach = (item) => ITEMS[item.kind].front ?? 0;
 
 /** The stretch of wall that curtains cover, or null. Wall to wall, unless a door or closet in use is in the way. */
+/** Whether any daylight comes in: only through a window that isn't kept covered. */
+export const daylight = (room) => room.openings.some((o) => o.kind === 'window' && !o.shut);
 export function curtainOn(room, wall) {
   const here = room.openings.filter((o) => o.wall === wall), windows = here.filter((o) => o.kind === 'window');
   if (!windows.length) return null;
@@ -359,7 +361,7 @@ export function startingDesign(room) {
 }
 
 /** Goes up when the rules above change, so that rooms made before are looked over once. */
-export const CHECKED = 1;
+export const CHECKED = 2;
 
 /** Anything read from a link or file: put right what can be, refuse what cannot. */
 export function checkRoom(r) {
@@ -369,7 +371,7 @@ export function checkRoom(r) {
   const room = { v: 1, id: text(r.id, newId()), name: text(r.name, 'My room'), size, set: {}, day: !!r.day, saved: [], edited: n(r.edited, 0, 1e14, 0), checked: n(r.checked, 0, 99, 0), decor: n(r.decor, 0, 99, 0) };
   room.openings = list(r.openings).slice(0, 20).filter((o) => OPENINGS[o?.kind] && [0, 1, 2, 3].includes(o.wall)).map((o) => {
     const L = [2, 0].includes(o.wall) ? size.w : size.d, width = n(o.width, 10, L - 2, 32);
-    return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80) };
+    return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}) };
   });
   room.items = list(r.items).slice(0, 40).filter((i) => ITEMS[i?.kind]).map((i) => ({
     id: text(i.id, newId()), kind: i.kind, w: n(i.w, 6, 120, ITEMS[i.kind].w), d: n(i.d, 2, 120, ITEMS[i.kind].d), h: n(i.h, 4, 96, ITEMS[i.kind].h),

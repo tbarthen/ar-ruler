@@ -254,6 +254,8 @@ What I’d like: ${wish || (inspo.length ? 'ideas that follow my inspiration' : 
 ${liked}${about}
 ${keep.length ? `These stay exactly as they are, so repeat their ids: ${keep.map((k) => SLOTS[k].name.toLowerCase()).join(', ')}.${keep.includes('walls') ? ' I don’t want to paint the whole room. Paint, wood or wallpaper on just the wall behind the bed (“feature”) is welcome.' : ''}\n` : ''}It looks like this now: ${writeIdea({ name: 'Now', set })}
 
+No building work: never add, move or remove a window or door. The ideas change only what is in the lists below.
+
 Give me 4 different ideas. Keep words to one short line each. Then put them all in ONE link that I can tap to see them in my room, in exactly this form:
 ${address}#ideas=First_name:${ORDER.join('.')}/Second_name:${ORDER.join('.')}
 

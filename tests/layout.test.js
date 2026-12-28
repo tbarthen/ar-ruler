@@ -205,3 +205,21 @@ test('every scanned surface is there, kept for use without a signal, and known t
   for (const name of [...Object.keys(SCANNED), 'garden']) { assert.ok(readFileSync(new URL(`../assets/${name}.webp`, import.meta.url)).length > 10000, name); assert.ok(sw.includes(`'${name}'`), name); }
   for (let s = 1; s <= 12; s++) for (const m of build(anyRoom(s).room).materials) assert.ok(!m.scan || m.scan in SCANNED, m.scan);
 });
+
+test('nothing the app suggests ever adds, moves or removes a door or window', () => {
+  for (let s = 1; s <= 20; s++) {
+    const { room } = anyRoom(s), was = JSON.stringify(room.openings);
+    for (const { set } of LOOKS) { room.set = { ...set }; room.day = !room.day; build(room); tidy(room); arrange(room); assert.equal(JSON.stringify(room.openings), was); }
+    assert.equal(JSON.stringify(makeRoom({ size: room.size, openings: room.openings, set: LOOKS[0].set }).openings), was);
+    assert.equal(makeRoom({ size: room.size, set: LOOKS[0].set }).openings.length, 0);
+  }
+});
+
+test('a window kept covered stays covered by day, and lets no light or view in', async () => {
+  const { COVERS } = await import('../src/room/style.js');
+  for (const { base } of COVERS) for (const shut of [true, false]) {
+    const room = checkRoom({ ...makeRoom({ size: { w: 150, d: 140, h: 96 }, things: [], openings: [{ kind: 'window', wall: 3, at: 60, width: 44, bottom: 44, top: 80, shut }, { kind: 'blocked', wall: 3, at: 7, width: 37, bottom: 0, top: 80 }], set: { ...LOOKS[0].set, curtains: base } }), day: true });
+    const { materials, sky } = build(room), seen = materials.some((m) => m.flags === 32); assert.equal(seen, !shut, base); assert.equal(!sky, shut, base);
+    if (shut) assert.deepEqual([...build(room).shape.pos], [...build({ ...room, day: false }).shape.pos], base);
+  }
+});
