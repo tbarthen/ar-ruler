@@ -18,7 +18,15 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
       else { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
     }
   }
-  for (const [x, y] of [[250, 345], [262, 330], [240, 322], [255, 358], [247, 335]]) { await page.mouse.click(x, y); await page.waitForTimeout(400); if (/Plant/.test(await page.locator('#panel').innerText())) break; }
+  // The plant, wherever the room puts it: look round, from outside, until a tap lands on it.
+  const plant = async () => /Plant/.test(await page.locator('#panel').innerText()); await page.mouse.move(200, 250); await page.mouse.wheel(0, 3000); await page.waitForTimeout(400);
+  for (let turn = 0; turn < 5 && !await plant(); turn++) {
+    for (let y = 290; y < 430 && !await plant(); y += 24) for (let x = 370; x > 30; x -= 18) {
+      const hit = await page.evaluate(([x, y]) => { const c = document.querySelector('#view'); return document.elementFromPoint(x, y) === c; }, [x, y]); if (!hit) continue;
+      await page.mouse.click(x, y); if (await plant()) break;
+    }
+    if (!await plant()) { await page.mouse.move(100, 200); await page.mouse.down(); await page.mouse.move(240, 200, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(400); }
+  }
   await shot('plant'); assert.match(await page.locator('#panel').innerText(), /Plant[\s\S]*Tips for this plant[\s\S]*Measure the real one[\s\S]*Move it/);
   await page.click('#panel .tips'); assert.ok(await page.locator('.advice li').count()); await shot('plant-tips'); await page.keyboard.press('Escape');
   // The picture in the list shows the room as it first opens, wherever the view was left.

@@ -18,6 +18,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `inspire.js`, `colors.js` | Inspiration photos, links and palettes; reading colors out of a photo and spreading them over the room |
 | `keep.js`, `shopping.js` | Storage, links, backup, folders; and the shopping list |
 
+- Every way of placing, moving or resizing furniture follows the same rules (`src/room/plan.js`): nothing in walls, curtains, each other, or the way of a door or closet, and a way to walk to everything. What breaks a rule shows in red and in words. `tests/layout.test.js` checks this in hundreds of made-up rooms, down to the drawn shapes.
 - Phones, tablets and computers: the panel sits under the room on tall screens and beside it on wide ones. Zoom with two fingers, the wheel, + and −, or the buttons. All the way out, you see the whole room from outside, with the nearest walls left out. Measuring needs an Android phone.
 - **Ask Claude** sends a picture and a question through Android's share menu to the AI app the user already has, so no key or bill is involved. The question explains how to answer with a link like `#ideas=Name:cream.vineblue.linen…`, which opens the ideas in the room. Any AI that can write a link works.
 - **Real sizes.** Tapping furniture offers to measure the real piece with the camera, or to type its size. `giveSize` in `plan.js` then fits the room around it: it stays, slides along its wall or changes walls; the bed never changes walls. A link made for another device replaces the room there if it is newer (`edited`).

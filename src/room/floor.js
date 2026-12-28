@@ -1,5 +1,5 @@
 // The room from above, for moving things: drag furniture, doors and windows with a finger.
-import { INWARD, ITEMS, WALK, feet, footprint, gapAt, horizontal, onWall, overlap, troubles, wallLength, besideBed, curtainOn } from './plan.js';
+import { INWARD, ITEMS, WALK, CURTAIN, curtains, feet, footprint, horizontal, onWall, overlap, troubles, wallLength, besideBed, curtainOn, spotAt } from './plan.js';
 
 const NS = 'http://www.w3.org/2000/svg', M = 26; // margin round the room, in inches
 const el = (tag, at = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); e.append(...kids); return e; };
@@ -35,7 +35,7 @@ export class FloorPlan {
     const rect = (f, at) => el('rect', { x: f.x0, y: this.y(f.y1), width: Math.max(0, f.x1 - f.x0), height: Math.max(0, f.y1 - f.y0), ...at });
     const text = (x, y, s, at = {}) => { const t = el('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', ...at }); t.textContent = s; return t; };
     const out = [el('rect', { x: -5, y: -5, width: w + 10, height: d + 10, class: 'walls' }), el('rect', { x: 0, y: 0, width: w, height: d, class: 'floor' })];
-    for (let k = 0; k < 4; k++) { const c = curtainOn(this.room, k); if (c) { const a = onWall(this.room, k, c.from, 1), b = onWall(this.room, k, c.to, 6); out.push(rect(box(a, b), { class: 'curtain' })); } }
+    for (let k = 0; k < 4; k++) { const c = curtainOn(this.room, k); if (c) { const a = onWall(this.room, k, c.from, 1), b = onWall(this.room, k, c.to, CURTAIN); out.push(rect(box(a, b), { class: 'curtain' })); } }
     for (const o of openings) {
       const a = onWall(this.room, o.wall, o.at, -5), b = onWall(this.room, o.wall, o.at + o.width, 0), g = el('g', { 'data-opening': o.id, class: `opening ${o.kind}${this.picked === o.id ? ' picked' : ''}` });
       g.append(rect(box(a, b), {}));
@@ -57,25 +57,30 @@ export class FloorPlan {
       if (i.kind === 'chair') { inner(-i.w / 2 + 5, i.w / 2 - 5, 8, i.d - 1, '#efe2ca'); }
       if (i.kind === 'desk') inner(-9, 9, i.d + 1, i.d + 14, '#c9ae88');
       const pad = Math.max(0, 9 - Math.min(f.x1 - f.x0, f.y1 - f.y0) / 2); g.append(rect({ x0: f.x0 - pad, x1: f.x1 + pad, y0: f.y0 - pad, y1: f.y1 + pad }, { class: 'touch' }));
-      const wide = f.x1 - f.x0, tall = f.y1 - f.y0, label = i.kind === 'bed' ? 'Bed' : ITEMS[i.kind].name.replace(' on the wall', '').replace(' and chair', '');
+      const wide = f.x1 - f.x0, tall = f.y1 - f.y0, label = i.kind === 'bed' ? 'Bed' : i.kind === 'petbed' ? 'Pets' : ITEMS[i.kind].name.replace(' on the wall', '').replace(' and chair', '');
       if (Math.max(wide, tall) > 24 && Math.min(wide, tall) > 9) { const up = tall > wide * 1.3, words = i.kind === 'bed' ? [label] : label.length * 3.6 > Math.max(wide, tall) ? [label.split(' ').at(-1).replace(/^./, (c) => c.toUpperCase())] : [label]; g.append(text(cx, cy, words[0], { class: `name${['tall', 'low', 'wide', 'shelf', 'nightstand', 'desk', 'tv'].includes(i.kind) ? ' light' : ''}`, ...(up ? { transform: `rotate(-90 ${cx} ${cy})` } : {}) })); }
       out.push(g);
     }
     for (const t of bad) if (t.place.x1 - t.place.x0 > 0.5 && t.place.y1 - t.place.y0 > 0.5) out.push(rect(t.place, { class: 'bad' }));
     // How far the picked thing is from what is beside it.
     const mine = items.find((i) => i.id === this.picked);
-    if (mine) out.push(...this.gaps(mine).map(({ a, b, n }) => { const mx = (a[0] + b[0]) / 2, my = this.y((a[1] + b[1]) / 2); return el('g', { class: `gap${n < WALK && n > 3 ? ' tight' : ''}` }, el('path', { d: `M${a[0]} ${this.y(a[1])}L${b[0]} ${this.y(b[1])}` }), el('rect', { x: mx - 10, y: my - 5, width: 20, height: 10, rx: 5 }), text(mx, my + 0.4, feet(n))); }));
+    if (mine) out.push(...this.gaps(mine).map(({ a, b, n, sure }) => { const mx = (a[0] + b[0]) / 2, my = this.y((a[1] + b[1]) / 2); return el('g', { class: `gap${n < WALK && n > 3 ? ' tight' : ''}` }, el('path', { d: `M${a[0]} ${this.y(a[1])}L${b[0]} ${this.y(b[1])}` }), el('rect', { x: mx - (sure ? 10 : 12), y: my - 5, width: sure ? 20 : 24, height: 10, rx: 5 }), text(mx, my + 0.4, (sure ? '' : '≈ ') + feet(n))); }));
     else { out.push(text(w / 2, d + 16, feet(w), { class: 'size' }), text(w + 16, d / 2, feet(d), { class: 'size', transform: `rotate(90 ${w + 16} ${d / 2})` })); }
     svg.replaceChildren(...out);
   }
 
-  /** Straight lines from the middle of each side to the nearest thing or wall. */
+  /** Straight lines from each side to the nearest thing, curtain or wall, wherever along that side it is. `sure` if both sizes are real. */
   gaps(item) {
-    const f = footprint(item), others = this.room.items.filter((i) => i !== item && i.kind !== 'tv').map((i) => footprint(i)), { w, d } = this.room.size, cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2;
-    const hit = (o, across) => (across ? o.y0 < cy && o.y1 > cy : o.x0 < cx && o.x1 > cx);
-    const l = Math.max(0, ...others.filter((o) => hit(o, true) && o.x1 <= f.x0 + 1).map((o) => o.x1)), r = Math.min(w, ...others.filter((o) => hit(o, true) && o.x0 >= f.x1 - 1).map((o) => o.x0));
-    const b = Math.max(0, ...others.filter((o) => hit(o) && o.y1 <= f.y0 + 1).map((o) => o.y1)), t = Math.min(d, ...others.filter((o) => hit(o) && o.y0 >= f.y1 - 1).map((o) => o.y0));
-    return [{ a: [l, cy], b: [f.x0, cy], n: f.x0 - l }, { a: [f.x1, cy], b: [r, cy], n: r - f.x1 }, { a: [cx, b], b: [cx, f.y0], n: f.y0 - b }, { a: [cx, f.y1], b: [cx, t], n: t - f.y1 }].filter((g) => g.n > 7);
+    const f = footprint(item), { w, d } = this.room.size, others = [...this.room.items.filter((i) => i !== item && i.kind !== 'tv' && !(item.kind === 'bed' && i.kind === 'nightstand')).map((i) => ({ ...footprint(i), sure: i.real })), ...curtains(this.room).map((c) => ({ ...c, sure: true }))];
+    return [0, 1, 2, 3].map((side) => {
+      const h = horizontal(side), [p, q] = h ? [f.x0, f.x1] : [f.y0, f.y1]; let n = [f.y0, w - f.x1, d - f.y1, f.x0][side], mid = (p + q) / 2, sure = true;
+      for (const o of others) {
+        const from = Math.max(p, h ? o.x0 : o.y0), to = Math.min(q, h ? o.x1 : o.y1), g = [f.y0 - o.y1, o.x0 - f.x1, o.y0 - f.y1, f.x0 - o.x1][side];
+        if (to - from > 1 && g > -1 && g < n) { n = g; mid = (from + to) / 2; sure = o.sure; }
+      }
+      const a = [[mid, f.y0], [f.x1, mid], [mid, f.y1], [f.x0, mid]][side], [ix, iy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][side];
+      return { a, b: [a[0] + ix * n, a[1] + iy * n], n, sure: !!(sure && item.real) };
+    }).filter((g) => g.n > 7);
   }
 
   at(e) { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(this.svg.getScreenCTM().inverse()); return [p.x, this.room.size.d - p.y]; }
@@ -122,19 +127,16 @@ export class FloorPlan {
     const room = this.room, { w, d } = room.size, was = item.turn;
     const dist = [c[1], w - c[0], d - c[1], c[0]], near = [0, 1, 2, 3].sort((a, b) => (dist[a] - (a === was ? 5 : 0)) - (dist[b] - (b === was ? 5 : 0)))[0];
     if (dist[near] < item.d / 2 + 15 || item.kind === 'tv') item.turn = near;
-    const h = horizontal(item.turn), L = wallLength(room, item.turn);
-    let along = Math.max(item.w / 2 + 0.5, Math.min(L - item.w / 2 - 0.5, h ? c[0] : c[1]));
+    const h = horizontal(item.turn), L = wallLength(room, item.turn); let along = h ? c[0] : c[1];
     if (item.kind === 'bed' && Math.abs(along - L / 2) < 3) along = L / 2; // easy to centre
-    const wall = gapAt(room, item.turn, along - item.w / 2, along + item.w / 2), deep = h ? d : w;
-    let off = [c[1], w - c[0], d - c[1], c[0]][item.turn] - item.d / 2;
-    if (off < 15 || item.kind === 'tv') off = wall; off = Math.min(off, deep - item.d - 0.5);
+    let off = [c[1], w - c[0], d - c[1], c[0]][item.turn] - item.d / 2; if (off < 15 || item.kind === 'tv') off = 0; // against the wall
     const stands = item.kind === 'bed' && room.items.some((i) => i.kind === 'nightstand');
-    [item.x, item.y] = onWall(room, item.turn, along, off);
+    [item.x, item.y] = spotAt(room, item, along, off);
     if (stands) room.items = besideBed(room, room.items, { keepAll: true }); // nightstands go along with their bed
   }
   /** Stands a bed with its head against the wall it is turned to, with its nightstands. */
   back(bed, along) {
-    const r = this.room, wall = gapAt(r, bed.turn, along - bed.w / 2, along + bed.w / 2); [bed.x, bed.y] = onWall(r, bed.turn, along, wall);
+    const r = this.room; [bed.x, bed.y] = spotAt(r, bed, along, 0);
     if (r.items.some((i) => i.kind === 'nightstand')) r.items = besideBed(r, r.items, { keepAll: true });
   }
   slide(o, p, g) {
