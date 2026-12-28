@@ -33,7 +33,7 @@ export function places(room, wall) {
     const own = near.filter((i) => i.turn === wall && ['bed', 'low', 'wide', 'desk', 'bench', 'shelf'].includes(i.kind)).map((i) => ({ i, s: span(i) })).filter(({ s: [a, b] }) => (a + b) / 2 > from && (a + b) / 2 < to).sort((p, q) => p.s[0] - q.s[0]);
     let left = from;
     const blank = (a, b, bed) => { // what else stands there, such as a chair, sets how low things may hang
-      if (b - a < (bed ? 32 : 26)) return; const base = reach(a, b);
+      if (b - a < (bed ? 44 : 26)) return; const base = reach(a, b);
       out.push({ wall, from: a + 1, to: b - 1, mid: (a + b) / 2, item: null, wide: b - a, base, top });
     };
     own.forEach(({ i, s: [a, b] }, n) => {
