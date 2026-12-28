@@ -123,8 +123,8 @@ export class Studio {
     if (this.tap) { this.tap = null; this.on.onLook?.(); }
     this.drag(e, old, 1);
   };
-  /** Turns the view so that the room follows the finger, however close it is. */
-  drag(e, old, part) { const k = part * (1 + this.out) * this.camera().fov * Math.PI / 180 / this.canvas.clientHeight; this.turnBy((e.clientX - old[0]) * k, (e.clientY - old[1]) * k); }
+  /** Turns the view so that the room follows the finger, however close it is. A mouse looks toward the side it moves to. */
+  drag(e, old, part) { const k = part * (1 + this.out) * this.camera().fov * Math.PI / 180 / this.canvas.clientHeight; this.turnBy((e.clientX - old[0]) * (e.pointerType === 'mouse' ? -k : k), (e.clientY - old[1]) * k); }
   up = (e) => {
     this.fingers.delete(e.pointerId);
     if (e.type === 'pointerup' && this.tap && performance.now() - this.tap.at < 600) this.touch(this.tap.x, this.tap.y);

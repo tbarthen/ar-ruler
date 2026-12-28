@@ -9,10 +9,9 @@ const TILE = 256, NEAR = 0.4, FAR = 700;
 const A = (FAR + NEAR) / (FAR - NEAR), B = -2 * FAR * NEAR / (FAR - NEAR);
 
 const HEAD = `#version 300 es
-precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow;
+precision highp float; precision highp int; precision highp sampler2D; precision highp samplerCube; precision highp sampler2DArray; precision highp sampler2DShadow; // phones read coarsely unless told not to
 `;
-const MATERIAL = `const float CREASE = ${SCANNED.crease}.;
-uniform sampler2D uMats; uniform sampler2DArray uPatterns, uScans; uniform sampler2D uPaper, uArt;
+const MATERIAL = `uniform sampler2D uMats; uniform sampler2DArray uPatterns, uScans; uniform sampler2D uPaper, uArt;
 struct Look { vec3 colour; float height, rough, bump, sheen, glow; int flags; vec2 tilt; bool gap; };
 Look look(int m, vec2 uv) {
   vec4 a = texelFetch(uMats, ivec2(0, m), 0), b = texelFetch(uMats, ivec2(1, m), 0), c = texelFetch(uMats, ivec2(2, m), 0), d = texelFetch(uMats, ivec2(3, m), 0);
@@ -27,10 +26,6 @@ Look look(int m, vec2 uv) {
     if (f.x > 0.) col = mix(a.rgb, b.rgb, q.a);
     if (f.y > 0.) { gap = q.a < f.y - .02; light *= .5 + .62 * f.y + .25 * q.a; }
     col *= light;
-  }
-  if (e.w > 0.) { // creases, laid twice over so that they never seem to repeat
-    vec4 q = texture(uScans, vec3(uv / 48., CREASE)), z = texture(uScans, vec3(mat2(.8, .6, -.6, .8) * uv / 71. + .37, CREASE));
-    tilt += ((q.gb - .502) + mat2(.8, -.6, .6, .8) * (z.gb - .502) * .8) * e.w; col *= mix(1., q.r * z.r * 3.968, min(e.w * .3, 1.) * .6);
   }
   return Look(col, t.b, c.w, d.y, d.z, d.x, flags, tilt, gap);
 }`;
@@ -57,7 +52,6 @@ uniform vec3 uEye, uRoom, uProbeAt; uniform vec2 uScreen; uniform vec4 uClip; un
 uniform mat4 uView; uniform sampler2D uDeep, uFloor, uGarden; uniform float uStill, uLens; uniform int uHeight;
 float spin(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 vec2 chance(float n) { return fract(vec2(spin(gl_FragCoord.xy + n * 5.7), spin(gl_FragCoord.yx + 47. + n * 11.3)) + (uStill + n * 7.) * vec2(.7548777, .5698403)); }
-float away(float z) { return 14400. / (2403. - (z * 2. - 1.) * 2397.); } // how far off the first thing seen there is
 float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 void main() {
   if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard;
@@ -91,13 +85,13 @@ void main() {
   if (uStill > 0. && k.glow <= 0.) { // Where things touch: is something close by in the way of the light?
     vec2 c = chance(0.); float a = c.x * 6.2832, up = sqrt(1. - c.y), out1 = sqrt(c.y); vec3 t1 = normalize(abs(n.z) < .9 ? cross(n, vec3(0., 0., 1.)) : cross(n, vec3(1., 0., 0.))), t2 = cross(n, t1), d = n * up + (t1 * cos(a) + t2 * sin(a)) * out1;
     float start = chance(1.).x, dim = 0.;
-    for (int i = 0; i < 7; i++) { float q = (float(i) + start) / 7., far = .12 + 7. * q * q; vec4 h = uView * vec4(P + n * .12 + d * far, 1.); vec2 at = h.xy / h.w * .5 + .5; if (at.x < 0. || at.y < 0. || at.x > 1. || at.y > 1.) break; float seen = away(texture(uDeep, at).r); if (seen < h.w - .08 - far * .02 && seen > h.w - 5. - far) { dim = 1. - far / 9.; break; } }
+    for (int i = 0; i < 7; i++) { float q = (float(i) + start) / 7., far = .12 + 7. * q * q; vec4 h = uView * vec4(P + n * .12 + d * far, 1.); vec2 at = h.xy / h.w * .5 + .5; if (at.x < 0. || at.y < 0. || at.x > 1. || at.y > 1.) break; float seen = texture(uDeep, at).r; if (seen < h.w * .997 - .08 - far * .02 && seen > h.w - 5. - far) { dim = 1. - far / 9.; break; } }
     E *= 1. - dim * .8;
   }
   float facing = max(dot(g, V), 0.); bool metal = (k.flags & ${FLAG.metal}) != 0;
   vec3 col = metal ? vec3(0.) : k.colour * E;
   float gloss = 1. - k.rough;
-  if (uShine > 0.) {
+  if (uShine > 0. && k.rough < 1.) { // at 1 it is dead flat, like wall paint
     vec3 R = reflect(-V, g), inv = 1. / R, hi = (uRoom - P) * inv, lo = -P * inv, far = max(hi, lo);
     vec3 hit = P + R * min(min(far.x, far.y), far.z) - uProbeAt;
     vec3 mirror = textureLod(uProbe, hit, k.rough * 6.).rgb;
@@ -175,8 +169,10 @@ const GATHERED = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uFirst;
 const PICK = `${HEAD}${MATERIAL}${OPEN} in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; out vec4 c; uniform vec4 uClip;
 void main() { if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard; Look k = look(M, UV); if (k.gap || ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2)) discard; c = vec4(float(O) / 255., float(M) / 255., 0., 1.); }`;
 
+// How far off the first thing seen is, in inches: that keeps its precision on every phone, which a depth buffer does not.
 const DEEP = `${HEAD}${MATERIAL}${OPEN} in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O;
-void main() { if (leftOut(P, O)) discard; Look k = look(M, UV); if (k.gap || ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2)) discard; }`;
+out vec4 c;
+void main() { if (leftOut(P, O)) discard; Look k = look(M, UV); if (k.gap || ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2)) discard; c = vec4(1. / gl_FragCoord.w); }`;
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const bright = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -303,7 +299,7 @@ export class Painter {
   setMaterials(list) {
     const gl = this.gl, d = new Float32Array(64 * 24);
     list.forEach((m, i) => d.set([...m.colour, LAYER[m.pattern ?? 'plain'], ...(m.second ?? m.colour), m.scale ?? 48, ...(m.third ?? m.colour), m.rough ?? 0.85, m.glow ?? 0, m.bump ?? 0, m.sheen ?? 0, m.flags ?? 0,
-      m.scan ? SCANNED[m.scan] + 1 : 0, m.size ?? 12, m.tilt ?? 1, m.crease ?? 0, m.mixes ? 1 : 0, m.pile ?? 0, m.stain ?? 1, 0], i * 24));
+      m.scan ? SCANNED[m.scan] + 1 : 0, m.size ?? 12, m.tilt ?? 1, 0, m.mixes ? 1 : 0, m.pile ?? 0, m.stain ?? 1, 0], i * 24));
     gl.bindTexture(gl.TEXTURE_2D, this.mats); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 6, 64, 0, gl.RGBA, gl.FLOAT, d);
     // What light bouncing off each one keeps.
     this.albedo = list.map((m) => m.colour.map((v, k) => Math.min(0.85, m.average?.[k] ?? v * 0.75 + (m.second?.[k] ?? v) * 0.25)));
@@ -399,7 +395,7 @@ export class Painter {
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(...around, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
     this.use('draw', VERT, DRAW, {
       uFromEye: eye, uSize: s.size, uOpen: open ? 1 : 0, uHide: hide,
-      uView: view, uEye: eye, uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uStill: still, uLens: lens, uHeight: heights ? 1 : 0, uDeep: still ? this.deep.depth : this.pickTo.tex[0], uFloor: still ? this.floor.tex[0] : this.pickTo.tex[0], uGarden: this.garden, uPaper: this.paper, uArt: this.art, uLight: this.shown.tex[0], uToward: this.shown.tex[1],
+      uView: view, uEye: eye, uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uStill: still, uLens: lens, uHeight: heights ? 1 : 0, uDeep: still ? this.deep.tex[0] : this.pickTo.tex[0], uFloor: still ? this.floor.tex[0] : this.pickTo.tex[0], uGarden: this.garden, uPaper: this.paper, uArt: this.art, uLight: this.shown.tex[0], uToward: this.shown.tex[1],
       uMirror: mirror ?? this.pickTo.tex[0], uProbe: shine ? this.probe : this.blank, uShine: shine ? 1 : 0, uRoom: s.size, uProbeAt: this.probeAt ?? [1, 1, 1],
       uScreen: screen, uClip: clip, uMean: this.mean, uSky: (s.sky ?? 0) * this.mean, uPick: pick, uPicked: picked,
     });
@@ -423,8 +419,8 @@ export class Painter {
   sized(w, h) {
     if (this.out?.w === w && this.out.h === h) return;
     const gl = this.gl;
-    for (const t of [this.out, this.reflection, this.all, this.one, this.floor, ...(this.glow ?? [])]) this.drop(t);
-    if (this.deep) { gl.deleteTexture(this.deep.depth); gl.deleteFramebuffer(this.deep.fb); } this.deep = this.all = this.one = this.floor = null; this.stills = 0;
+    for (const t of [this.out, this.reflection, this.all, this.one, this.floor, this.deep, ...(this.glow ?? [])]) this.drop(t);
+    this.deep = this.all = this.one = this.floor = null; this.stills = 0;
     if (this.many) { gl.deleteFramebuffer(this.many.fb); this.many.rb.forEach((r) => gl.deleteRenderbuffer(r)); }
     this.out = this.target(w, h); this.reflection = this.target(w >> 1, h >> 1, 1, gl.RGBA16F, true);
     this.glow = []; for (let i = 0, a = w >> 1, b = h >> 1; i < 5 && Math.min(a, b) > 8; i++, a >>= 1, b >>= 1) this.glow.push(this.target(a, b));
@@ -463,10 +459,9 @@ export class Painter {
     if (!this.stills) {
       if (!this.all) {
         this.all = this.target(w, h); this.one = this.target(w, h, 1, gl.RGBA16F, true); this.floor = this.target(w >> 1, h >> 1, 1, gl.RGBA16F, true);
-        this.deep = { w, h, depth: this.texture(gl.TEXTURE_2D, gl.NEAREST), fb: gl.createFramebuffer() }; gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, w, h);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, this.deep.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.deep.depth, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+        this.deep = this.target(w, h, 1, gl.RGBA16F, true); gl.bindTexture(gl.TEXTURE_2D, this.deep.tex[0]); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       }
-      this.onto(this.deep); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
+      this.onto(this.deep); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(6e4, 6e4, 6e4, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
       this.use('deep', VERT, DEEP, { uView: view, uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uPaper: this.paper, uArt: this.art, uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
       gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, 0);
       this.onto(this.all); gl.disable(gl.BLEND); this.use('gather', FULL, GATHER, { uA: this.out.tex[0], uAmount: 1, uFirst: rare }); this.full();

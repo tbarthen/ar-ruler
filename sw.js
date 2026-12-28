@@ -1,6 +1,6 @@
 // Network first so updates arrive at once; the cache is for when there is no signal, or too little of it.
-const CACHE = 'ar-ruler-v28';
-const FILES = ['./', 'ruler.html', 'css/app.css', 'css/room.css', 'assets/duvet.bin', 'assets/hero.jpg', ...['linen', 'burlap', 'velvet', 'teddy', 'plaster', 'pile', 'wood', 'boards', 'planks', 'crease', 'garden'].map((n) => `assets/${n}.webp`), 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+const CACHE = 'ar-ruler-v29';
+const FILES = ['./', 'ruler.html', 'css/app.css', 'css/room.css', 'assets/duvet.bin', 'assets/hero.jpg', ...['linen', 'burlap', 'velvet', 'teddy', 'plaster', 'pile', 'wood', 'boards', 'planks', 'garden'].map((n) => `assets/${n}.webp`), 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['app', 'ar', 'accuracy', 'math', 'path', 'renderer', 'ruler', 'stereo', 'stereo-worker', 'still', 'store', 'surface', 'units'].map((n) => `src/${n}.js`),
   ...['app', 'build', 'colors', 'floor', 'inspire', 'keep', 'light', 'measure', 'plan', 'scan', 'shapes', 'shopping', 'studio', 'style', 'swatch', 'textures', 'tips', 'wallart'].map((n) => `src/room/${n}.js`)];
 self.addEventListener('install', (e) => {

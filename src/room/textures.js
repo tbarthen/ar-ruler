@@ -9,7 +9,7 @@ export const LAYER = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 
 // Real surfaces, scanned (Poly Haven and ambientCG, both free for any use). Each file holds four grey pictures under one another:
 // how light, tilt to the right, tilt upwards, and how much of the second colour or how tall the pile. Colours are the material's own.
-const SCANS = ['linen', 'burlap', 'velvet', 'teddy', 'plaster', 'pile', 'wood', 'boards', 'planks', 'crease'];
+const SCANS = ['linen', 'burlap', 'velvet', 'teddy', 'plaster', 'pile', 'wood', 'boards', 'planks'];
 export const SCAN = 1024, SCANNED = Object.fromEntries(SCANS.map((n, i) => [n, i]));
 /** Fetches them all; `put(number, dots)` gets each one. One that can't be had is left plain, and the room still shows. */
 export async function scans(put) {

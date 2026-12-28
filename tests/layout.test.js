@@ -223,3 +223,13 @@ test('a window kept covered stays covered by day, and lets no light or view in',
     if (shut) assert.deepEqual([...build(room).shape.pos], [...build({ ...room, day: false }).shape.pos], base);
   }
 });
+
+test('a finger drags the room along, a mouse looks toward the side it moves to, and up and down are the same for both', async () => {
+  const { Studio } = await import('../src/room/studio.js'), by = (pointerType) => { let got; Studio.prototype.drag.call({ out: 0, camera: () => ({ fov: 60 }), canvas: { clientHeight: 600 }, turnBy: (x, y) => { got = [x, y]; } }, { pointerType, clientX: 30, clientY: 20 }, [0, 0], 1); return got; };
+  const finger = by('touch'), mouse = by('mouse'); assert.ok(finger[0] > 0 && finger[1] > 0); assert.equal(mouse[0], -finger[0]); assert.equal(mouse[1], finger[1]);
+});
+
+test('phones are told to read every picture finely, or walls get stripes', () => {
+  const code = readFileSync(new URL('../src/room/light.js', import.meta.url), 'utf8'), head = code.slice(code.indexOf('const HEAD'), code.indexOf('const MATERIAL'));
+  for (const kind of new Set([...code.matchAll(/uniform (sampler\w+)/g)].map((m) => m[1]))) assert.ok(head.includes(`precision highp ${kind};`), kind);
+});
