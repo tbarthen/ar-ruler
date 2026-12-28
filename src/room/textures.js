@@ -171,11 +171,11 @@ export function drawPaper(kind) {
 
 const css = (c) => `rgb(${c.map((v) => Math.round(255 * v ** (1 / 2.2))).join()})`;
 /** Draws a picture w×h dots. `inks` are colours from sky to front. */
-export function drawArt(kind, inks, w, h) {
-  const canvas = new OffscreenCanvas(w, h), c = canvas.getContext('2d'), r = dice(8), ink = inks.map(css);
+export function drawArt(kind, inks, w, h, seed = 8) {
+  const canvas = new OffscreenCanvas(w, h), c = canvas.getContext('2d'), r = dice(seed), ink = inks.map(css);
   const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, ink[0]); sky.addColorStop(1, ink[1]);
   c.fillStyle = sky; c.fillRect(0, 0, w, h);
-  const band = (y, amp, colour, p, f) => { c.fillStyle = colour; c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w; x += 4) c.lineTo(x, y + amp * Math.sin(x / w * f + p) + amp * 0.35 * Math.sin(x / w * f * 2.7 + p * 2)); c.lineTo(w, h); c.fill(); };
+  const band = (y, amp, colour, p, f) => { c.fillStyle = colour; c.beginPath(); c.moveTo(0, h); for (let x = 0; x < w + 4; x += 4) c.lineTo(x, y + amp * Math.sin(x / w * f + p) + amp * 0.35 * Math.sin(x / w * f * 2.7 + p * 2)); c.lineTo(w, h); c.fill(); };
   if (kind === 'hills' || kind === 'sea') {
     const s = h * 0.13, x = w * 0.68, y = h * 0.34, glow = c.createRadialGradient(x, y, s * 0.6, x, y, s * 3.4);
     glow.addColorStop(0, ink[2]); glow.addColorStop(1, 'transparent'); c.globalAlpha = 0.35; c.fillStyle = glow; c.fillRect(0, 0, w, h); c.globalAlpha = 1;
@@ -187,12 +187,12 @@ export function drawArt(kind, inks, w, h) {
       c.save(); c.translate(w * (q + 0.5) / m, h * 0.9); let a = -Math.PI / 2 + (r() - 0.5) * 0.2, x = 0, y = 0; const l = h * 0.78 / 14;
       for (let k = 0; k < 14; k++) {
         const nx = x + l * Math.cos(a), ny = y + l * Math.sin(a); c.strokeStyle = ink[3]; c.lineWidth = h * 0.006; c.beginPath(); c.moveTo(x, y); c.lineTo(nx, ny); c.stroke(); x = nx; y = ny; a += (r() - 0.5) * 0.16;
-        if (k > 2) for (const s of [-1, 1]) { const z = h * (0.17 - k * 0.0075), b = a + s * (0.75 + r() * 0.25); c.save(); c.translate(x, y); c.rotate(b); c.fillStyle = ink[2 + (k + q + (s > 0 ? 1 : 0)) % (ink.length - 2)]; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(z * 0.5, -z * 0.24, z, 0); c.quadraticCurveTo(z * 0.5, z * 0.24, 0, 0); c.fill(); c.restore(); }
+        if (k > 2) for (const s of [-1, 1]) { const z = h * (0.17 - k * 0.0075) * (m === 1 ? 1.65 : 1), b = a + s * (0.75 + r() * 0.25); c.save(); c.translate(x, y); c.rotate(b); c.fillStyle = ink[2 + (k + q + (s > 0 ? 1 : 0)) % (ink.length - 2)]; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(z * 0.5, -z * 0.24, z, 0); c.quadraticCurveTo(z * 0.5, z * 0.24, 0, 0); c.fill(); c.restore(); }
       }
       c.restore();
     }
   } else if (kind === 'shapes') {
-    for (let k = 2; k < ink.length; k++) { c.fillStyle = ink[k]; c.globalAlpha = 0.93; const x = w * (0.18 + 0.64 * ((k * 0.41) % 1)), y = h * (0.25 + 0.5 * ((k * 0.63) % 1)), s = h * (0.2 + 0.12 * ((k * 0.37) % 1)); c.beginPath(); for (let a = 0; a < 6.29; a += 0.1) c.lineTo(x + s * (1 + 0.22 * Math.sin(a * 2 + k) + 0.1 * Math.sin(a * 3 + k * 2)) * Math.cos(a) * 1.25, y + s * (1 + 0.2 * Math.cos(a * 2 + k)) * Math.sin(a)); c.fill(); }
+    const on = (seed - 8) * 0.29; for (let k = 2; k < ink.length; k++) { c.fillStyle = ink[k]; c.globalAlpha = 0.93; const x = w * (0.18 + 0.64 * ((k * 0.41 + on) % 1)), y = h * (0.25 + 0.5 * ((k * 0.63 + on) % 1)), s = h * (0.2 + 0.12 * ((k * 0.37) % 1)); c.beginPath(); for (let a = 0; a < 6.29; a += 0.1) c.lineTo(x + s * (1 + 0.22 * Math.sin(a * 2 + k) + 0.1 * Math.sin(a * 3 + k * 2)) * Math.cos(a) * 1.25, y + s * (1 + 0.2 * Math.cos(a * 2 + k)) * Math.sin(a)); c.fill(); }
     c.globalAlpha = 1; c.strokeStyle = ink.at(-1); c.lineWidth = h * 0.008; c.beginPath(); c.arc(w * 0.62, h * 0.5, h * 0.27, 0.4, 4.4); c.stroke();
   } else if (kind === 'mist') {
     for (let k = 2; k < ink.length; k++) { c.globalAlpha = 0.75; band(h * (0.3 + 0.12 * (k - 2)), h * 0.07, ink[k], r() * 6, 7 + r() * 6); }

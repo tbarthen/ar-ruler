@@ -369,6 +369,8 @@ export function checkRoom(r) {
   room.keep = list(r.keep).filter((k) => ['walls', 'floor', 'wood', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', 'trim'].includes(k));
   const color = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
   room.inspo = list(r.inspo).slice(0, 30).filter((i) => i && /^(room|bedding|curtains|rug|lamps|light|art|feature|walls|wood)$/.test(i.of)).map((i) => ({ id: text(i.id, newId()), of: i.of, by: ['color', 'feel', 'both'].includes(i.by) ? i.by : 'both', photo: !!i.photo, palette: list(i.palette).filter(color).slice(0, 6), url: typeof i.url === 'string' && /^https?:\/\//i.test(i.url) ? i.url.slice(0, 1000) : '' }));
-  room.saved = list(r.saved).slice(0, 40).filter((s) => s && typeof s.set === 'object').map((s) => ({ id: text(s.id, newId()), name: text(s.name, 'Idea'), set: Object.fromEntries(Object.entries(s.set).filter(([, v]) => typeof v === 'string')), ...(s.items ? { items: checkRoom({ size, openings: [], items: s.items }).items } : {}) }));
+  const hung = (v) => list(v).slice(0, 24).filter((h) => h && [0, 1, 2, 3].includes(h.wall) && /^[a-z]{2,8}$/.test(h.id)).map((h) => ({ wall: h.wall, at: n(h.at, 0, 480, 0), id: h.id, colors: ['match', 'quiet', 'bold'].includes(h.colors) ? h.colors : 'match' }));
+  room.hung = hung(r.hung);
+  room.saved = list(r.saved).slice(0, 40).filter((s) => s && typeof s.set === 'object').map((s) => ({ id: text(s.id, newId()), name: text(s.name, 'Idea'), set: Object.fromEntries(Object.entries(s.set).filter(([, v]) => typeof v === 'string')), ...(s.items ? { items: checkRoom({ size, openings: [], items: s.items }).items } : {}), ...(s.hung ? { hung: hung(s.hung) } : {}) }));
   return room;
 }

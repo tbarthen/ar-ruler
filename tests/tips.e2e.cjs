@@ -10,7 +10,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
   for (let y = 0.92; y > 0.15; y -= 0.13) for (let x = 0.08; x < 1; x += 0.21) {
     await page.mouse.click(box.x + box.width * x, box.y + box.height * y); await page.waitForTimeout(250);
     assert.equal(await page.locator('dialog[open]').count(), 0, 'a tap opened a sheet');
-    const line = page.locator('#panel .tips'); if (await line.count()) seen.add(await line.innerText());
+    const line = page.locator('#panel [data-do=tips]'); if (await line.count()) seen.add(await line.innerText());
     if (await line.count() && /this rug/.test(await line.innerText()) && !seen.done) {
       seen.done = true; await shot('panel'); await line.click(); await page.waitForSelector('dialog[open] .advice li'); await shot('sheet');
       const text = await page.locator('.advice').innerText(); assert.match(text, /′ × \d+′ rug/);

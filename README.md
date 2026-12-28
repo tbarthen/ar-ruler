@@ -15,6 +15,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `build.js`, `shapes.js`, `textures.js` | Turns a room and its choices into shapes and materials |
 | `light.js`, `studio.js` | WebGL 2 renderer with bounced light that settles in over a second or two; looking around and tapping |
 | `tips.js` | Advice on one thing, worked out from this room's sizes, furniture and colors. Shown only when *Tips for this …* in its panel is tapped |
+| `wallart.js` | What could hang on the wall that was tapped: kind, size, shape, height, place and colors, worked out from what stands there |
 | `inspire.js`, `colors.js` | Inspiration photos, links and palettes; reading colors out of a photo and spreading them over the room |
 | `keep.js`, `shopping.js` | Storage, links, backup, folders; and the shopping list |
 

@@ -1,6 +1,7 @@
 // What a look takes to do for real, with sizes worked out from the room. Shopping words only: no shop is favoured.
 import { choice } from './style.js';
-import { BEDS, curtainOn, feet, rugPlace, wallLength } from './plan.js';
+import { hanging, named, overBed } from './wallart.js';
+import { BEDS, curtainOn, feet, ITEMS, rugPlace, wallLength } from './plan.js';
 
 const upTo = (list, v) => list.find((n) => n >= v) ?? list.at(-1);
 export function shopping(room) {
@@ -27,6 +28,10 @@ export function shopping(room) {
   const b = p('bedding'); if (bed && !have.has('bedding')) add(`Bedding: ${b.name}`, `${BEDS[bed.bed].name} duvet cover and pillow covers`, `${b.name} duvet cover ${BEDS[bed.bed].name}`);
   const l = p('lamps'), stands = items.filter((i) => i.kind === 'nightstand').length; if (!l.none && stands && !have.has('lamps')) add(`Bedside lamps: ${l.name}`, `${stands}, with warm bulbs (2700K)`, `${l.name} bedside lamp`);
   const c = p('light'); if (!c.none && !have.has('light')) add(`Ceiling light: ${c.name}`, c.r ? `About ${c.r * 2}″ across` : 'About 18″ across', `${c.name} ceiling light`);
-  const a = p('art'); if (!a.none && bed && !have.has('art')) add(`Over the bed: ${a.name}`, a.three ? 'Three, each about 18″ × 26″' : a.kind === 'moon' ? `About ${Math.round(Math.min(34, bed.w * 0.54))}″ across` : `About ${Math.round(Math.min(bed.w * 0.86, 62))}″ wide`, `${a.name} wall art`);
+  const a = p('art'); if (!a.none && bed && !have.has('art') && !overBed(room)) add(`Over the bed: ${a.name}`, a.three ? 'Three, each about 18″ × 26″' : a.kind === 'moon' ? `About ${Math.round(Math.min(34, bed.w * 0.54))}″ across` : `About ${Math.round(Math.min(bed.w * 0.86, 62))}″ wide`, `${a.name} wall art`);
+  for (const { idea, scheme, place } of hanging(room)) {
+    const n = named(scheme.colors), over = place.item ? `over the ${ITEMS[place.item.kind].name.toLowerCase()}` : 'on the free wall';
+    add(`${idea.name} ${over}`, `${idea.what}${['mirror', 'lights'].includes(idea.kind) ? '' : `. Colors: ${n.toLowerCase()}`}`, idea.kind === 'lights' ? 'plug-in wall sconce set of 2' : idea.kind === 'mirror' ? idea.what.replace(/, starting.*/, '') : idea.kind === 'cloth' ? `woven wall hanging ${idea.size}` : idea.kind === 'ledge' ? `picture ledge shelf ${Math.round(idea.W)} inch` : `framed wall art ${idea.what.match(/\d+ × \d+/)[0]} ${idea.pieces.length > 1 ? `set of ${idea.pieces.length} ` : ''}${n}`);
+  }
   return out;
 }

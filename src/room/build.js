@@ -1,7 +1,9 @@
 // Turns a room and its choices into shapes, materials and lamps.
 import { Shapes, dice, smooth } from './shapes.js';
 import { FLAG } from './light.js';
-import { choice, rgb, SLOTS, PAINTS } from './style.js';
+import { ARTS, choice, rgb, SLOTS, PAINTS } from './style.js';
+import { hanging, overBed } from './wallart.js';
+import { inksFrom } from './colors.js';
 import { onWall, wallLength, curtainOn, horizontal, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
 
@@ -37,7 +39,32 @@ function ripple(seed) {
 const cached = {};
 const once = (kind, key, make) => { if (cached[kind]?.key !== key) cached[kind] = { key, value: make() }; return cached[kind].value; };
 
+/** All the pictures of a room on one sheet, since the painter takes one: rows of them, each drawn a little past its edge. */
+const drawn = new Map(), WIDE = 2048, RIM = 6;
+function layPictures() {
+  let x = 0, y = 0, tall = 0; const list = []; list.high = 0;
+  /** Puts a picture on the sheet. Returns where its points are: at(u, v), from 0 to 1. */
+  const picture = (kind, inks, w, h, seed = 8) => {
+    if (x + w + RIM * 2 > WIDE) { x = 0; y += tall; tall = 0; }
+    const e = { key: `${kind},${inks.join()},${w},${h},${seed}`, kind, inks, w, h, seed, x: x + RIM, y: y + RIM }; x += w + RIM * 2; tall = Math.max(tall, h + RIM * 2); list.high = y + tall; list.push(e);
+    return (u, v) => [(e.x + u * w) / WIDE, 1 - (e.y + (1 - v) * h) / list.high];
+  };
+  return [list, picture];
+}
+function hangAll(list) {
+  return once('art', list.map((e) => `${e.x},${e.y},${e.key}`).join(';'), () => {
+    const sheet = new OffscreenCanvas(WIDE, list.high), c = sheet.getContext('2d');
+    for (const e of list) {
+      if (!drawn.has(e.key)) { if (drawn.size > 40) drawn.clear(); drawn.set(e.key, drawArt(e.kind, e.inks.map(rgb), e.w, e.h, e.seed)); }
+      const p = drawn.get(e.key); c.drawImage(p, e.x - RIM, e.y - RIM, e.w + 2 * RIM, e.h + 2 * RIM); c.drawImage(p, e.x, e.y);
+    }
+    return sheet;
+  });
+}
+const INKS = ARTS.find((a) => a.id === 'sunset').inks;
+
 export function build(room) {
+  const [pictures, picture] = layPictures();
   const s = new Shapes(), { w: W, d: D, h: H } = room.size, day = !!room.day;
   const pick = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, choice(k, room.set[k])]));
   const materials = [], names = new Map();
@@ -64,6 +91,9 @@ export function build(room) {
     bloom: () => mat('bloom', () => ({ colour: rgb('#f3e8d8'), rough: 0.9, sheen: 0.3 })),
     stem: () => mat('stem', () => ({ colour: rgb('#8a6b48'), rough: 0.9 })),
     leaf: () => mat('leaf', () => ({ colour: rgb('#5d7347'), pattern: 'leaf', scale: 6, rough: 0.55, sheen: 0.2 })),
+    art: () => mat('art', () => ({ colour: rgb('#b9a68c'), flags: FLAG.art, rough: 0.7 })),
+    frame: () => mat('frame', () => ({ colour: rgb('#9a6d42'), second: rgb('#7d5431'), pattern: 'grain', scale: 30, rough: 0.5 })),
+    mount: () => mat('mount', () => ({ colour: rgb('#f3eee3'), rough: 0.9 })),
     basket: () => mat('basket', () => ({ colour: rgb('#b08a55'), pattern: 'weave', scale: 9, rough: 0.9, bump: 0.12 })),
   };
   /** Rounded, or plain for thin strips: keeps the number of points down. */
@@ -360,8 +390,8 @@ export function build(room) {
   }
 
   // ---- picture over the bed ----
-  let art = null; const ar = pick.art;
-  if (!ar.none && bed) {
+  const ar = pick.art;
+  if (!ar.none && bed && !overBed(room)) {
     const over = room.openings.some((o) => o.wall === headWall && o.kind === 'window') && curtainOn(room, headWall);
     if (!over) s.as({ object: O.art }, () => s.at(...onWall(room, headWall, horizontal(headWall) ? bed.x : bed.y, 0), headWall * 90, () => {
       const zc = Math.min(H - 26, bed.h + 26);
@@ -371,14 +401,42 @@ export function build(room) {
         const c = s.world([0, 0.9, zc]), e = s.world([1, 0.9, zc]); if (!day) lamps.push({ kind: 'ring', at: c, r: R - 1.6, a: [e[0] - c[0], e[1] - c[1], 0], b: [0, 0, 1], flux: times([1, 0.7, 0.42], 2600), often: 5, near: 5 });
       } else {
         const three = ar.three, wide = Math.min(bed.w * 0.86, 62), tall = three ? 27 : Math.min(32, wide * 0.54), n = three ? 3 : 1, w = three ? Math.min(19, (wide - 8) / 3) : wide;
-        art = once('art', `${ar.id}${three}`, () => drawArt(ar.kind, ar.inks.map(rgb), 1024, three ? 480 : 552)); const pic = mat('art', () => ({ colour: rgb(ar.c), flags: FLAG.art, rough: 0.7 })), frame = mat('frame', () => ({ colour: rgb('#9a6d42'), second: rgb('#7d5431'), pattern: 'grain', scale: 30, rough: 0.5 }));
+        const at = picture(ar.kind, ar.inks, 1024, three ? 480 : 552), pic = M.art(), frame = M.frame();
         for (let i = 0; i < n; i++) {
-          const x = (i - (n - 1) / 2) * (w + 4), a = w / 2, b = tall / 2, g = 1.1; s.quad([x + a, 1.1, zc - b], [-w, 0, 0], [0, 0, tall], pic, { uv: (u, v) => [(n - 1 - i + u) / n, v] });
+          const x = (i - (n - 1) / 2) * (w + 4), a = w / 2, b = tall / 2, g = 1.1; s.quad([x + a, 1.1, zc - b], [-w, 0, 0], [0, 0, tall], pic, { uv: (u, v) => at((n - 1 - i + u) / n, v) });
           for (const [p, q, r, t] of [[x - a - g, x - a, zc - b - g, zc + b + g], [x + a, x + a + g, zc - b - g, zc + b + g], [x - a, x + a, zc - b - g, zc - b], [x - a, x + a, zc + b, zc + b + g]]) strip(p, q, 0, 1.5, r, t, frame, { r: 0.15 });
         }
       }
     }));
   }
+
+  // ---- what was picked for the other walls ----
+  for (const { place, idea, scheme } of hanging(room)) for (const [n, p] of idea.pieces.entries()) s.as({ object: O.art }, () => s.at(...onWall(room, place.wall, p.at, 0), place.wall * 90, () => {
+    const a = p.w / 2, b = p.h / 2, z = p.z, c = scheme.colors, border = (g, off, m) => { for (const [x0, x1, z0, z1] of [[-a, -a + g, z - b, z + b], [a - g, a, z - b, z + b], [-a + g, a - g, z - b, z - b + g], [-a + g, a - g, z + b - g, z + b]]) strip(x0, x1, off, off + 1.4, z0, z1, m, { r: 0.15 }); };
+    if (p.ledge) { strip(-a, a, 0, 4, z - 0.8, z, M.wood(), { r: 0.15 }); strip(-a, a, 3.6, 4, z, z + 0.8, M.wood(), { r: 0.1 }); s.block(-a, a, 0, 4, z - 0.8, z, M.wood()); return; }
+    if (idea.kind === 'mirror') {
+      // The first mirror in a room shows it truly. A second one shows the room as seen from its middle.
+      const w = place.wall; if (!mirror) { const [ix, iy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][w], [px, py] = onWall(room, w, p.at, 1); mirror = Object.assign([ix, iy, 0, -(ix * px + iy * py)], { wall: w }); }
+      const glass = mirror.wall === w ? mat('mirror', () => ({ colour: [0.9, 0.9, 0.9], rough: 0.05, flags: FLAG.mirror })) : mat('glass', () => ({ colour: [0.86, 0.87, 0.87], rough: 0.02, flags: FLAG.metal }));
+      if (p.round) {
+        const up = ([x, y, h], dir) => (dir ? [-x, h, y] : [-x, h, y + z]);
+        s.grid(24, 24, (u, v) => { const x = u * 2 - 1, y = v * 2 - 1, k = a - 0.9; return { p: [-k * x * Math.sqrt(1 - y * y / 2), 0.9, z + k * y * Math.sqrt(1 - x * x / 2)], n: [0, 1, 0], uv: [u, v] }; }, glass, { su: p.w, sv: p.w, detail: 0.2 }); /* a square pressed round, so it has no seam */ s.lathe(0, 0, [[a, 0], [a, 1.3], [a - 0.9, 1.3], [a - 0.9, 0.8]], M.brass(), { n: 56, tilt: up, detail: 0.4 });
+      } else { s.quad([a - 0.8, 0.9, z - b + 0.8], [-p.w + 1.6, 0, 0], [0, 0, p.h - 1.6], glass, { detail: 0.1 }); border(0.8, 0, M.brass()); }
+    } else if (idea.kind === 'cloth') {
+      const cloth = (h) => mat(`woven${h}`, () => ({ colour: rgb(h), pattern: 'weave', scale: 7, rough: 0.96, bump: 0.18 })), fringe = Math.min(5, p.h * 0.16), low = z - b + fringe, top = z + b - 1, H2 = top - low, w = a - 1.5, tone = [c[0], c[1] ?? c[0], c[2] ?? c[1] ?? c[0]];
+      s.tube([[-a, 1.6, top + 0.4], [a, 1.6, top + 0.4]], 0.5, M.wood(), { n: 10, detail: 0.3 });
+      for (const [f, t, h] of [[0, 0.14, tone[0]], [0.14, 0.2, tone[2]], [0.2, 0.46, tone[1]], [0.46, 0.52, tone[2]], [0.52, 0.86, tone[0]], [0.86, 0.91, tone[1]], [0.91, 1, tone[0]]]) strip(-w, w, 0.7, 1.3, low + H2 * f, low + H2 * t, cloth(h), { detail: 0.6 });
+      const m = Math.round(w * 2 / 1.5); for (let i = 0; i < m; i++) { const x = -w + (i + 0.5) * w * 2 / m; strip(x - 0.42, x + 0.42, 0.75, 1.2, low - fringe + (i % 3) * 0.25, low, cloth(tone[0]), { detail: 0.3 }); }
+      s.tube([[-a + 0.6, 1.4, top + 0.6], [0, 0.5, top + Math.min(5, a * 0.3)], [a - 0.6, 1.4, top + 0.6]], 0.09, M.black(), { n: 4, detail: 0.1 });
+    } else if (idea.kind === 'lights') {
+      strip(-1.6, 1.6, 0, 0.7, z - 5.5, z + 0.5, M.brass(), { r: 0.3 }); s.tube([[0, 0.6, z - 3.5], [0, 3, z - 4.4], [0, 4.6, z - 3.4], [0, 4.6, z - 0.5]], 0.28, M.brass(), { n: 8, detail: 0.3 }); shade(0, 4.6, z - 0.6, 3.4, 2.4, 6.2); glowAt(0, 4.6, z + 2.4, 620, 1.6);
+    } else { // a framed picture, with a pale border round it if it is large enough to have one
+      const lean = p.lean ? 1.2 : 0, off = lean + 0.6, g = p.h > 18 || p.w > 18 ? 0.95 : 0.7, edge = p.lean || Math.min(p.w, p.h) < 14 ? 1.4 : Math.min(3.2, p.w * 0.09), iw = p.w - 2 * (g + edge), ih = p.h - 2 * (g + edge), kind = scheme.id === 'quiet' ? 'mist' : idea.id === 'one' && p.w > p.h ? (scheme.id === 'bold' ? 'shapes' : 'hills') : idea.id === 'grid' || p.lean ? ['shapes', 'botanical', 'hills'][n % 3] : scheme.id === 'bold' || p.w < 15 ? 'shapes' : 'botanical';
+      const uv = picture(kind, inksFrom(c, INKS), Math.round(iw * 14), Math.round(ih * 14), 8 + n);
+      s.quad([a - g, off, z - b + g], [-(p.w - 2 * g), 0, 0], [0, 0, p.h - 2 * g], M.mount(), { detail: 0.4 }); s.quad([iw / 2, off + 0.08, z - ih / 2], [-iw, 0, 0], [0, 0, ih], M.art(), { uv, detail: 0.6 }); border(g, lean, M.frame());
+    }
+  }));
+  const art = pictures.length ? hangAll(pictures) : null;
 
   // ---- small things that make it lived in ----
   const stand = room.items.filter((i) => i.kind === 'nightstand');

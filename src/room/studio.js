@@ -2,7 +2,7 @@
 import { Painter } from './light.js';
 import { build, loadDuvet, ITEM } from './build.js';
 import { SLOTS, choice } from './style.js';
-import { curtainOn, footprint } from './plan.js';
+import { curtainOn, footprint, horizontal, onWall } from './plan.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -42,6 +42,13 @@ export class Studio {
   }
   /** Zooms in a few small steps, so it is clear what happened. */
   glide(k) { let n = 8; const go = () => { this.zoomBy(k ** (1 / 8)); if (--n) requestAnimationFrame(go); }; go(); }
+  /** Turns to a spot on a wall if it is near the edge of the view or out of it. Zoomed out, all of the room shows anyway. */
+  lookAt(wall, along, z) {
+    if (this.out) return; const [x, y] = onWall(this.room, wall, along, 0), { eye, fov } = this.camera(), wide = Math.atan(Math.tan(fov * Math.PI / 360) * this.canvas.width / this.canvas.height);
+    const turn = Math.atan2(Math.sin(Math.atan2(y - eye[1], x - eye[0]) - this.yaw), Math.cos(Math.atan2(y - eye[1], x - eye[0]) - this.yaw)), up = Math.atan2(z - eye[2], Math.hypot(x - eye[0], y - eye[1])) - this.pitch;
+    const by = Math.abs(turn) > wide * 0.45 ? turn - Math.sign(turn) * wide * 0.15 : 0, tilt = up > 0.25 ? up - 0.2 : up < -0.45 ? up + 0.4 : 0; if (!by && !tilt) return;
+    const start = performance.now(); let done = 0; const step = () => { const t = Math.min(1, (performance.now() - start) / 500), e = t * t * (3 - 2 * t); if (this.fingers.size) return; this.turnBy(by * (e - done), tilt * (e - done)); done = e; if (t < 1) requestAnimationFrame(step); }; step();
+  }
   /** Turns by an angle. */
   turnBy(x, y) { this.yaw += x; this.pitch = clamp(this.pitch + y, -1.2, 0.9); this.dirty = true; }
   next() { this.stand(this.spot + 1); }
@@ -121,7 +128,15 @@ export class Studio {
     this.dirty = true;
     const slot = Object.keys(SLOTS).find((k) => SLOTS[k].object === object), item = this.room.items[object - ITEM];
     if (!slot && !item) return;
-    this.highlight(object); this.on.onTap?.({ slot, item });
+    this.highlight(object); this.on.onTap?.({ slot, item, at: ['walls', 'feature', 'art'].includes(slot) ? this.wallAt((x - r.x) / r.width, (y - r.y) / r.height) : null });
+  }
+  /** Which wall is behind a point of the picture, and how far along it: { wall, along }. */
+  wallAt(x, y) {
+    const { eye, dir, fov, shift = 0 } = this.camera(), { w, d } = this.room.size, t = Math.tan(fov * Math.PI / 360), l = Math.hypot(dir[0], dir[1]), right = [dir[1] / l, -dir[0] / l], up = [right[1] * dir[2], -right[0] * dir[2]]; // `up` only along the floor: how high does not matter
+    const a = (x * 2 - 1) * t * this.canvas.width / this.canvas.height, b = (1 - y * 2 - shift) * t, ray = [0, 1].map((k) => dir[k] + right[k] * a + up[k] * b);
+    // The line leaves the room through the wall that is seen, whether the eye is inside or out.
+    const [far, wall] = [[ray[1] < 0 ? -eye[1] / ray[1] : Infinity, 0], [ray[0] > 0 ? (w - eye[0]) / ray[0] : Infinity, 1], [ray[1] > 0 ? (d - eye[1]) / ray[1] : Infinity, 2], [ray[0] < 0 ? -eye[0] / ray[0] : Infinity, 3]].sort((p, q) => p[0] - q[0])[0];
+    return { wall, along: horizontal(wall) ? eye[0] + ray[0] * far : eye[1] + ray[1] * far };
   }
   highlight(object) { this.pick = object; this.picked = 1; this.dirty = true; }
   showSlot(slot) { this.highlight(SLOTS[slot].object); }

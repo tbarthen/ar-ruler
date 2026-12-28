@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { arrange, CURTAIN, curtainOn, fitIn, footprint, giveSize, makeItem, makeRoom, overlap, spotAt, tidy, troubles } from '../src/room/plan.js';
+import { arrange, checkRoom, CURTAIN, curtainOn, fitIn, footprint, giveSize, makeItem, makeRoom, overlap, spotAt, tidy, troubles } from '../src/room/plan.js';
 import { build, loadDuvet } from '../src/room/build.js';
 import { LOOKS } from '../src/room/style.js';
+import { bareWhy, hanging, hangIdeas, hangUp, hungAt, inShort, places, whereTo } from '../src/room/wallart.js';
 
 const NOW = { walls: 'cream', floor: 'oak', wood: 'walnut', trim: 'white' };
 const dice = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -80,4 +81,73 @@ test('what is drawn stays within the floor it was given, and the curtains within
     }
     for (const [k, v] of Object.entries(worst)) assert.ok(v < (k === 'curtain' ? 0.75 : 2), `${s}: ${k} sticks out ${v.toFixed(1)}″`);
   }
+});
+
+// ---- what hangs on the walls ----
+/** Stands in for the browser's drawing sheet, which Node lacks. */
+globalThis.OffscreenCanvas ??= class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return new Proxy({}, { get: (o, k) => (k === 'getImageData' ? () => ({ data: [] }) : /^create/.test(k) ? () => ({ addColorStop() {} }) : o[k] ?? (() => {})), set: (o, k, v) => { o[k] = v; return true; } }); } };
+/** What a piece hangs over or against: a door, a window, a curtain, a corner, the ceiling, furniture, or another piece. */
+function clashes(r, wall, pieces, all) {
+  const out = [], L = wall % 2 ? r.size.d : r.size.w, c = curtainOn(r, wall), hits = (p, a, b, lo, hi, by = 0) => p.at - p.w / 2 < b - by && p.at + p.w / 2 > a + by && p.z - p.h / 2 < hi - by && p.z + p.h / 2 > lo + by;
+  for (const p of pieces) {
+    if (p.at - p.w / 2 < 1 || p.at + p.w / 2 > L - 1 || p.z + p.h / 2 > r.size.h - 5 || p.z - p.h / 2 < 3) out.push('off the wall');
+    if (c && hits(p, c.from, c.to, 0, 999)) out.push('on a curtain');
+    for (const o of r.openings) if (o.wall === wall && hits(p, o.at, o.at + o.width, o.bottom, o.top)) out.push(`on the ${o.kind}`);
+    for (const i of r.items) {
+      const f = footprint(i), off = [f.y0, r.size.w - f.x1, r.size.d - f.y1, f.x0][wall], [a, b] = wall % 2 ? [f.y0, f.y1] : [f.x0, f.x1];
+      if (off < 6 && hits(p, a, b, i.kind === 'tv' ? 30 : 0, i.kind === 'tv' ? 80 : i.h, 0.5)) out.push(`behind the ${i.kind}`);
+    }
+    for (const q of all) if (q !== p && !p.ledge && !q.ledge && hits(p, q.at - q.w / 2, q.at + q.w / 2, q.z - q.h / 2, q.z + q.h / 2, 0.1)) out.push('on another piece');
+  }
+  return out;
+}
+test('whatever is suggested for a wall fits there, clear of doors, windows, curtains, furniture and the other pieces', () => {
+  let ideas = 0, walls = 0, withIdea = 0; const kinds = new Set();
+  for (let seed = 1; seed <= 300; seed++) {
+    const { room, r } = anyRoom(seed); if (!bedFits(room)) continue; room.hung = [];
+    for (let wall = 0; wall < 4; wall++) {
+      const list = places(room, wall); walls++; if (list.some((p) => hangIdeas(room, p).length)) withIdea++; else assert.ok(bareWhy(room, wall, list[0]).length > 20);
+      for (const place of list) {
+        const some = hangIdeas(room, place); if (!some.length) continue;
+        for (const i of some) {
+          ideas++; kinds.add(i.id); assert.deepEqual(clashes(room, wall, i.pieces, i.pieces), [], `room ${seed}, wall ${wall}, ${i.id}: ${told(room)}`);
+          const text = [i.what, i.why, i.size, inShort(room, place, i), ...whereTo(room, place, i)].join(' '); assert.ok(!/undefined|NaN|null/.test(text), text);
+        }
+        assert.equal(new Set(some.map((i) => i.id)).size, some.length);
+        const id = some[Math.floor(r() * some.length)].id; room.hung = hangUp(room, place, id, 'bold'); assert.equal(hungAt(room, place).idea.id, id);
+      }
+    }
+    // Everything picked at once, and still right after the link to another phone.
+    const up = hanging(room); assert.equal(up.length, room.hung.length); for (let wall = 0; wall < 4; wall++) { const all = up.filter((o) => o.place.wall === wall).flatMap((o) => o.idea.pieces); assert.deepEqual(clashes(room, wall, all, all), [], `room ${seed}, wall ${wall}: ${told(room)}`); }
+    assert.deepEqual(hanging(checkRoom(JSON.parse(JSON.stringify(room)))).map((o) => o.idea.id), up.map((o) => o.idea.id));
+  }
+  assert.ok(ideas > 2000 && withIdea > walls * 0.4, `${ideas} ideas, ${withIdea} of ${walls} walls`); for (const k of ['one', 'two', 'three', 'grid', 'cloth', 'mirror', 'long', 'lights', 'ledge']) assert.ok(kinds.has(k), k);
+});
+test('what hangs follows the furniture, and is left out where there is no longer room', () => {
+  for (let seed = 1; seed <= 150; seed++) {
+    const { room, n } = anyRoom(seed); room.hung = []; for (let wall = 0; wall < 4; wall++) for (const p of places(room, wall)) { const [i] = hangIdeas(room, p); if (i) room.hung = hangUp(room, p, i.id); }
+    for (const i of room.items) if (i.kind !== 'tv') [i.x, i.y] = spotAt(room, i, n(0, 200), 0);
+    for (let wall = 0; wall < 4; wall++) { const all = hanging(room).filter((o) => o.place.wall === wall).flatMap((o) => o.idea.pieces); assert.deepEqual(clashes(room, wall, all, all), [], `room ${seed}: ${told(room)}`); }
+  }
+});
+test('hanging things draw, and taking one down leaves the others', async () => {
+  globalThis.fetch = async () => ({ arrayBuffer: async () => { const b = readFileSync(new URL('../assets/duvet.bin', import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); } }); await loadDuvet();
+  for (let seed = 1; seed <= 24; seed++) {
+    const { room } = anyRoom(seed); room.hung = []; const bare = build(room).shape.index.length; let picks = 0;
+    for (let wall = 0; wall < 4; wall++) for (const p of places(room, wall)) { const l = hangIdeas(room, p), i = l[(seed + picks) % l.length]; if (i) { room.hung = hangUp(room, p, i.id, ['match', 'quiet', 'bold'][picks++ % 3]); } }
+    const full = build(room); if (picks) assert.ok(full.shape.index.length > bare); assert.ok(full.materials.length <= 64, `${full.materials.length} materials`); assert.ok(full.shape.pos.every(Number.isFinite));
+    if (picks > 1) { const o = hanging(room)[0], left = hangUp(room, o.place, null); assert.equal(left.length, picks - 1); }
+  }
+});
+test('a tap finds the wall behind it, from inside and from outside the room', async () => {
+  const { Studio } = await import('../src/room/studio.js'), { camera } = await import('../src/room/light.js'), room = { size: { w: 150, d: 130, h: 96 } }; let seen = 0;
+  for (const [eye, dir] of [[[20, 20, 60], [0.7, 0.6, -0.2]], [[130, 30, 60], [-0.8, 0.3, 0.1]], [[75, 65, 50], [0.1, -1, 0]], [[-160, -140, 260], [0.65, 0.55, -0.5]]]) for (const shift of [0, 0.4]) {
+    const l = Math.hypot(...dir), cam = { eye, dir: dir.map((v) => v / l), fov: 70, shift }, view = camera(eye, cam.dir, [0, 0, 1], 70, 0.5, 3, shift), at = { camera: () => cam, room, canvas: { width: 400, height: 800 } };
+    for (let wall = 0; wall < 4; wall++) for (const along of [15, 60, 110]) for (const z of [20, 70]) {
+      if (eye[0] < 0 && (wall === 0 || wall === 3)) continue; // the near walls are left out of the view from outside
+      const p = [[along, 0, z], [150, along, z], [along, 130, z], [0, along, z]][wall], q = [0, 1, 3].map((k) => view[k] * p[0] + view[4 + k] * p[1] + view[8 + k] * p[2] + view[12 + k]); if (q[2] < 1 || Math.abs(q[0] / q[2]) > 1 || Math.abs(q[1] / q[2]) > 1) continue;
+      const got = Studio.prototype.wallAt.call(at, (q[0] / q[2] + 1) / 2, (1 - q[1] / q[2]) / 2); seen++; assert.equal(got.wall, wall); assert.ok(Math.abs(got.along - along) < 0.5, `${got.along} for ${along}`);
+    }
+  }
+  assert.ok(seen > 20, `${seen}`);
 });
