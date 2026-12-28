@@ -26,9 +26,17 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   // Trying things out changes nothing for next time, and one undo brings it back.
   await visit(second); const begun = look((await rooms())[0]); assert.equal(await count('[data-do=ideas]'), 0); assert.ok(await page.isHidden('[data-do=undo]'));
   await click('[data-do=save]'); await wait(200); assert.equal((await rooms())[0].saved.length, 0, 'the starting design needs no saving');
-  await click('[data-look="look.meadow"]'); await wait(400); const tried = look((await rooms())[0]); assert.notDeepEqual(tried, begun);
+  await click('[data-tab=colors]'); await click('[data-look="look.meadow"]'); await wait(400); const tried = look((await rooms())[0]); assert.notDeepEqual(tried, begun);
   await home(); await shot('home'); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i); await click('[data-room]'); await ready(); assert.deepEqual(look((await rooms())[0]), begun); assert.equal(await count('[data-do=ideas]'), 0);
   await click('[data-do=undo]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
+
+  // Several layouts to choose from, each with its own colors. What is picked in one leaves the others alone.
+  await home(); await click('[data-room]'); await ready(); await page.waitForFunction(() => document.querySelectorAll('[data-layout]').length > 2); await shot('layouts'); const beds = (r) => JSON.stringify(r.items.filter((i) => i.kind !== 'nightstand')), one = (await rooms())[0], other = page.locator('[data-layout]').nth(1), its = await other.getAttribute('data-layout');
+  await other.click(); await wait(500); const two = (await rooms())[0]; assert.notEqual(beds(two), beds(one), 'the furniture moved'); assert.deepEqual(two.set, one.set, 'in the same colors, to compare'); await shot('layout-two');
+  await click('[data-tab=colors]'); await click('[data-look="look.meadow"]'); await wait(300); const green = (await rooms())[0].set; assert.notDeepEqual(green, one.set); await click('[data-tab=layouts]'); await click('[data-layout=start]'); await wait(400); assert.deepEqual(look((await rooms())[0]), begun, 'the first is as it was');
+  await click(`[data-layout="${its}"]`); await wait(400); assert.deepEqual([(await rooms())[0].set, beds((await rooms())[0])], [green, beds(two)], 'and the second kept its colors'); await shot('layout-colors');
+  await click('[data-do=undo]'); await wait(400); assert.deepEqual(look((await rooms())[0]), begun); assert.equal(await page.locator('.look.on').getAttribute('data-layout'), 'start');
+  await click('[data-tab=colors]'); await click('[data-look="look.meadow"]'); await wait(300); await home(); await click('[data-room]'); await ready(); await click('[data-do=undo]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
 
   // Saved: a way back to it, but only inside the room.
   await click('[data-do=save]'); await page.waitForSelector('[data-do=ideas]'); await wait(300); await shot('saved'); await home(); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i);

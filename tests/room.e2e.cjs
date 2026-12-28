@@ -42,7 +42,7 @@ const { start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
     assert.deepEqual(room.keep, ['walls', 'floor', 'wood']); assert.equal(room.items.length, 5);
     const dims = (k) => { const i = room.items.find((q) => q.kind === k); return [i.w, i.d, i.h]; }; assert.deepEqual([dims('tall'), dims('low')], [[42, 19, 52], [42, 19, 30]]); assert.ok(dims('nightstand')[0] <= 21);
     // ---- design ----
-    await page.waitForFunction(() => document.querySelectorAll('.look').length > 10); await shot('studio');
+    await page.waitForFunction(() => document.querySelectorAll('[data-layout]').length > 1); await shot('studio'); await click('[data-tab=colors]'); assert.ok(await page.locator('.look').count() > 10);
     await page.mouse.click(206, 380); await page.waitForSelector('[data-do=closeSlot]'); await shot('tapped'); const chosen = page.locator('#panel .chip[data-choice]').nth(4), id = await chosen.getAttribute('data-choice'), slot = await chosen.getAttribute('data-slot');
     await chosen.click(); await wait(300); [room] = await rooms(); assert.equal(room.set[slot], id); await click('[data-do=undo]'); await wait(200); [room] = await rooms(); assert.notEqual(room.set[slot], id); await click('[data-do=closeSlot]');
     await click('[data-look="look.cocoon"]'); await wait(300); [room] = await rooms(); assert.equal(room.set.walls, 'cream', 'the walls are not repainted');

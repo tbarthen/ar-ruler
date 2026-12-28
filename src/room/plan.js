@@ -199,10 +199,11 @@ export function besideBed(room, items, { keepAll = false } = {}) {
 }
 
 /** The best place along the walls for one more piece, or null: { s, p }, its score and the piece put there. */
-function findSpot(room, item, taken, clear, bedAt, b, standing) {
+function findSpot(room, item, taken, clear, bedAt, b, standing, only) { // `only`: the one wall it may stand at
   let best = null; const tvs = item.kind === 'tv' ? noTv(room, [...room.items, ...(standing ?? [])]) : null;
   if (item.h > TV_LOW && !tvs) taken = [...taken, ...[...room.items, ...(standing ?? [])].filter((i) => i.kind === 'tv').map((i) => footprint(i))]; // not in front of the screen
   for (let w = 0; w < 4; w++) {
+    if (only !== undefined && only !== w) continue;
     const L = wallLength(room, w);
     for (let a = item.w / 2 + 1; a <= L - item.w / 2 - 1; a += 2) {
       const off = gapAt(room, w, a - item.w / 2, a + item.w / 2), [x, y] = onWall(room, w, a, off), p = { ...item, x, y, turn: w }, f = footprint(p, reach(p));
@@ -240,9 +241,10 @@ function squeezed(room, bed) {
 }
 /**
  * Finds ways to arrange the furniture, best first: { items, score, left }, where `left` holds what did not fit.
- * Keeps ways clear past the bed, in front of closets and where doors swing.
+ * Keeps ways clear past the bed, in front of closets and where doors swing. `at`: walls that pieces must stand at, by id.
+ * One for each wall the bed can go on, unless `every`.
  */
-export function arrange(room, items = room.items) {
+export function arrange(room, items = room.items, { at = {}, every = false } = {}) {
   const bed = items.find((i) => i.kind === 'bed'), clear = offLimits(room), out = [];
   const starts = bed ? [0, 1, 2, 3].flatMap((wall) => {
     const L = wallLength(room, wall), h = horizontal(wall), deep = h ? room.size.d : room.size.w, spots = new Set([L / 2]);
@@ -266,12 +268,13 @@ export function arrange(room, items = room.items) {
     const rest = items.filter((i) => i.kind !== 'bed' && i.kind !== 'nightstand').sort((p, q) => q.w * q.d * (ITEMS[q.kind].loose ? 0.1 : 1) - p.w * p.d * (ITEMS[p.kind].loose ? 0.1 : 1));
     for (const item of rest) {
       const taken = placed.filter((p) => p.kind !== 'tv').map((p) => footprint(p, reach(p))), bedAt = b && footprint(b);
-      const best = findSpot({ ...room, items: [] }, item, taken, clear, bedAt, b, placed);
+      const best = findSpot({ ...room, items: [] }, item, taken, clear, bedAt, b, placed, at[item.id]);
       if (best && best.s > -110) { placed.push(best.p); total += best.s * 0.5; } else { left.push(item); total -= 25; }
     }
     out.push({ items: placed, score: total - troubles(room, placed).length * 12, left, wall });
   }
   out.sort((p, q) => q.score - p.score);
+  if (every) return out;
   // One per wall the bed can go on; the rest are near copies.
   return out.filter((o, i) => out.findIndex((q) => q.wall === o.wall) === i);
 }

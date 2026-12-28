@@ -11,6 +11,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `app.js` | The screens and every button |
 | `scan.js`, `measure.js` | Measuring the room or one piece of furniture with WebXR; the geometry is in `measure.js` |
 | `plan.js`, `floor.js` | The room as numbers: layouts, walkways, doors; and the view from above |
+| `layouts.js` | The different ways a room can be set up, to choose from. Each keeps its own colors, pictures and moved pieces while the room is open (`useLayout` in `app.js`) |
 | `moving.js` | Moving furniture: the one set of rules for the view from above and for dragging in the room |
 | `style.js`, `swatch.js` | Looks and choices, "Don't repaint the room" (`dress`), ideas from an AI; and their small pictures |
 | `build.js`, `shapes.js`, `textures.js` | Turns a room and its choices into shapes and materials |

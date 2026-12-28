@@ -287,3 +287,14 @@ test('a pet bed may lie in front of a closet, a dresser may not, and the app its
     else { assert.equal(shut.no?.kind, kind === 'low' ? 'door' : undefined); assert.match((shut.no ?? shut.tight).text, /in front of the closet/); assert.equal(door.no.kind, 'door'); }
   }
 });
+test('a room can be set up in several ways that really differ, all of them fit, and nothing is lost', async () => {
+  const { findLayouts, apart, namesOf } = await import('../src/room/layouts.js'), { cannot } = await import('../src/room/moving.js');
+  const holes = [{ kind: 'window', wall: 0, at: 60, width: 60, bottom: 36, top: 80 }, { kind: 'door', wall: 1, at: 130, width: 32, bottom: 0, top: 80 }];
+  for (const [w, d, bed, things] of [[200, 170, 'king', ['nightstand', 'nightstand', 'wide', 'tall', 'desk', 'chair', 'lamp']], [170, 170, 'queen', ['nightstand', 'low', 'petbed']], [150, 170, 'queen', ['low', 'tall']]]) {
+    const room = makeRoom({ size: { w, d, h: 96 }, openings: holes, things, bed, set: { ...NOW, ...LOOKS[0].set } }), work = findLayouts(room); let step; do step = work.next(); while (!step.done);
+    const list = step.value; assert.ok(list.length >= 3 && list.length <= 6, `${list.length} ways`); assert.equal(list[0].key, 'start'); assert.deepEqual(list[0].items, room.items); assert.equal(new Set(list.map((l) => l.key)).size, list.length);
+    assert.ok(new Set(list.map((l) => l.items.find((i) => i.kind === 'bed').turn)).size >= 2, 'the bed is not always at the same wall');
+    list.forEach((l, n) => { assert.ok(!troubles(room, l.items).some(cannot)); assert.deepEqual([...l.items, ...l.aside].map((i) => i.id).sort(), room.items.map((i) => i.id).sort()); assert.ok(l.aside.every((i) => i.kind === 'nightstand')); for (const o of list.slice(0, n)) assert.ok(apart(o.items, l.items) >= 0.9); });
+    const names = namesOf(room, list.map((l) => l.items)).map((q) => q.join()); assert.equal(new Set(names).size, names.length, names.join(' | '));
+  }
+});

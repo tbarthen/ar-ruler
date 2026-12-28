@@ -8,7 +8,7 @@ const { start, server, root, out, PHONE, TEAL, fakePhone } = require('./phone.cj
   const shot = (n) => page.screenshot({ path: path.join(out, `room-${n}.png`) }), click = (s) => page.click(s), text = (s) => page.textContent(s), wait = (ms) => page.waitForTimeout(ms), rooms = () => page.evaluate(async () => (await import('/src/room/keep.js')).listRooms());
   try {
     // The sample room, its walls left as they are.
-    await page.goto(base); await click('[data-do=sample]'); await page.waitForSelector('#cover.gone', { state: 'attached' }); await click('#panel [data-keep=walls]'); await wait(300);
+    await page.goto(base); await click('[data-do=sample]'); await page.waitForSelector('#cover.gone', { state: 'attached' }); await click('[data-tab=colors]'); await click('#panel [data-keep=walls]'); await wait(300);
     // ---- inspiration: a photo for the bedding, by its color; one for the room, by its look; a palette and a link ----
     const picture = (draw) => page.evaluate(async (d) => { const c = new OffscreenCanvas(600, 450), g = c.getContext('2d'); g.fillStyle = '#fafafa'; g.fillRect(0, 0, 600, 450); for (const [f, ...r] of d) { g.fillStyle = f; g.fillRect(...r); } const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let s = ''; for (const v of b) s += String.fromCharCode(v); return btoa(s); }, draw).then((s) => Buffer.from(s, 'base64'));
     const teal = await picture([['#1f6f6b', 150, 90, 300, 260], ['#e0b080', 260, 180, 60, 60]]), hero = fs.readFileSync(path.join(root, 'assets/hero.jpg'));

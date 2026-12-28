@@ -1,6 +1,7 @@
 // Small pictures of looks and choices, drawn as SVG and CSS so they show at once.
 import { choice, SLOTS } from './style.js';
 import { standing } from './wallart.js';
+import { footprint, onWall } from './plan.js';
 
 const shade = (hex, k) => `#${[1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('')}`;
 const LEAVES = [[14, 10, 40], [22, 22, -30], [12, 34, 40], [24, 46, -30], [44, 8, -30], [36, 20, 40], [46, 32, -30], [34, 44, 40], [66, 12, 40], [76, 24, -30], [64, 36, 40], [96, 10, -30], [88, 22, 40], [98, 34, -30], [118, 12, 40], [126, 26, -30]];
@@ -36,6 +37,19 @@ function cover(o, x, w, h) {
 }
 /** One way of covering a window wall, as a card. */
 export const coverCard = (room, o) => `<svg viewBox="0 0 100 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="78" fill="${choice('walls', room.set.walls).c}"/>${cover(o, 6, 88, 68)}<rect y="68" width="100" height="10" fill="${choice('floor', room.set.floor).c}"/></svg>`;
+
+/** A layout seen from above, in the colors the room has in it. */
+export function planCard(room, items, set) {
+  const { w, d } = room.size, of = (k) => choice(k, set[k]), wood = of('wood').c, b = of('bedding'), r = (x, y, a, e, fill, more = '') => `<rect x="${x}" y="${y}" width="${a}" height="${e}" fill="${fill}"${more}/>`, line = ` stroke="${shade(wood, 0.6)}" stroke-width="1.5"`;
+  let s = r(-5, -5, w + 10, d + 10, '#57463a') + r(0, 0, w, d, shade(of('floor').c, 1.12));
+  for (const o of room.openings) { const p = onWall(room, o.wall, o.at, -5), q = onWall(room, o.wall, o.at + o.width, 0); s += r(Math.min(p[0], q[0]), d - Math.max(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), o.shut || o.kind === 'blocked' ? of('curtains').c : { door: '#fffaf2', closet: '#cbb79c', window: '#a9c6d6' }[o.kind]); }
+  for (const i of items) {
+    const f = footprint(i), a = f.x1 - f.x0, e = f.y1 - f.y0, x = f.x0, y = d - f.y1; if (i.kind !== 'bed') { s += i.kind === 'plant' ? `<circle cx="${x + a / 2}" cy="${y + e / 2}" r="${a / 2}" fill="#7f9a6c"/>` : r(x, y, a, e, i.kind === 'petbed' ? '#e2d3bb' : i.kind === 'chair' || i.kind === 'bench' ? '#b99a78' : i.kind === 'lamp' ? '#ffe2b0' : wood, `${i.kind === 'petbed' ? ' rx="8"' : ' rx="1.5"'}${line}`); continue; }
+    // Drawn with its head at the top, then turned to its wall.
+    const W = i.w, D = i.d; s += `<g transform="translate(${x + a / 2} ${y + e / 2}) rotate(${[180, 90, 0, -90][i.turn]}) translate(${-W / 2} ${-D / 2})">${r(0, 0, W, D, '#f3ece0', line)}${r(0, 0, W, 5, wood)}${r(5, 8, W / 2 - 8, 15, b.front, ' rx="4"')}${r(W / 2 + 3, 8, W / 2 - 8, 15, b.front, ' rx="4"')}${r(0, 27, W, D - 27, b.c, ' rx="2"')}</g>`;
+  }
+  return `<svg viewBox="-9 -9 ${w + 18} ${d + 18}" aria-hidden="true">${s}</svg>`;
+}
 
 /** A look as a tiny room. */
 export function lookCard(set) {
