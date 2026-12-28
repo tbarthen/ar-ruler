@@ -38,6 +38,14 @@ svg use { pointer-events: none; } button svg { width: 24px; height: 24px; fill: 
 .top { position: absolute; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; z-index: 3; } .top span { flex: 1; } #madeUp { display: inline-block; background: #1c1714d9; color: #fff; font-size: 13px; line-height: 1.25; padding: 7px 12px; border-radius: 14px; } #madeUp[hidden] { display: none; } .top .round { background: #1c1714b8; color: #fff; }
 #tip { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); width: max-content; max-width: 90%; background: #1c1714d9; color: #fff; padding: 9px 18px; border-radius: 22px; font-weight: 600; pointer-events: none; text-align: center; }
 #panel { background: var(--paper); border-radius: 24px 24px 0 0; margin-top: -20px; padding: 12px 0 max(12px, env(safe-area-inset-bottom)); position: relative; z-index: 1; }
+/* Looking around slides the panel off the screen; a small tab brings it back. */
+#bringBack { display: none; }
+@media not all and (orientation: landscape) and (min-width: 640px) {
+  #studio.free #panel { position: absolute; left: 0; right: 0; bottom: 0; transition: transform .28s ease; }
+  #studio.away #panel { transform: translateY(calc(100% + 4px)); visibility: hidden; transition: transform .28s ease, visibility 0s .28s; }
+  #studio.free #bringBack { display: flex; align-items: center; gap: 8px; position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 110%); min-height: calc(54px + env(safe-area-inset-bottom)); padding: 0 26px env(safe-area-inset-bottom) 20px; border-radius: 22px 22px 0 0; background: var(--paper); font-size: 17px; box-shadow: 0 -2px 14px #0003; transition: transform .22s ease; touch-action: none; }
+  #studio.away #bringBack { transform: translate(-50%, 0); transition-delay: .14s; }
+}
 .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 16px; min-height: 44px; } .head h3 { font-size: 19px; } .head > div { flex: 1; min-width: 0; } .head small { display: block; color: var(--soft); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strip { display: flex; gap: 10px; overflow-x: auto; padding: 8px 16px 10px; scrollbar-width: none; overscroll-behavior-x: contain; } .strip::-webkit-scrollbar { display: none; }
 .look { flex: none; width: 132px; padding: 0; overflow: hidden; border-radius: 18px; font-size: 14px; background: var(--card); } .look svg, .look img { width: 132px; height: 91px; display: block; stroke: none; object-fit: cover; } .look span { display: block; padding: 6px 6px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .look.on { box-shadow: 0 0 0 3px var(--go); }

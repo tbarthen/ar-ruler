@@ -8,8 +8,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Studio {
   /** `onTap({ slot, item })`; either may be missing. `onSettled()` when the light is done. */
-  constructor(canvas, { onTap, onSettled, onProblem }) {
-    this.canvas = canvas; this.on = { onTap, onSettled, onProblem };
+  constructor(canvas, { onTap, onSettled, onProblem, onLook }) {
+    this.canvas = canvas; this.on = { onTap, onSettled, onProblem, onLook }; this.under = 0; this.free = 0; this.freed = 0;
     this.yaw = 0; this.pitch = 0; this.zoom = 1; this.speed = 6; this.picked = 0; this.pick = -1; this.running = false;
     this.fingers = new Map();
     canvas.addEventListener('pointerdown', this.down); canvas.addEventListener('pointermove', this.move);
@@ -47,12 +47,17 @@ export class Studio {
   next() { this.stand(this.spot + 1); }
 
   camera() {
-    const s = this.spots[this.spot], aspect = this.canvas.width / this.canvas.height;
-    // Wide enough to take in the room, also when the picture is tall and narrow.
-    const across = 84 / this.zoom, tall = 2 * Math.atan(Math.tan(across * Math.PI / 360) / aspect) * 180 / Math.PI, fov = Math.min(tall, 86 / this.zoom, 104);
+    const s = this.spots[this.spot], aspect = this.canvas.width / this.canvas.height, half = (a) => Math.tan(a * Math.PI / 360);
+    // Wide enough to take in the room, also when the picture is tall and narrow. `part` is the share of the canvas's height it is for.
+    const depth = (part, most) => part / 2 / Math.min(half(84 / this.zoom) / (aspect / part), half(most / this.zoom), half(104));
+    // As the panel slides away the view grows from the part above it to the whole canvas, without a jump.
+    const above = 1 - Math.min(0.8, this.under / (this.canvas.clientHeight || 1)), t = this.free * this.free * (3 - 2 * this.free), near = depth(above, 86), far = above < 1 ? depth(1, 98) : near;
+    const f = near * (far / near) ** t, middle = (above + (1 - above) * t) / 2, fov = 2 * Math.atan(0.5 / f) * 180 / Math.PI;
     const c = Math.cos(this.pitch);
-    return { eye: s.eye, dir: [Math.cos(this.yaw) * c, Math.sin(this.yaw) * c, Math.sin(this.pitch)], fov };
+    return { eye: s.eye, dir: [Math.cos(this.yaw) * c, Math.sin(this.yaw) * c, Math.sin(this.pitch)], fov, shift: 1 - 2 * middle };
   }
+  /** The canvas now reaches `under` pixels below where the panel starts. Eases to using all of it (`to` 1) or only the part above (0). */
+  slide(under, to, from = 1 - to) { this.under = under; this.free = from; this.freed = to; this.dirty = true; }
 
   fit() {
     const r = this.canvas.getBoundingClientRect(), k = Math.min(devicePixelRatio || 1, 2, Math.sqrt(Studio.dots / Math.max(1, r.width * r.height)));
@@ -71,6 +76,7 @@ export class Studio {
       const holding = this.fingers.size > 0;
       if (p.bake(Math.round(holding ? Math.max(1, this.speed / 2) : this.speed)) && p.rounds > 1) this.dirty = true;
       if (this.picked > 0) { this.picked = Math.max(0, this.picked - took / 900); this.dirty = true; }
+      if (this.free !== this.freed) { const by = Math.min(took, 50) / 260; this.free = this.free < this.freed ? Math.min(this.freed, this.free + by) : Math.max(this.freed, this.free - by); this.dirty = true; }
       if (this.dirty && (p.rounds > 1 || p.settled)) { this.fit(); p.render(this.camera(), { pick: this.pick, picked: Math.min(1, this.picked * 1.6) }); this.dirty = false; }
       if (p.settled && !this.told && this.picked === 0 && !holding) { this.told = true; this.on.onSettled?.(); }
     } catch (e) { this.running = false; console.error(e); this.on.onProblem?.(e); }
@@ -80,7 +86,7 @@ export class Studio {
   down = (e) => {
     this.canvas.setPointerCapture(e.pointerId);
     this.fingers.set(e.pointerId, [e.clientX, e.clientY]);
-    if (this.fingers.size === 1) this.tap = { x: e.clientX, y: e.clientY, at: performance.now() }; else { this.tap = null; this.spread = this.apart(); }
+    if (this.fingers.size === 1) this.tap = { x: e.clientX, y: e.clientY, at: performance.now() }; else { if (this.tap) this.on.onLook?.(); this.tap = null; this.spread = this.apart(); }
   };
   apart() { const [a, b] = [...this.fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }
   move = (e) => {

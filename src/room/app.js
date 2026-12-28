@@ -130,14 +130,14 @@ async function startScan() {
 // ---- the design screen ----
 async function open(r, fresh) {
   if (!fresh) keep.saveRoom(r).catch(() => {}); // the last one worked on comes first
-  room = r; room.keep ??= []; room.now ??= {}; past = []; slot = null;
+  room = r; room.keep ??= []; room.now ??= {}; past = []; slot = null; settle();
   go('studio', here === 'ask' || here === 'plan'); drawPanel();
   if (fresh) await keep.saveRoom(room).catch(() => toast('This phone won’t let the app save. Free up some space'));
   if (!studio) {
     $('#cover').classList.remove('gone');
     try {
       const { Studio } = await import('./studio.js');
-      const made = new Studio($('#view'), { onTap, onSettled: keepPicture, onProblem: trouble });
+      const made = new Studio($('#view'), { onTap, onSettled: keepPicture, onProblem: trouble, onLook: slideAway });
       await made.start((p) => { $('#cover b').style.width = `${Math.round(p * 100)}%`; });
       studio = made;
     } catch (e) { console.error(e); return trouble(e); }
@@ -171,11 +171,31 @@ function drawPanel() {
   }
   const strip = $('.strip', p); if (!strip) return; if (left) [strip.scrollLeft, strip.scrollTop] = left; else { const on = $('.on', strip); if (on) { strip.scrollLeft = on.offsetLeft - 80; strip.scrollTop = on.offsetTop - strip.offsetTop - 60; } }
 }
+// ---- looking around slides the panel out of the way ----
+const beside = matchMedia('(orientation: landscape) and (min-width: 640px)'); // there the panel is not over the room
+let settling;
+function slideAway() {
+  const s = $('#studio'), p = $('#panel'); if (beside.matches || s.classList.contains('away')) return;
+  clearTimeout(settling); const under = p.offsetHeight - 20;
+  $('#bringBack span').textContent = !slot ? 'Ideas' : picked && ['piece', 'wood'].includes(slot) ? ITEMS[picked.kind].name : SLOTS[slot].name;
+  s.classList.add('free'); studio.slide(under, 1, studio.under ? studio.free : 0); p.offsetHeight; // laid out before it moves
+  s.classList.add('away');
+}
+function bringBack() {
+  const s = $('#studio'); if (!s.classList.contains('away')) return;
+  s.classList.remove('away'); studio.slide($('#panel').offsetHeight - 20, 0, studio.free);
+  clearTimeout(settling); settling = setTimeout(settle, 420);
+}
+/** The panel in its own place, with the room above it. */
+function settle() { clearTimeout(settling); $('#studio').classList.remove('free', 'away'); studio?.slide(0, 0, 0); }
+beside.addEventListener('change', settle);
+{ let y = null; const b = $('#bringBack'); b.addEventListener('pointerdown', (e) => { y = e.clientY; b.setPointerCapture(e.pointerId); }); b.addEventListener('pointermove', (e) => { if (y !== null && y - e.clientY > 14) { y = null; bringBack(); } }); b.addEventListener('pointerup', () => { y = null; }); }
+
 let picked = null;
 function onTap({ slot: s, item }) {
   $('#tip').hidden = true; picked = item ?? null;
   slot = item ? (['chair', 'bench', 'plant', 'petbed', 'lamp', 'tv'].includes(item.kind) ? 'piece' : 'wood') : s;
-  drawPanel();
+  drawPanel(); bringBack();
 }
 
 // ---- tips: one quiet line in the panel of whatever was tapped. Nothing opens unless that line is. ----
@@ -437,7 +457,7 @@ const actions = {
   scan: startScan, type: () => { begin(); draft.openings = [{ id: newId(), kind: 'window', wall: 3, at: 50, width: 44, bottom: 36, top: 80 }, { id: newId(), kind: 'door', wall: 2, at: 8, width: 32, bottom: 0, top: 80 }]; ask('size'); },
   sample: () => open(makeRoom({ ...SAMPLE, set: { ...NOW, ...LOOKS[0].set } }), true),
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave: () => home(), undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
-  day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); }, stand: () => studio.next(), share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
+  day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); }, stand: () => studio.next(), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
   surprise: () => { const seen = sets().map((l) => l.set); let s; for (let i = 0; i < 8; i++) { s = dress(room, surprise(room.set, room.keep.filter((k) => k !== 'walls'))); if (!seen.some((q) => same(q, s))) break; } change(() => { room.set = s; }); },
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend,
   tips: tipSheet, realSize, again, useSize, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },

@@ -374,7 +374,7 @@ export class Painter {
   render(cam, { pick = -1, picked = 0, exposure = 1 } = {}) {
     const gl = this.gl, s = this.scene; if (!s || this.lost || !this.rounds) return false;
     const w = this.canvas.width, h = this.canvas.height; this.sized(w, h);
-    const view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near);
+    const view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift);
     let mirror = null;
     if (s.mirror && dot4(s.mirror, cam.eye) > 0 && !cam.clip) {
       const flip = (v, full) => { const t = 2 * (s.mirror[0] * v[0] + s.mirror[1] * v[1] + s.mirror[2] * v[2] + (full ? s.mirror[3] : 0)); return v.map((q, k) => q - t * s.mirror[k]); };
@@ -396,7 +396,7 @@ export class Painter {
   /** What is at a point of the screen (0..1 from the top left): { object, material }. */
   find(cam, x, y) {
     const gl = this.gl, s = this.scene; if (!s) return { object: 0, material: 0 };
-    const w = this.canvas.width, h = this.canvas.height, view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near);
+    const w = this.canvas.width, h = this.canvas.height, view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift);
     const zoom = [w, 0, 0, 0, 0, h, 0, 0, 0, 0, 1, 0, -(x * 2 - 1) * w, -(1 - y * 2) * h, 0, 1];
     this.onto(this.pickTo); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
     this.use('pick', VERT, PICK, { uView: times(zoom, view), uMats: this.mats, uPatterns: this.patterns, uPaper: this.paper, uArt: this.art, uClip: cam.clip ?? [0, 0, 0, 1] });
@@ -441,9 +441,9 @@ const dot4 = (p, v) => p[0] * v[0] + p[1] * v[1] + p[2] * v[2] + p[3];
 const reflect = ([a, b, c, d]) => [1 - 2 * a * a, -2 * a * b, -2 * a * c, 0, -2 * a * b, 1 - 2 * b * b, -2 * b * c, 0, -2 * a * c, -2 * b * c, 1 - 2 * c * c, 0, -2 * a * d, -2 * b * d, -2 * c * d, 1];
 export function times(a, b) { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) o[c * 4 + r] = a[r] * b[c * 4] + a[r + 4] * b[c * 4 + 1] + a[r + 8] * b[c * 4 + 2] + a[r + 12] * b[c * 4 + 3]; return o; }
 /** View and projection in one. */
-export function camera(eye, dir, up, fov, aspect, near = 3) {
+export function camera(eye, dir, up, fov, aspect, near = 3, shift = 0) { // `shift`: how far above the middle of the picture `dir` ends up, 1 at the top
   const n = (v) => { const l = Math.hypot(...v); return v.map((q) => q / l); }, x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const f = n(dir), r = n(x(f, up)), u = x(r, f), d = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]), t = 1 / Math.tan(fov * Math.PI / 360), far = 900;
-  return times([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0],
+  return times([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, -shift, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0],
     [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, d(r), d(u), -d(f), 1]);
 }
