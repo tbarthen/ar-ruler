@@ -34,7 +34,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
       await pc.mouse.click(x, y); await pc.waitForTimeout(120); if (!await pc.locator('[data-do=hang]').count()) continue;
       await pc.click('[data-do=hang]'); await pc.waitForTimeout(250); const t = await panel(pc); assert.ok(/off the floor|left bare|Bare is best/.test(t), t); seen.add(t.split('\n')[0]);
     }
-    await pc.mouse.move(650, 500); await pc.mouse.down(); await pc.mouse.move(400, 500, { steps: 5 }); await pc.mouse.up(); await pc.waitForTimeout(200);
+    await pc.mouse.move(400, 500); await pc.mouse.down(); await pc.mouse.move(650, 500, { steps: 5 }); await pc.mouse.up(); await pc.waitForTimeout(200);
   }
   await shot(pc, 'out'); assert.ok(seen.size > 1, [...seen].join()); assert.ok((await hung(pc)).length > 1);
   if (errors.length) throw new Error(errors.join('\n')); console.log('wall ok', [...seen].join(', ')); await browser.close(); server.close();
