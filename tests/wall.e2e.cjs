@@ -13,15 +13,18 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   });
   const room = await link(); await Promise.all([phone.goto(base + '?own' + room).then(() => ready(phone)), pc.goto(base + '?own' + room).then(() => ready(pc))]);
 
+  // A room starts with one calm piece on its emptiest wall.
+  const begun = (await hung(phone)).length; assert.equal(begun, 1); await shot(phone, 'start');
+
   // The picture over the bed: a tap shows the usual choices, and one quiet line leads to what suits this wall.
   const wall = [[100, 170], [130, 200], [160, 220], [200, 200], [250, 200], [300, 200]];
   await find(phone, /What to hang on this wall/, wall); assert.equal(await phone.locator('#sheet[open]').count(), 0); await phone.click('[data-do=hang]'); await phone.waitForTimeout(900);
-  const first = await panel(phone); assert.match(first, /″ × \d+″/); assert.match(first, /off the floor/); assert.match(first, /Matches the room/); await shot(phone, 'first'); assert.equal((await hung(phone)).length, 1);
-  await phone.click('[data-scheme=bold]'); await phone.waitForTimeout(500); assert.equal((await hung(phone))[0].colors, 'bold');
+  const first = await panel(phone); assert.match(first, /″ × \d+″/); assert.match(first, /off the floor/); assert.match(first, /Matches the room/); await shot(phone, 'first'); assert.equal((await hung(phone)).length, begun + 1);
+  await phone.click('[data-scheme=bold]'); await phone.waitForTimeout(500); assert.equal((await hung(phone)).at(-1).colors, 'bold');
   await phone.click('[data-do=whyHang]'); assert.match(await phone.locator('#sheet').innerText(), /only an example/); await phone.click('#sheet [data-do=closeSheet]'); await phone.waitForTimeout(200);
-  await phone.click('[data-do=undo]'); await phone.waitForTimeout(400); assert.equal((await hung(phone))[0].colors, 'match');
-  await phone.click('[data-do=undo]'); await phone.waitForTimeout(400); assert.equal((await hung(phone)).length, 0);
-  await phone.locator('[data-hang]').nth(1).click(); await phone.waitForTimeout(600); const kept = await hung(phone); assert.equal(kept.length, 1);
+  await phone.click('[data-do=undo]'); await phone.waitForTimeout(400); assert.equal((await hung(phone)).at(-1).colors, 'match');
+  await phone.click('[data-do=undo]'); await phone.waitForTimeout(400); assert.equal((await hung(phone)).length, begun);
+  await phone.locator('[data-hang]').nth(1).click(); await phone.waitForTimeout(600); const kept = await hung(phone); assert.equal(kept.length, begun + 1);
   await phone.click('[data-do=closeSlot]'); await phone.reload(); await phone.waitForSelector('html[data-ready]'); await phone.click('[data-room]'); await ready(phone); assert.deepEqual(await hung(phone), kept);
 
   // On the computer: every wall gets an answer, zoomed out so that two show at once.
@@ -29,7 +32,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   for (let turn = 0; turn < 3; turn++) {
     for (const [x, y] of [[280, 230], [330, 270], [480, 230], [530, 270]]) {
       await pc.mouse.click(x, y); await pc.waitForTimeout(120); if (!await pc.locator('[data-do=hang]').count()) continue;
-      await pc.click('[data-do=hang]'); await pc.waitForTimeout(250); const t = await panel(pc); assert.ok(/off the floor|left bare/.test(t), t); seen.add(t.split('\n')[0]);
+      await pc.click('[data-do=hang]'); await pc.waitForTimeout(250); const t = await panel(pc); assert.ok(/off the floor|left bare|Bare is best/.test(t), t); seen.add(t.split('\n')[0]);
     }
     await pc.mouse.move(400, 500); await pc.mouse.down(); await pc.mouse.move(650, 500, { steps: 5 }); await pc.mouse.up(); await pc.waitForTimeout(200);
   }

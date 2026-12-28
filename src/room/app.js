@@ -2,7 +2,7 @@
 import { arrange, BEDS, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED } from './plan.js';
 import { ABOUT, askText, choice, dress, LIKED, LOOKS, readIdeas, SLOTS, surprise } from './style.js';
 import { lookCard, swatch, wallCard } from './swatch.js';
-import { bareWhy, hangIdeas, hangUp, hungAt, inShort, named, placeAt, schemes, whereTo } from './wallart.js';
+import { bareWhy, hangIdeas, hangUp, dressed, hungAt, inShort, named, placeAt, schemes, startWith, whereTo } from './wallart.js';
 import * as keep from './keep.js';
 import { colorName, paletteLooks, readPalette, tint } from './colors.js';
 import { emptyInbox, findLink, inbox, readPhoto, siteOf, together } from './inspire.js';
@@ -17,6 +17,8 @@ const icon = (n) => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const SAMPLE = { name: 'Sample room', size: { w: 156, d: 144, h: 96 }, openings: [{ kind: 'window', wall: 3, at: 48, width: 54, bottom: 36, top: 82 }, { kind: 'door', wall: 2, at: 6, width: 32, bottom: 0, top: 80 }, { kind: 'closet', wall: 2, at: 78, width: 60, bottom: 0, top: 80 }], bed: 'queen', things: ['nightstand', 'nightstand', 'wide', 'plant'] };
 const NOW = { walls: 'cream', floor: 'oak', wood: 'walnut', trim: 'white' };
 
+const DECOR = 1; // what a room starts with on its walls, once
+const sampleRoom = () => makeRoom({ ...SAMPLE, set: { ...NOW, ...LOOKS[0].set } });
 let room = null, studio = null, plan = null, slot = null, past = [], draft = null, tipTimer, scannable = false;
 
 // ---- moving between screens. Android's back button goes one screen back. ----
@@ -138,6 +140,7 @@ async function open(r, fresh) {
   if (!fresh) keep.saveRoom(r).catch(() => {}); // the last one worked on comes first
   room = r; room.keep ??= []; room.now ??= {}; past = []; slot = null; settle();
   if ((room.checked ?? 0) < CHECKED) { room.checked = CHECKED; putRight(); keep.saveRoom(room).catch(() => {}); } // made before the rules it should follow
+  if (!room.guest && (room.decor ?? 0) < DECOR) { room.decor = DECOR; room.hung = startWith(room); keep.saveRoom(room).catch(() => {}); } // new, or from before rooms started balanced
   go('studio', here === 'ask' || here === 'plan'); drawPanel();
   if (fresh) await keep.saveRoom(room).catch(() => toast('This phone won’t let the app save. Free up some space'));
   if (!studio) {
@@ -212,11 +215,11 @@ function onTap({ slot: s, item, at }) {
 let spot = null; // { wall, along }
 const onWallLine = () => (spot && ['walls', 'feature', 'art'].includes(slot) ? `<button class="tips" data-do="hang">What to hang on this wall${icon('next')}</button>` : '');
 function hangPanel() {
-  const place = placeAt(room, spot.wall, spot.along), list = hangIdeas(room, place), now = place && hungAt(room, place), idea = now?.idea, all = schemes(room), c = now?.scheme ?? all[0], close = `<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button>`;
+  const place = placeAt(room, spot.wall, spot.along), now = place && hungAt(room, place), idea = now?.idea, list = hangIdeas(room, place), all = schemes(room), c = now?.scheme ?? all[0], close = `<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button>`;
   const head = (small) => `<div class="head"><div><h3>${place?.item ? `Over the ${ITEMS[place.item.kind].name.replace(/^[A-Z](?![A-Z])/, (q) => q.toLowerCase())}` : 'For this wall'}</h3><small>${small}</small></div>${close}</div>`;
   if (!list.length) return `${head('Best left bare')}<p class="where">${esc(bareWhy(room, spot.wall, place))}</p>`;
   const look = place.item?.kind === 'bed' && !choice('art', room.set.art).none, card = (id, on, svg, name) => `<button class="look${on ? ' on' : ''}" data-hang="${id}">${svg}<span>${esc(name)}</span></button>`;
-  return `${head(idea ? esc(idea.what) : 'Best for this spot first')}<div class="strip" data-of="hang">${list.map((i) => card(i.id, idea?.id === i.id, wallCard(room, place, i, c.colors), i.name)).join('')}${look ? card('look', !now, `<i class="as" style="${swatch('art', choice('art', room.set.art))}"></i>`, 'From the look') : ''}${card('none', look ? now && !idea : !now, wallCard(room, place, null, c.colors), 'Nothing')}</div>${idea ? `${['mirror', 'lights'].includes(idea.kind) ? '' : `<div class="schemes">${all.map((q) => `<button class="${q.id === c.id ? 'on' : ''}" data-scheme="${q.id}">${stripes(q.colors)}${q.name}</button>`).join('')}</div>`}<p class="where"><b>${idea.size}${{ wide: ', wider than tall', tall: ', taller than wide', round: ', round' }[idea.pieces.length > 1 && idea.kind === 'frame' ? '' : idea.shape] ?? (idea.kind === 'frame' ? ' all together' : '')}</b><br>${esc(inShort(room, place, idea))}</p><button class="tips" data-do="whyHang">Why this${icon('next')}</button>` : ''}`;
+  return `${head(idea ? esc(idea.what) : dressed(room, place.wall) > 1 ? 'Two walls have something already. Bare is best here' : 'Best for this spot first')}<div class="strip" data-of="hang">${list.map((i) => card(i.id, idea?.id === i.id, wallCard(room, place, idea?.id === i.id ? idea : i, c.colors), i.name)).join('')}${look ? card('look', !now, `<i class="as" style="${swatch('art', choice('art', room.set.art))}"></i>`, 'From the look') : ''}${card('none', look ? now && !idea : !now, wallCard(room, place, null, c.colors), 'Nothing')}</div>${idea ? `${['mirror', 'lights'].includes(idea.kind) ? '' : `<div class="schemes">${all.map((q) => `<button class="${q.id === c.id ? 'on' : ''}" data-scheme="${q.id}">${stripes(q.colors)}${q.name}</button>`).join('')}</div>`}<p class="where"><b>${esc(idea.size)}${{ wide: ', wider than tall', tall: ', taller than wide', round: ', round' }[idea.pieces.length > 1 && idea.kind === 'frame' ? '' : idea.shape] ?? (idea.kind === 'frame' ? ' all together' : '')}</b><br>${esc(inShort(room, place, idea))}</p><button class="tips" data-do="whyHang">Why this${icon('next')}</button>` : ''}`;
 }
 function hang(id, colors) {
   const place = placeAt(room, spot.wall, spot.along); if (!place) return;
@@ -453,7 +456,7 @@ async function openLink() {
   const rooms = await keep.listRooms().catch(() => []);
   if (hash.startsWith('#ideas=')) {
     if (!readIdeas(hash, NOW).length) { toast('That link has no ideas in it'); return false; }
-    let r = rooms[0]; if (!r) { r = makeRoom({ ...SAMPLE, set: { ...NOW, ...LOOKS[0].set } }); toast('Shown in a sample room'); }
+    let r = rooms[0]; if (!r) { r = sampleRoom(); toast('Shown in a sample room'); }
     await open(r, !rooms.length); takeIdeas(hash); return true;
   }
   let got; try { got = await keep.fromLink(hash); } catch (e) { console.warn(e); } if (!got) { toast('That link didn’t come through whole. Ask for it again', 6000); return false; }
@@ -466,7 +469,7 @@ async function openLink() {
   const own = /[?&]own\b/.test(location.search);
   if (mine) { // the same room from my other phone or computer: the newer one counts
     const { size, openings, items, set, now, edited, keep: stay, hung } = got.room, newer = own && edited > (mine.edited ?? 0); await open(mine);
-    if (newer) { change(() => { Object.assign(room, { size, openings, items, set, now, keep: stay, hung }); }); room.edited = edited; if ((got.room.checked ?? 0) < CHECKED) { const t = tidy(room); if (t) { room.items = t.items; room.edited = Date.now(); } } for (const i of got.room.saved) if (!room.saved.some((q) => q.id === i.id)) room.saved.push(i); await keep.saveRoom(room); studio.stand(0); drawPanel(); toast('Updated from your other device'); }
+    if (newer) { change(() => { Object.assign(room, { size, openings, items, set, now, keep: stay, ...((got.room.decor ?? 0) < DECOR ? {} : { hung }) }); }); room.edited = edited; if ((got.room.checked ?? 0) < CHECKED) { const t = tidy(room); if (t) { room.items = t.items; room.edited = Date.now(); } } for (const i of got.room.saved) if (!room.saved.some((q) => q.id === i.id)) room.saved.push(i); await keep.saveRoom(room); studio.stand(0); drawPanel(); toast('Updated from your other device'); }
     return true;
   }
   const theirs = own || !got.room.saved.length ? {} : { fresh: got.room.saved, saved: [] };
@@ -485,12 +488,12 @@ addEventListener('keydown', (e) => {
 // ---- every tap ----
 const actions = {
   scan: startScan, type: () => { begin(); draft.openings = [{ id: newId(), kind: 'window', wall: 3, at: 50, width: 44, bottom: 36, top: 80 }, { id: newId(), kind: 'door', wall: 2, at: 8, width: 32, bottom: 0, top: 80 }]; ask('size'); },
-  sample: () => open(makeRoom({ ...SAMPLE, set: { ...NOW, ...LOOKS[0].set } }), true),
+  sample: () => open(sampleRoom(), true),
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave: () => home(), undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); }, stand: () => studio.next(), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
   surprise: () => { const seen = sets().map((l) => l.set); let s; for (let i = 0; i < 8; i++) { s = dress(room, surprise(room.set, room.keep.filter((k) => k !== 'walls'))); if (!seen.some((q) => same(q, s))) break; } change(() => { room.set = s; }); },
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend,
-  hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place)) hang(best.id); else drawPanel(); }, whyHang,
+  hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
   tips: tipSheet, realSize, again, useSize, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, remove: () => { const r = plan.room; r.items = r.items.filter((i) => i.id !== plan.picked); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
   turn: () => { const i = plan.room.items.find((q) => q.id === plan.picked), was = i.turn; const h = was % 2 === 0, cx = h ? i.x : i.x + (was === 3 ? i.d : -i.d) / 2, cy = h ? i.y + (was === 0 ? i.d : -i.d) / 2 : i.y; i.turn = (was + 1) % 4; const L = wallLength(plan.room, i.turn), along = Math.max(i.w / 2, Math.min(L - i.w / 2, i.turn % 2 ? cy : cx)), off = [cy, plan.room.size.w - cx, plan.room.size.d - cy, cx][i.turn] - i.d / 2; if (i.kind === 'bed') { plan.back(i, along); return redraw(); } [i.x, i.y] = spotAt(plan.room, i, along, off); redraw(); },

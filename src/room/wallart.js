@@ -48,7 +48,7 @@ export function places(room, wall) {
 export const standing = (room, wall) => room.items.filter((i) => offWall(room, footprint(i), wall) < 14).map((i) => { const [a, b] = along(footprint(i), wall); return { i, a, b }; });
 
 // ---- arrangements for a whole wall, over and past the furniture ----
-const COLUMNS = { 20: [28, 24, 16], 16: [24, 20, 16], 12: [18, 16, 12] }; // prints for each width of column in a gallery
+const COLUMNS = { 24: [36, 30, 18], 20: [28, 24, 16], 16: [24, 20, 16] }, AIR = 5; // prints for each width of column in a gallery
 const total = (l) => l.reduce((t, v) => t + v, 0);
 /** Two large pictures, a row, and a gallery that steps over the furniture; those that fit. Each has `whole`: the part of the wall it is for. */
 function wallIdeas(room, place) {
@@ -58,9 +58,9 @@ function wallIdeas(room, place) {
     const x0 = Math.min(...pieces.map((p) => p.at - p.w / 2)), x1 = Math.max(...pieces.map((p) => p.at + p.w / 2)), z0 = Math.min(...pieces.map((p) => p.z - p.h / 2)), z1 = Math.max(...pieces.map((p) => p.z + p.h / 2));
     out.push({ kind: 'frame', shape: 'wide', ...o, pieces, whole: [from, to], W: x1 - x0, T: z1 - z0, at: (x0 + x1) / 2, z: (z0 + z1) / 2, size: `${inch(x1 - x0)} × ${inch(z1 - z0)}` });
   };
-  /** `n` alike, side by side over four fifths of a stretch, middles on one line. The largest that fit. */
+  /** `n` alike, side by side over two thirds of a stretch: enough to fill it, with wall left to rest the eye, middles on one line. The largest that fit. */
   const row = ([from, to], n, sizes) => {
-    const goal = Math.min((to - from) * 0.82, 150); let best = null;
+    const goal = Math.min((to - from) * 0.7, 130); let best = null;
     for (const [pw, ph] of sizes) {
       const w = pw + 2, h = ph + 2, gap = clamp((goal - n * w) / (n - 1), 0, Math.min(12, w * 0.45)), T = n * w + (n - 1) * gap; if (gap < SPACE || T < goal * 0.7) continue;
       const pieces = Array.from({ length: n }, (_, k) => ({ at: (from + to) / 2 - T / 2 + w / 2 + k * (w + gap), w, h, print: [pw, ph] })), base = reach(pieces[0].at - w / 2, pieces.at(-1).at + w / 2), z = Math.max(EYE, base + 6 + h / 2); if (z > 66 || z + h / 2 > top) continue;
@@ -70,26 +70,26 @@ function wallIdeas(room, place) {
   };
   if (flat) {
     const duo = row(flat, 2, [...UPRIGHT.slice(0, 3), ...LYING.slice(1)]), more = [3, 4, 5].map((n) => row(flat, n, UPRIGHT)).filter(Boolean).sort((a, b) => b.area - a.area)[0], pct = (r) => Math.round((r.pieces.at(-1).at - r.pieces[0].at + r.pieces[0].w) / (flat[1] - flat[0]) * 100);
-    if (duo) put({ id: 'duo', gap: duo.gap, name: 'Large pair', what: `Two framed pictures, ${duo.pieces[0].print.join(' × ')}″ prints`, why: `Two large pieces fill ${pct(duo)}% of the free width, so the wall looks finished with only two to hang.` }, flat, duo.pieces);
-    if (more) put({ id: 'row', gap: more.gap, name: `Row of ${COUNT[more.pieces.length].toLowerCase()}`, what: `${COUNT[more.pieces.length]} framed pictures, ${more.pieces[0].print.join(' × ')}″ prints`, why: `Evenly spaced on one line, they fill ${pct(more)}% of the free width. The line ties the furniture and the empty part of the wall together.` }, flat, more.pieces);
+    if (duo) put({ id: 'duo', gap: duo.gap, name: 'Large pair', what: `Two framed pictures, ${duo.pieces[0].print.join(' × ')}″ prints`, why: `Two large pieces take up ${pct(duo)}% of the free width. The wall looks finished, and stays calm.` }, flat, duo.pieces);
+    if (more) put({ id: 'row', gap: more.gap, name: `Row of ${COUNT[more.pieces.length].toLowerCase()}`, what: `${COUNT[more.pieces.length]} framed pictures, ${more.pieces[0].print.join(' × ')}″ prints`, why: `Evenly spaced on one line, they take up ${pct(more)}% of the free width. The line ties the furniture and the empty part of the wall together.` }, flat, more.pieces);
   }
   if (steps) {
     const [from, to] = steps, wide = to - from, high = Math.max(0, ...near.map(({ i }) => i.h).filter((h) => h <= H - 31)), line = clamp(high + 28, 78, top); let best = null;
-    const stack = (w, room2) => { let got = []; for (const a of COLUMNS[w]) { if (a + 2 <= room2 && a + 2 > total(got.map((v) => v + 2))) got = [a]; for (const b of COLUMNS[w]) if (b <= a && a + b + 4 + SPACE <= room2 && a + b + 4 > total(got.map((v) => v + 2))) got = [a, b]; } return got; };
+    const stack = (w, room2) => { let got = []; for (const a of COLUMNS[w]) { if (a + 2 <= room2 && a + 2 > total(got.map((v) => v + 2))) got = [a]; for (const b of COLUMNS[w]) if (b <= a && a + b + 4 + AIR <= room2 && a + b + 4 > total(got.map((v) => v + 2))) got = [a, b]; } return got; };
     const look = (cols) => {
-      const T = total(cols) + cols.length * (2 + SPACE) - SPACE; if (T > wide - 8) return;
-      if (cols.length >= 3 && T >= Math.min(wide * 0.6, 100)) {
+      const T = total(cols) + cols.length * (2 + AIR) - AIR; if (T > wide * 0.8) return;
+      if (cols.length >= 3 && T >= Math.min(wide * 0.55, 95)) {
         let x = (from + to) / 2 - T / 2, area = 0; const pieces = [];
         for (const [n, c] of cols.entries()) {
           const w = c + 2, hs = stack(c, line - Math.max(30, reach(x, x + w) + 6)); if (!hs.length) return; if (n % 2) hs.reverse();
-          let z = line; for (const p of hs) { pieces.push({ at: x + w / 2, z: z - (p + 2) / 2, w, h: p + 2, print: [c, p], col: n }); z -= p + 2 + SPACE; area += w * (p + 2); } x += w + SPACE;
+          let z = line; for (const p of hs) { pieces.push({ at: x + w / 2, z: z - (p + 2) / 2, w, h: p + 2, print: [c, p], col: n }); z -= p + 2 + AIR; area += w * (p + 2); } x += w + AIR;
         }
-        const score = area * (1 - 0.05 * cols.filter((c, n) => c === cols[n - 1]).length - 0.06 * Math.max(0, pieces.length - 9)); if (pieces.length > 3 && pieces.length < 13 && (!best || score > best.score)) best = { score, pieces };
+        const score = area * (1 - 0.05 * cols.filter((c, n) => c === cols[n - 1]).length); if (pieces.length > 3 && pieces.length < 7 && (!best || score > best.score)) best = { score, pieces };
       }
-      if (cols.length < 6) for (const c of [20, 16, 12]) look([...cols, c]);
+      if (cols.length < 5) for (const c of [24, 20, 16]) look([...cols, c]);
     };
     look([]);
-    if (best) { const under = near.filter(({ i }) => i.h > 20 && i.kind !== 'chair').map(({ i }) => low(ITEMS[i.kind].name)), n = best.pieces.length; put({ id: 'gallery', line, name: 'Gallery wall', what: `${COUNT[n]} frames in ${new Set(best.pieces.map((p) => p.print.join())).size} sizes`, why: `It uses the whole wall${under.length ? ` and steps over the ${list([...new Set(under)])}` : ''}, so nothing looks left over. The tops line up, which keeps it tidy. Good for your own photos.` }, steps, best.pieces); }
+    if (best) { const under = near.filter(({ i }) => i.h > 20 && i.kind !== 'chair').map(({ i }) => low(ITEMS[i.kind].name)), n = best.pieces.length; put({ id: 'gallery', line, gap: AIR, name: 'Gallery wall', what: `${COUNT[n]} frames in ${new Set(best.pieces.map((p) => p.print.join())).size} sizes`, why: `It uses the whole wall${under.length ? ` and steps over the ${list([...new Set(under)])}` : ''}, with room to breathe between the frames. The tops line up, which keeps it tidy. Good for your own photos.` }, steps, best.pieces); }
   }
   return out;
 }
@@ -155,9 +155,9 @@ export function hangIdeas(room, place) {
   if (!paper && (!item || !bed) && wide >= 30) {
     const w = [60, 48, 36, 30].find((v) => v <= target * 1.05 && v <= room2); const z = item ? base + 14 : Math.max(50, base + 8); if (w && w >= least && z + 26 < place.top) { const at = clamp(mid, from + 3 + w / 2, to - 3 - w / 2), n = w >= 48 ? 3 : 2, sizes = w < 36 ? [[12, 16], [9, 12]] : [[15, 21], [11, 14], [13, 17]].slice(0, n), sum = sizes.reduce((t, [a]) => t + a, 0), free = (w - 4 - sum) / (n - 1); let x = at - w / 2 + 2; put({ W: w, T: 23, z, at, pieces: [{ at, z, w, h: 1.6, ledge: true }, ...sizes.map(([a, b]) => { const q = { at: x + a / 2, z: z + 0.8 + b / 2, w: a, h: b, lean: true }; x += a + free; return q; })] }, 5.8, { id: 'ledge', kind: 'ledge', name: 'Picture ledge', what: `A shelf ${inch(w)} wide and 4″ deep, with ${n === 3 ? 'three' : 'two'} frames leaning on it`, shape: 'wide', why: 'Swap or move the pictures any time without new holes.' }); }
   }
-  // On an empty stretch of a long wall the whole wall comes first, and small sets that would bunch up in one part of it are left out.
-  const all = paper ? [] : wallIdeas(room, place), few = out.filter((o) => !all.some((a) => a.id !== 'gallery') || item || !['two', 'three', 'grid'].includes(o.id)).sort((a, b) => b.score - a.score).map(({ score, ...o }) => o);
-  const first = item ? 2 : all.some((a) => a.id !== 'gallery') ? 0 : 1; return [...few.slice(0, first), ...all, ...few.slice(first)];
+  // On an empty stretch of a long wall what is spread over all of it comes first. Small sets, which would bunch up in one part of it, are left out.
+  const all = paper ? [] : wallIdeas(room, place), spread = all.filter((o) => o.id !== 'gallery'), busy = all.filter((o) => o.id === 'gallery'), few = out.filter((o) => item || !spread.length || !['two', 'three', 'grid'].includes(o.id)).sort((a, b) => b.score - a.score).map(({ score, ...o }) => o);
+  const n = item ? 2 : 0, m = item ? 3 : 2; return [...few.slice(0, n), ...spread, ...few.slice(n, m), ...busy, ...few.slice(m)];
 }
 
 /** How to put it up, in words with numbers: where its middle goes and how far it is from what is near. */
@@ -184,8 +184,8 @@ export function inShort(room, place, idea) {
   return it ? `Centered over the ${it}, bottom edge ${Math.round(under)}″ above the ${place.item.kind === 'bed' ? 'headboard' : 'top'}. Middle ${z}″ off the floor` : `On the free stretch, ${side} and ${z}″ off the floor`;
 }
 
-/** What takes the place of a pick that the wall no longer suits, as when furniture moves: the same for a part of a wall or for all of it. */
-const ALIKE = { two: 'duo', three: 'row', grid: 'gallery', duo: 'two', row: 'three', gallery: 'grid' };
+/** What takes the place of a pick that no longer fits after furniture moves: the same, smaller. Never something larger. */
+const ALIKE = { duo: 'two', row: 'three', gallery: 'grid' };
 /** Whether a pick is for this place, on its own or as part of the wall. */
 const covers = ({ place, idea }, q) => place.wall === q.wall && (Math.abs(place.mid - q.mid) < 1 || (!!idea?.whole && q.mid > idea.whole[0] && q.mid < idea.whole[1]));
 /** Everything that hangs in the room now: [{ place, idea, scheme, pick }]. What no longer has room is left out. `idea` is null for a bed whose wall was picked to stay bare. */
@@ -206,6 +206,16 @@ export const overBed = (room) => picked(room).some((o) => o.place.item?.kind ===
 export function hangUp(room, place, id, colors) {
   const old = hungAt(room, place), idea = id && hangIdeas(room, place).find((i) => i.id === id), gone = picked(room).filter((o) => o === old || o.pick === old?.pick || (idea?.whole && covers({ place, idea }, o.place))).map((o) => o.pick), rest = (room.hung ?? []).filter((p) => !gone.includes(p));
   return id ? [...rest, { wall: place.wall, at: Math.round(place.mid), id, colors: colors ?? old?.pick.colors ?? 'match' }] : rest;
+}
+/** How many other walls have something on them already. With two, one more would be too much. */
+export function dressed(room, wall) {
+  const on = new Set(hanging(room).map((o) => o.place.wall)), bed = room.items.find((i) => i.kind === 'bed'); if (bed && !overBed(room) && !choice('art', room.set.art).none) on.add(bed.turn);
+  on.delete(wall); return on.size;
+}
+/** What a new room starts with, besides the picture over the bed: one calm piece on its emptiest wall. */
+export function startWith(room) {
+  const bed = room.items.find((i) => i.kind === 'bed')?.turn, all = [0, 1, 2, 3].filter((w) => w !== bed).flatMap((w) => places(room, w)).filter((p) => hangIdeas(room, p).length).sort((a, b) => !!a.item - !!b.item || (b.to - b.from) - (a.to - a.from));
+  return all.length ? hangUp({ ...room, hung: [] }, all[0], hangIdeas(room, all[0])[0].id) : [];
 }
 /** Why nothing is suggested for a wall. */
 export function bareWhy(room, wall, place) {

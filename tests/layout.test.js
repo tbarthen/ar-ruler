@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { arrange, checkRoom, CURTAIN, curtainOn, fitIn, footprint, giveSize, makeItem, makeRoom, overlap, spotAt, tidy, troubles } from '../src/room/plan.js';
 import { build, loadDuvet } from '../src/room/build.js';
 import { LOOKS } from '../src/room/style.js';
-import { bareWhy, hanging, hangIdeas, hangUp, hungAt, inShort, places, whereTo } from '../src/room/wallart.js';
+import { bareWhy, hanging, hangIdeas, hangUp, dressed, hungAt, inShort, places, startWith, whereTo } from '../src/room/wallart.js';
 
 const NOW = { walls: 'cream', floor: 'oak', wood: 'walnut', trim: 'white' };
 const dice = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -101,7 +101,7 @@ function clashes(r, wall, pieces, all) {
   }
   return out;
 }
-const p2 = (i) => i.W >= Math.min((i.whole[1] - i.whole[0]) * 0.55, 95) && Math.abs(i.at - (i.whole[0] + i.whole[1]) / 2) < 1; // spread out, and in the middle
+const p2 = (i) => i.W >= Math.min((i.whole[1] - i.whole[0]) * 0.5, 88) && Math.abs(i.at - (i.whole[0] + i.whole[1]) / 2) < 1; // spread out, and in the middle
 test('whatever is suggested for a wall fits there, clear of doors, windows, curtains, furniture and the other pieces', () => {
   let ideas = 0, walls = 0, withIdea = 0; const kinds = new Set();
   for (let seed = 1; seed <= 300; seed++) {
@@ -152,4 +152,14 @@ test('a tap finds the wall behind it, from inside and from outside the room', as
     }
   }
   assert.ok(seen > 20, `${seen}`);
+});
+
+test('a new room starts balanced: one calm piece besides the bed, and no gallery is crowded', () => {
+  let some = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const { room } = anyRoom(seed); room.set.art = 'sea'; room.hung = startWith(room); const up = hanging(room), bed = room.items.find((i) => i.kind === 'bed'); assert.ok(up.length <= 1);
+    if (up.length) { some++; assert.ok(up[0].idea.pieces.length <= 4 && up[0].idea.id !== 'gallery', up[0].idea.id); assert.notEqual(up[0].place.wall, bed.turn); assert.ok(dressed(room, (bed.turn + 1) % 4) <= 2); }
+    for (let w = 0; w < 4; w++) for (const p of places(room, w)) for (const i of hangIdeas(room, p)) if (i.whole) { assert.ok(i.pieces.length <= 6); assert.ok(i.W <= (i.whole[1] - i.whole[0]) * 0.81, `${i.id} ${i.W} of ${i.whole}`); }
+  }
+  assert.ok(some > 100, `${some}`);
 });
