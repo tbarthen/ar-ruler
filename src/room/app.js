@@ -25,22 +25,35 @@ const isSample = (r) => r.name === SAMPLE.name, spaces = async () => (await keep
 const sampleRoom = async () => (await keep.listRooms().catch(() => [])).find(isSample) ?? makeRoom({ ...SAMPLE, set: { ...NOW, ...LOOKS[0].set } });
 let room = null, studio = null, plan = null, slot = null, past = [], draft = null, tipTimer, scannable = false;
 
-// ---- moving between screens. Android's back button goes one screen back. ----
+// ---- moving between screens: rooms, a room's layouts, one of them. Every way back goes one screen back. ----
 let here = 'home';
 function go(name, replace) {
   document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== name; });
-  if (name !== here) history[replace ? 'replaceState' : 'pushState']({ screen: name }, '', location.pathname + location.search);
+  if (name !== here) history[replace ? 'replaceState' : 'pushState']({ screen: name, over: replace ? history.state?.over : here }, '', location.pathname + location.search); // `over`: what is one step back
   here = name; scrollTo(0, 0); $('#toast').hidden = true; $('meta[name=theme-color]').content = name === 'studio' ? '#1c1714' : '#f7f0e6';
-  if (name !== 'studio') studio?.stop();
+  if (name !== 'studio') studio?.stop(); if (name !== 'layouts') $('#layoutList').innerHTML = $('#layoutMore').innerHTML = '';
 }
-addEventListener('popstate', () => {
+addEventListener('popstate', (e) => {
   if ($('#sheet').open) { $('#sheet').close(); history.pushState({ screen: here }, ''); return; }
   if (here === 'plan' && plan.done && !draft) { finishPlan(); return; }
   if (here === 'ask' && draft && draft.step > 0) { history.pushState({ screen: here }, ''); askBack(); return; }
+  if (here === 'studio' && hasLayouts()) { showLayouts(e.state?.screen === 'layouts'); return; }
   home();
 });
+const hasLayouts = () => !!room && !room.guest && room.items.length > 0;
+function leave() {
+  const to = here === 'studio' && hasLayouts() ? 'layouts' : 'home'; if (history.state?.over === to) return history.back();
+  if (to === 'layouts') showLayouts(true); else home();
+}
+/** All layouts of this room, to pick one from. */
+async function showLayouts(replace) { await keepPicture(); slot = null; moving = false; findWays(); drawLayouts(); go('layouts', replace); }
+function drawLayouts() {
+  $('#layouts h1').textContent = room.name; $('#layoutList').innerHTML = layoutCards(); $('#layoutMore').innerHTML = room.saved.length ? `<button class="outline" data-do="ideas">My versions (${room.saved.length})</button>` : '';
+}
+/** From the list into the room. */
+function enter() { if (here !== 'layouts') return; settle(); slot = null; tab = 'layouts'; go('studio'); }
 async function home() {
-  const worked = here === 'studio'; if (worked) await keepPicture();
+  const worked = here === 'studio' || here === 'layouts'; if (here === 'studio') await keepPicture();
   draft = null; slot = null; go('home', true);
   const rooms = await spaces().catch(() => []), html = [];
   for (const r of rooms) {
@@ -164,7 +177,7 @@ async function open(r, fresh) {
     for (const o of room.openings) if (o.kind === 'window' && room.openings.some((q) => q.kind === 'blocked' && q.wall === o.wall)) o.shut = true;
     room.checked = CHECKED; putRight(); keep.saveRoom(room).catch(() => {}); } // made before the rules it should follow
   startOver(fresh);
-  go('studio', here === 'ask' || here === 'plan'); drawPanel();
+  const asked = here === 'ask' || here === 'plan', under = hasLayouts() && here !== 'studio'; if (under) go('layouts', asked); go('studio', asked && !under); drawPanel();
   if (fresh) await keep.saveRoom(room).catch(() => toast('This phone won’t let the app save. Free up some space'));
   if (!studio) {
     $('#cover').classList.remove('gone');
@@ -200,7 +213,7 @@ function findWays() {
   const based = room.base && pieces({ ...room, items: room.base.items }) === of, mine = ways = { id: room.id, of, based, list: null, kept: {} }, work = findLayouts(all, structuredClone(based ? room.base.items : room.items));
   const step = () => { // a little at a time, so that looking around stays smooth
     if (ways !== mine) return; const { done, value } = work.next(); if (!done) return setTimeout(step, 25);
-    mine.list = value; follow(); if (here === 'studio' && !slot && tab === 'layouts') drawPanel();
+    mine.list = value; follow(); if (here === 'layouts') drawLayouts(); else if (here === 'studio' && !slot && tab === 'layouts') drawPanel();
   };
   setTimeout(step, 60);
 }
@@ -589,12 +602,12 @@ addEventListener('keydown', (e) => {
 const actions = {
   scan: startScan, type: () => { begin(); ask('size'); },
   sample: async () => open(await sampleRoom(), true),
-  askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave: () => home(), undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
+  askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave, undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); },
   moveIt, shut: () => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') { if (on) o.shut = true; else delete o.shut; } show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }, stand: () => studio.next(), bringBack: () => { if (moving) moveIt(); else bringBack(); }, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
   surprise: surpriseMe,
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend,
-  restart: () => { closeSheet(); if (!starting()) change(() => Object.assign(room, structuredClone(room.base))); },
+  restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) change(() => Object.assign(room, structuredClone(room.base))); },
   hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
   tips: tipSheet, realSize, again, useSize, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, remove: () => { const r = plan.room; if (r.items.some((i) => i.id === plan.picked)) return actions.setAside(); if (r.aside?.some((i) => i.id === plan.picked)) return actions.bin(); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
@@ -609,7 +622,7 @@ document.addEventListener('click', async (e) => {
   try {
     if (d.do) await actions[d.do]?.(); else if (d.room) await open((await keep.listRooms()).find((r) => r.id === d.room));
     else if (d.delete) { sheet(`<h2>Delete this room?</h2><p>Its saved ideas go too.</p><button class="primary" data-really="${esc(d.delete)}">Delete it</button>`); } else if (d.really) { await keep.deleteRoom((await keep.listRooms()).find((r) => r.id === d.really)); closeSheet(); await home(); }
-    else if (d.hang) hang(d.hang); else if (d.scheme) hang(hungAt(room, placeAt(room, spot.wall, spot.along)).idea.id, d.scheme); else if (d.layout) useLayout(d.layout); else if (d.tab) { tab = d.tab; drawPanel(); } else if (d.look) { const l = sets().find((q) => q.key === d.look); change(() => { room.set = l.set; }); } else if (d.cover) choose('curtains', coverAs(room.set.curtains, d.cover)); else if (d.choice) choose(d.slot, d.choice); else if (d.keep) toggleKeep(d.keep);
+    else if (d.hang) hang(d.hang); else if (d.scheme) hang(hungAt(room, placeAt(room, spot.wall, spot.along)).idea.id, d.scheme); else if (d.layout) { const back = here === 'layouts'; enter(); if (back && d.layout === room.layout) { show(); drawPanel(); } else useLayout(d.layout); } else if (d.tab) { tab = d.tab; drawPanel(); } else if (d.look) { const l = sets().find((q) => q.key === d.look); change(() => { room.set = l.set; }); } else if (d.cover) choose('curtains', coverAs(room.set.curtains, d.cover)); else if (d.choice) choose(d.slot, d.choice); else if (d.keep) toggleKeep(d.keep);
     else if (d.less) step(d.less, -1); else if (d.more) step(d.more, 1); else if (d.name) { draft.name = d.name; drawAsk(); } else if (d.bed) { draft.bed = d.bed; drawAsk(); } else if (d.measure) await measurePiece(d.measure); else if (d.type) { draft.typing = draft.typing === d.type ? null : d.type; if (draft.typing) draft.sizes[d.type] ??= { w: ITEMS[d.type].w, d: ITEMS[d.type].d, h: ITEMS[d.type].h }; drawAsk(); } else if (d.bedsize) { const i = plan.room.items.find((q) => q.id === plan.picked); Object.assign(i, { bed: d.bedsize, w: BEDS[d.bedsize].w + 6, d: BEDS[d.bedsize].l + 6 }); place(carry(plan.room, i.id, middle(i))); }
     else if (d.kind) { const o = plan.room.openings.find((q) => q.id === plan.picked); delete o.shut; if (o.kind === 'window' && d.kind === 'blocked') { o.shut = true; return redraw(); } // still a window, just always covered
       o.kind = d.kind; if (d.kind === 'window' && !o.bottom) o.bottom = 36; if (d.kind !== 'window') { o.bottom = 0; o.top = Math.max(o.top, 78); } redraw(); }
@@ -621,8 +634,8 @@ document.addEventListener('click', async (e) => {
     else if (d.inspo) { const i = room.inspo.find((q) => q.id === d.inspo); adding = { of: i.of, by: i.by, edit: true, items: [{ ...i }] }; aboutSheet(); }
     else if (d.uninspo) { room.inspo = room.inspo.filter((i) => i.id !== d.uninspo); keep.deletePicture(d.uninspo).catch(() => {}); await keep.saveRoom(room); inspoSheet(); }
     else if (d.along) { if (along().some((i) => i.id === d.along)) without.add(d.along); else without.delete(d.along); wish = $('#wish').value; const at = $('.along').scrollLeft; aiSheet(); $('.along').scrollLeft = at; aiPicture(); }
-    else if (d.idea) { const i = room.saved.find((q) => q.id === d.idea); closeSheet(); change(() => { room.set = { ...room.set, ...i.set }; if (i.hung) room.hung = structuredClone(i.hung); if (i.items) { const real = [...room.items, ...(room.aside ?? [])].filter((q) => q.real); room.items = structuredClone(i.items); room.aside = structuredClone(i.aside ?? []); for (const it of real) { const { id, w, d, h, top } = it, off = room.aside.find((q) => q.id === id); if (off) Object.assign(off, { w, d, h, real: true, ...(top ? { top } : {}) }); else if (!room.items.some((q) => q.id === id)) room.aside.push(structuredClone(it)); const was = room.items.find((q) => q.id === id); if (was && (was.w !== w || was.d !== d || was.h !== h || was.top !== top)) room.items = giveSize(room, id, { w, d, h, ...(top ? { top } : {}) }).items; } }  const t = i.items && tidy(room); if (t) room.items = t.items; }); }
-    else if (d.unsave) { room.saved = room.saved.filter((i) => i.id !== d.unsave); keep.deletePicture(d.unsave).catch(() => {}); await keep.saveRoom(room); drawPanel(); if (room.saved.length) ideas(); else closeSheet(); }
+    else if (d.idea) { const i = room.saved.find((q) => q.id === d.idea); closeSheet(); enter(); change(() => { room.set = { ...room.set, ...i.set }; if (i.hung) room.hung = structuredClone(i.hung); if (i.items) { const real = [...room.items, ...(room.aside ?? [])].filter((q) => q.real); room.items = structuredClone(i.items); room.aside = structuredClone(i.aside ?? []); for (const it of real) { const { id, w, d, h, top } = it, off = room.aside.find((q) => q.id === id); if (off) Object.assign(off, { w, d, h, real: true, ...(top ? { top } : {}) }); else if (!room.items.some((q) => q.id === id)) room.aside.push(structuredClone(it)); const was = room.items.find((q) => q.id === id); if (was && (was.w !== w || was.d !== d || was.h !== h || was.top !== top)) room.items = giveSize(room, id, { w, d, h, ...(top ? { top } : {}) }).items; } }  const t = i.items && tidy(room); if (t) room.items = t.items; }); }
+    else if (d.unsave) { room.saved = room.saved.filter((i) => i.id !== d.unsave); keep.deletePicture(d.unsave).catch(() => {}); await keep.saveRoom(room); drawPanel(); if (here === 'layouts') drawLayouts(); if (room.saved.length) ideas(); else closeSheet(); }
   } catch (err) { console.error(err); toast(err.message || 'That didn’t work. Try again'); }
 });
 // Holding + or − keeps going.

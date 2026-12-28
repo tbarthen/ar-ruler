@@ -83,7 +83,7 @@ const { start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
     await two.click('[data-look="look.meadow"]'); await two.click('[data-do=save]'); await two.waitForTimeout(500); await two.click('[data-do=ideas]'); await two.click('dialog [data-do=sendRoom]'); await two.waitForTimeout(300); const picks = await two.evaluate(() => sent.at(-1).url); assert.match(picks, /#pick=/); await other.close();
     await load(picks); await ready(); assert.match(await text('#sheet'), /Loved/); await shot('picks'); [room] = await rooms(); assert.ok(room.saved.length >= 2); assert.equal(room.saved.filter((i) => i.loved).length, 1); await click('[data-do=closeSheet]');
     // ---- home, backup, delete, bring back ----
-    await click('.top [data-do=leave]'); await page.waitForSelector('.room'); await shot('home-room'); await click('summary'); await click('[data-do=backup]'); await wait(200); const saved = await page.evaluate(() => lastFile.text());
+    await click('.top [data-do=leave]'); await page.waitForSelector('#layouts:not([hidden])'); await click('#layouts [data-do=leave]'); await page.waitForSelector('.room'); await shot('home-room'); await click('summary'); await click('[data-do=backup]'); await wait(200); const saved = await page.evaluate(() => lastFile.text());
     // A folder for the app, and one in it for each room.
     await page.evaluate(() => { window.showDirectoryPicker = () => navigator.storage.getDirectory(); }); await click('[data-do=folders]'); await page.waitForFunction(() => /Saved in your/.test(document.querySelector('#toast').textContent));
     const tree = await page.evaluate(async () => { const walk = async (d, at) => { const l = []; for await (const [n, h] of d.entries()) l.push(...(h.kind === 'file' ? [`${at}${n}`] : await walk(h, `${at}${n}/`))); return l; }; return walk(await navigator.storage.getDirectory(), ''); });
@@ -95,7 +95,7 @@ const { start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
     await page.setInputFiles('#file', { name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') }); await wait(200); assert.match(await text('#toast'), /isn’t a Room Ideas backup/);
     await page.setInputFiles('#file', { name: 'b.txt', mimeType: 'text/plain', buffer: Buffer.from(saved) }); await page.waitForSelector('.room'); assert.equal((await rooms())[0].saved.length, room.saved.length);
     // ---- Android's back button ----
-    await click('.room > button'); await ready(); await click('[data-do=move]'); await page.goBack(); await page.waitForSelector('#studio:not([hidden])'); await page.goBack(); await page.waitForSelector('#home:not([hidden])');
+    await click('.room > button'); await ready(); await click('[data-do=move]'); await page.goBack(); await page.waitForSelector('#studio:not([hidden])'); await page.goBack(); await page.waitForSelector('#layouts:not([hidden])'); await page.goBack(); await page.waitForSelector('#home:not([hidden])');
     // ---- without AR ----
     await page.evaluate(() => { localStorage.noAR = 1; }); await load(); assert.equal(await page.locator('[data-do=scan]').count(), 0); await click('[data-do=type]'); await click('[data-more="size.w"]'); await click('#askNext'); await click('[data-do=planDone]'); await click('[data-name="Guest room"]'); for (let i = 0; i < 5; i++) await click('#askNext'); await ready(); assert.equal((await rooms()).length, 2);
     await page.setViewportSize({ width: 860, height: 412 }); await wait(700); await shot('sideways');

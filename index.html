@@ -52,6 +52,12 @@
   <button id="askNext" class="primary" data-do="askNext">Next</button>
 </main>
 
+<main id="layouts" class="screen" hidden>
+  <header><button class="round" data-do="leave" aria-label="Back to my rooms"><svg><use href="#i-back"/></svg></button><div><h1></h1><p>Pick a layout</p></div></header>
+  <div id="layoutList" class="grid"></div>
+  <div id="layoutMore"></div>
+</main>
+
 <main id="studio" class="screen" hidden>
   <div class="stage"><canvas id="view" aria-label="Your room. Drag to look around, tap something to change it."></canvas>
   <div id="cover"><p>Getting your room ready…</p><i><b></b></i></div>

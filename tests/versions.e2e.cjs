@@ -5,7 +5,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   await page.addInitScript(() => { try { localStorage.roomQuality = '0.12'; } catch { /* a blank page */ } }); page.setDefaultTimeout(20000); page.on('pageerror', (e) => errors.push(e.stack));
   const shot = (n) => page.screenshot({ path: path.join(out, `versions-${n}.png`) }), click = (s) => page.click(s), wait = (ms) => page.waitForTimeout(ms), count = (s) => page.locator(s).count();
   const ready = async () => { await page.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); await wait(900); }, rooms = () => page.evaluate(async () => (await import('/src/room/keep.js')).listRooms());
-  const visit = async (hash) => { await page.goto('about:blank'); await page.goto(`${base}?own${hash}`); await ready(); }, home = async () => { await click('.top [data-do=leave]'); await page.waitForSelector('#home:not([hidden])'); await wait(300); };
+  const visit = async (hash) => { await page.goto('about:blank'); await page.goto(`${base}?own${hash}`); await ready(); }, home = async () => { await click('.top [data-do=leave]'); await page.waitForSelector('#layouts:not([hidden])'); await click('#layouts [data-do=leave]'); await page.waitForSelector('#home:not([hidden])'); await wait(300); };
   const look = (r) => [r.set.curtains, r.set.bedding, r.set.rug, r.items.map((i) => [i.id, i.x, i.y, i.turn]), r.hung.map((h) => [h.wall, h.id])];
   await page.goto(base);
   const [first, second, both] = await page.evaluate(async () => {
@@ -37,6 +37,15 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   await click(`[data-layout="${its}"]`); await wait(400); assert.deepEqual([(await rooms())[0].set, beds((await rooms())[0])], [green, beds(two)], 'and the second kept its colors'); await shot('layout-colors');
   await click('[data-do=undo]'); await wait(400); assert.deepEqual(look((await rooms())[0]), begun); assert.equal(await page.locator('.look.on').getAttribute('data-layout'), 'start');
   await click('[data-tab=colors]'); await click('[data-look="look.meadow"]'); await wait(300); await home(); await click('[data-room]'); await ready(); await click('[data-do=undo]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
+
+  // Back goes one step at a time: the layout, the list of this room's layouts, the rooms. The arrow and the phone's own back button agree.
+  const on = (id) => page.waitForSelector(`#${id}:not([hidden])`), panned = async () => { await page.mouse.move(200, 250); await page.mouse.down(); await page.mouse.move(260, 250, { steps: 4 }); await page.mouse.up(); await wait(600); };
+  for (const back of [() => page.locator('.screen:not([hidden]) [data-do=leave]').click(), () => page.goBack()]) for (let n = 0; n < 2; n++) {
+    await panned(); await back(); await on('layouts'); assert.ok(await count('#layoutList [data-layout]') > 2); assert.equal(await count('#layoutList .on'), 1); await shot('list-of-layouts');
+    await page.locator('#layoutList [data-layout]').nth(2).click(); await on('studio'); await wait(500); assert.equal(await page.locator('#panel .look.on').getAttribute('data-layout'), (await rooms())[0].layout); await back(); await on('layouts');
+    await page.locator('#layoutList .on').click(); await on('studio'); await wait(300); assert.ok(await page.isVisible('#panel')); await back(); await on('layouts'); await back(); await on('home'); await click('[data-room]'); await ready();
+  }
+  await click('[data-do=undo]'); await wait(300); assert.notDeepEqual(look((await rooms())[0]), begun); await home(); await click('[data-room]'); await ready(); await click('[data-tab=colors]'); await click('[data-look="look.meadow"]'); await wait(300);
 
   // Saved: a way back to it, but only inside the room.
   await click('[data-do=save]'); await page.waitForSelector('[data-do=ideas]'); await wait(300); await shot('saved'); await home(); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i);
