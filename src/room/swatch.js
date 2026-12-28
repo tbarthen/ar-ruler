@@ -20,14 +20,30 @@ function wallArt(f, wall) {
   return s;
 }
 
+/** What covers a window wall, seen from the front, `w` by `h` from x. */
+function cover(o, x, w, h) {
+  const { c, c2 } = o, box = (a, b, d, e, fill, more = '') => `<rect x="${a}" y="${b}" width="${d}" height="${e}" fill="${fill}"${more}/>`, folds = (a, b, y, e, f, per = 7) => { let s = box(a, y, b, e, f); for (let i = a + 2; i < a + b - 1; i += per) s += box(i, y, Math.min(3, a + b - i), e, shade(f, 0.84)); return s; };
+  const n = Math.max(2, Math.round(w / 24)), each = (draw) => Array.from({ length: n }, (_, i) => draw(x + i * w / n, w / n, i)).join('');
+  if (o.hang === 'twotone') return folds(x, w, 0, h * 0.76, c) + folds(x, w, h * 0.76, h * 0.24, c2);
+  if (o.hang === 'layers') return folds(x, w, 0, h, c2, 4) + folds(x, w * 0.22, 0, h, c, 5) + folds(x + w * 0.78, w * 0.22, 0, h, c, 5);
+  if (o.hang === 'cornice') return folds(x, w, 0, h, c) + box(x, 0, w, h * 0.17, shade(c, 1.04)) + box(x, h * 0.17, w, 1.4, shade(c, 0.72));
+  if (o.hang === 'panel') return each((a, b, i) => box(a, 0, b, h, shade(c, i % 2 ? 0.93 : 1.02)) + box(a, h - 2.4, b, 2.4, '#5a3a29') + box(a, 0, 0.8, h, shade(c, 0.7)));
+  if (o.hang === 'vane') { let s = box(x, 0, w, h, c); for (let i = x; i < x + w; i += 5) s += box(i, 0, 1.2, h, shade(c, 0.86)) + box(i + 1.2, 0, 1.2, h, shade(c, 0.94)); return s; }
+  if (o.hang === 'slat') return each((a, b) => { let s = box(a, 0, b, h, shade(c, 0.45)); for (let i = a + 1; i < a + b - 1.5; i += 2.6) s += box(i, 0, 1.5, h, c); return s + box(a, 0, 1.6, h, shade(c, 0.9)) + box(a, 0, b, 2, c) + box(a, h - 2, b, 2, c); });
+  if (o.hang === 'shoji') return each((a, b) => { let s = box(a, 0, b, h, '#f3ead6'); for (let i = 1; i < 3; i++) s += box(a + b * i / 3 - 0.4, 0, 0.8, h, c); for (let i = 1; i < 6; i++) s += box(a, h * i / 6, b, 0.8, c); return `${s}<rect x="${a + 0.9}" y=".9" width="${b - 1.8}" height="${h - 1.8}" fill="none" stroke="${c}" stroke-width="1.800"/>`; });
+  if (o.hang === 'shutter') return each((a, b) => { let s = box(a, 0, b, h, c); for (let y = 4; y < h - 4; y += 3.4) if (Math.abs(y - h * 0.55) > 3) s += box(a + 2.4, y, b - 4.8, 1.2, shade(c, 0.8)); return s + box(a, 0, 0.7, h, shade(c, 0.62)); });
+  return folds(x, w, 0, h, c) + (o.hang === 'glow' ? box(x, 0, w, h * 0.18, '#ffd9a0', ' opacity=".55"') : box(x, 1.5, w, 1.6, '#b98d4a'));
+}
+/** One way of covering a window wall, as a card. */
+export const coverCard = (room, o) => `<svg viewBox="0 0 100 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="78" fill="${choice('walls', room.set.walls).c}"/>${cover(o, 6, 88, 68)}<rect y="68" width="100" height="10" fill="${choice('floor', room.set.floor).c}"/></svg>`;
+
 /** A look as a tiny room. */
 export function lookCard(set) {
-  const p = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, choice(k, set[k])])), wall = p.walls.c, b = p.bedding, cu = p.curtains.c;
+  const p = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, choice(k, set[k])])), wall = p.walls.c, b = p.bedding;
   let s = wallArt(p.feature, wall);
   if (p.art.kind === 'moon') s += '<circle cx="73" cy="22" r="13" fill="#ffd9a0" opacity=".6"/><circle cx="73" cy="22" r="10.5" fill="#c79d66"/>';
   else if (!p.art.none) { const i = p.art.inks; s += `<rect x="51" y="9" width="44" height="25" fill="#8d6238"/><rect x="52.5" y="10.500" width="41" height="22" fill="${i[0]}"/>${p.art.three ? `<path d="M66 10v23M80 10v23" stroke="${wall}" stroke-width="3"/><path d="M59 30V16M73 30V16M87 30V16" stroke="${i[2]}" stroke-width="4" stroke-linecap="round"/>` : `<circle cx="82" cy="18" r="3.400" fill="${i[2]}"/><path d="M52.500 23q10-4 20 0t21-1v10.500h-41z" fill="${i[3]}"/><path d="M52.500 27.500q12-3 22 0t19-.5v5.500h-41z" fill="${i[5] ?? i[4]}"/>`}`; }
-  s += `<rect x="116" width="44" height="80" fill="${cu}"/>`; for (let x = 118; x < 160; x += 7) s += `<rect x="${x}" width="3" height="80" fill="${shade(cu, 0.84)}"/>`;
-  if (p.curtains.hang === 'glow') s += '<rect x="116" width="44" height="14" fill="#ffd9a0" opacity=".55"/>';
+  s += cover(p.curtains, 116, 44, 80);
   s += `<rect y="78" width="160" height="32" fill="${p.floor.c}"/>`;
   if (!p.rug.none) s += `<path d="M18 96h112l12 14H4z" fill="${p.rug.c}"/>${p.rug.edge ? `<path d="M22 98.500h104l8 9.500H12z" fill="none" stroke="${p.rug.edge}" stroke-width="1.600"/>` : ''}`;
   s += `<rect x="42" y="44" width="62" height="24" rx="2" fill="${p.wood.c}"/><rect x="46" y="47" width="54" height="18" rx="2" fill="#cdbb9d"/>
@@ -63,6 +79,8 @@ export function swatch(slot, o) {
   const stripes = (c, w = 9) => `repeating-linear-gradient(90deg, ${shade(c, 0.82)} 0, ${c} ${w * 0.45}px, ${shade(c, 1.08)} ${w * 0.6}px, ${shade(c, 0.82)} ${w}px)`;
   if (o.none) return 'background:linear-gradient(135deg, transparent 48.500%, #b4a898 48.500% 51.500%, transparent 51.500%), #f4ecdf';
   if (slot === 'feature') return `background:url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 78 78">${wallArt(o, '#e6d8c0')}</svg>`)}") center/cover`;
+  if (slot === 'curtains' && o.fabric === 'wood') return `background:repeating-linear-gradient(90deg, ${o.c} 0 9px, ${shade(o.c, 0.8)} 9px 11px)`;
+  if (slot === 'curtains' && o.hang === 'twotone') return `background:linear-gradient(transparent 68%, ${o.c2} 68%), ${stripes(o.c, 14)}`;
   if (slot === 'curtains') return `background:${o.hang === 'glow' ? 'linear-gradient(#ffe3b3cc, transparent 45%), ' : ''}${stripes(o.c, 14)}`;
   if (slot === 'wood' || (slot === 'floor' && !o.carpet)) return `background:repeating-linear-gradient(${slot === 'floor' ? 0 : 90}deg, ${o.c} 0 11px, ${o.c2} 11px 12px, ${shade(o.c, 0.93)} 12px 23px, ${o.c2} 23px 24px)`;
   if (slot === 'bedding') {

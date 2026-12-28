@@ -47,13 +47,47 @@ export const FEATURES = [
   ...PAINTS.filter((p) => ['clay', 'rose', 'sage', 'olive', 'forest', 'slate', 'navy', 'mocha', 'cocoa', 'plum'].includes(p.id)).map((p) => ({ id: `lime${p.id}`, name: p.name, kind: 'lime', c: p.c })),
 ];
 
-const drape = (id, name, fabric, c, hang = 'rod') => ({ id, name, fabric, c, hang });
+const drape = (id, name, fabric, c, hang = 'rod', c2) => ({ id, name, fabric, c, hang, ...(c2 ? { c2 } : {}) });
 export const CURTAINS = [
   drape('linen', 'Natural linen', 'linen', '#d6c3a4'), drape('ivory', 'Ivory linen', 'linen', '#e6dcc9'), drape('oat', 'Oatmeal linen', 'linen', '#bda887'), drape('sage', 'Sage linen', 'linen', '#a4ac92'),
   drape('blush', 'Blush linen', 'linen', '#dcbcab'), drape('mist', 'Misty blue linen', 'linen', '#aebbc1'), drape('brown', 'Chocolate velvet', 'velvet', '#5b3a2a'), drape('caramel', 'Caramel velvet', 'velvet', '#a8713f'),
   drape('rust', 'Rust velvet', 'velvet', '#994f2d'), drape('rose', 'Dusty rose velvet', 'velvet', '#a9746a'), drape('green', 'Forest velvet', 'velvet', '#3d5142'), drape('navy', 'Navy velvet', 'velvet', '#2c3b59'),
   drape('glowlinen', 'Linen with hidden light', 'linen', '#cdb48f', 'glow'), drape('glowbrown', 'Brown with hidden light', 'linen', '#8a6549', 'glow'), drape('glownavy', 'Navy with hidden light', 'velvet', '#33435f', 'glow'),
+  drape('twotone', 'Linen with a navy hem', 'linen', '#d6c3a4', 'twotone', '#2c3b59'), drape('layers', 'Sheers and drapes', 'linen', '#bda887', 'layers', '#eee7d9'), drape('cornice', 'Padded cornice and drapes', 'linen', '#d6c3a4', 'cornice'),
+  drape('panel', 'Sliding fabric panels', 'linen', '#c8b48f', 'panel'), drape('vane', 'Sheer with fabric vanes', 'linen', '#e2d7c2', 'vane'),
+  drape('shoji', 'Sliding shoji screens', 'wood', '#8d6442', 'shoji', '#745033'), drape('slat', 'Sliding wood slat screens', 'wood', '#8d6442', 'slat', '#745033'), drape('shutter', 'Full-height shutters', 'wood', '#e9e4d9', 'shutter', '#e9e4d9'),
 ];
+/** Ways to cover a window wall. `base` is the choice each starts from; `why` and `dark` are said under it. */
+export const COVERS = [
+  { id: 'rod', base: 'linen', name: 'Pleated drapes', why: 'Pinched pleats on rings and a brass rod. The classic.', dark: 'Dark with a blackout lining.' },
+  { id: 'glow', base: 'glowlinen', name: 'Hidden light', why: 'Even waves from a ceiling track, washed by a light behind a slim board.', dark: 'Dark with a blackout lining.' },
+  { id: 'layers', base: 'layers', name: 'Sheers and drapes', why: 'A soft sheer across the wall, framed by heavier drapes. Airy by day.', dark: 'Needs a blackout shade behind the sheer to be dark.' },
+  { id: 'twotone', base: 'twotone', name: 'Two-tone drapes', why: 'A deep band of a second color along the floor. Simple drapes look made for the room.', dark: 'Dark with a blackout lining.' },
+  { id: 'cornice', base: 'cornice', name: 'Padded cornice', why: 'A fabric-covered box hides the track, so the wall looks built in, like a big headboard.', dark: 'Dark with a blackout lining. The box also stops light at the top.' },
+  { id: 'panel', base: 'panel', name: 'Fabric panels', why: 'Wide, flat panels of woven cloth that slide past each other. Calm and tailored, no folds.', dark: 'Dark if lined, apart from thin lines where panels overlap.' },
+  { id: 'vane', base: 'vane', name: 'Sheer with vanes', why: 'The good version of vertical blinds: soft fabric vanes joined by a sheer, so nothing swings or clatters.', dark: 'Darkens the room, but not pitch black.' },
+  { id: 'slat', base: 'slat', name: 'Wood slat screens', why: 'Slim strips of real wood on sliding screens. The most texture, and warm like furniture.', dark: 'Dark if the screens have a blackout backing.' },
+  { id: 'shoji', base: 'shoji', name: 'Shoji screens', why: 'Wood frames with paper-like panels that glow by day. Very quiet.', dark: 'Needs a blackout shade behind it to be dark.' },
+  { id: 'shutter', base: 'shutter', name: 'Tall shutters', why: 'Floor-to-ceiling louvers on folding frames. Crisp, and they look like part of the house.', dark: 'Dim, not dark. Light slips between the louvers.' },
+];
+const pale = (c) => rgb(c).reduce((t, v) => t + v, 0) > 0.75;
+/** A way of covering in a color. */
+const covered = (o, c, c2) => { const own = CURTAINS.find((q) => q.hang === o.id && q.c === c && (!c2 || q.c2 === c2)); return own?.id ?? [o.base, c.slice(1), ...(c2 ? [c2.slice(1)] : [])].join('-'); };
+/** The colors one way of covering comes in: { id, name, c, c2? }. */
+export function coverColors(o) {
+  const rod = CURTAINS.filter((q) => q.hang === 'rod'), first = CURTAINS.find((q) => q.id === o.base), list = [];
+  if (o.id === 'rod') return rod;
+  if (first.fabric === 'wood') { list.push(...(o.id === 'shutter' ? [WOODS.find((q) => q.id === 'white')] : [{ ...first, name: 'Warm oak' }]), ...WOODS); } else if (o.id === 'twotone') for (const [a, b] of [['linen', 'navy'], ['linen', 'rust'], ['linen', 'brown'], ['ivory', 'sage'], ['oat', 'green'], ['navy', 'ivory'], ['brown', 'oat']]) { const [p, q] = [a, b].map((k) => rod.find((r) => r.id === k)); list.push({ ...p, name: `${plainName(p)}, ${plainName(q).toLowerCase()} hem`, c2: q.c }); }
+  else list.push(...CURTAINS.filter((q) => q.hang === o.id).map((q) => (o.id === 'glow' ? { ...q, name: q.name.replace(' with hidden light', '') } : { ...q, name: rod.find((r) => r.c === q.c)?.name.replace(' linen', '') ?? 'Warm sand' })), ...rod.map((q) => ({ ...q, name: plainName(q) })));
+  const seen = new Set(); return list.map((q) => ({ name: q.name, c: q.c, c2: ['twotone'].includes(o.id) || first.fabric === 'wood' ? q.c2 : undefined, hang: o.id, fabric: first.fabric })).map((q) => ({ ...q, id: covered(o, q.c, q.c2) })).filter((q) => !seen.has(q.c + q.c2) && seen.add(q.c + q.c2));
+}
+const plainName = (q) => q.name.replace(/ (linen|velvet)$/, '');
+/** The same color in another way of covering, as far as it can be. */
+export function coverAs(id, to) {
+  const now = choice('curtains', id), o = COVERS.find((q) => q.id === to), first = CURTAINS.find((q) => q.id === o.base);
+  if (now.hang === to) return id; if ((now.fabric === 'wood') !== (first.fabric === 'wood') || now.hang === 'shutter' || to === 'shutter') return o.base;
+  return covered(o, now.c, to === 'twotone' ? (pale(now.c) ? '#2c3b59' : '#e6dcc9') : first.fabric === 'wood' ? now.c2 : undefined);
+}
 
 const bed = (id, name, c, back, front, more = {}) => ({ id, name, c, back, front, ...more });
 export const BEDDING = [
@@ -127,7 +161,7 @@ export function choice(slot, id = '') {
 /** What a choice in a color of its own is called, so that a shopping list says what to look for. */
 function ownName(slot, o, color) {
   const small = o.name[0].toLowerCase() + o.name.slice(1);
-  if (slot === 'curtains') return `${color} ${o.fabric}${o.hang === 'glow' ? ' with hidden light' : ''}`;
+  if (slot === 'curtains') return ['rod', 'glow'].includes(o.hang) ? `${color} ${o.fabric}${o.hang === 'glow' ? ' with hidden light' : ''}` : `${o.hang === 'twotone' ? 'Two-tone drapes' : o.name}, ${color.toLowerCase()}`;
   if (slot === 'lamps') return o.kind === 'table' ? `${color} table lamps` : small.replace(/^./, (c) => c.toUpperCase());
   if (slot === 'bedding' && o.pattern) return `${color} ${{ stripes: 'with stripes', plaid: 'plaid', ticking: 'ticking stripe', sprigs: 'with sprigs', quilt: 'stitched quilt' }[o.pattern]}`;
   if (slot === 'rug') return o.edge ? `${color} with an edge` : o.round ? `Round, ${color.toLowerCase()}` : color;
@@ -160,10 +194,10 @@ export const LOOKS = [
 
 /** Which choices go well together, for "Surprise me". Each family shares a mood. */
 const FAMILIES = [
-  { walls: ['cream', 'white', 'sand'], feature: ['same', 'vineblue', 'panels', 'plankswhite', 'limeslate', 'stripe'], curtains: ['linen', 'ivory', 'mist', 'glowlinen'], bedding: ['navy', 'navystripe', 'navyplaid', 'navywhite', 'ticking', 'sprigsblue', 'mist'], rug: ['creamnavy', 'cream', 'jute'], lamps: ['tablenavy', 'globe', 'tablecream'], light: ['woven', 'paper', 'drum'], art: ['sea', 'bluemist', 'leavesblue'] },
-  { walls: ['white', 'cream', 'oat', 'sage'], feature: ['same', 'vinesage', 'branchgreen', 'limesage', 'limeolive', 'plankspale', 'grass'], curtains: ['linen', 'ivory', 'oat', 'sage'], bedding: ['sprigs', 'quilt', 'quiltsage', 'sage', 'white', 'cream'], rug: ['creamsage', 'cream', 'jute', 'round'], lamps: ['tablesage', 'tablecream', 'globe'], light: ['paper', 'woven', 'wovensmall'], art: ['leaves', 'mist'] },
-  { walls: ['cream', 'sand', 'blush'], feature: ['same', 'branchrose', 'limerose', 'limeclay', 'arches', 'planks', 'slatspale'], curtains: ['linen', 'blush', 'oat', 'caramel', 'rose'], bedding: ['cream', 'blush', 'clay', 'oat', 'quilt'], rug: ['cream', 'oat', 'rose', 'creambrown', 'round'], lamps: ['tableclay', 'tablerose', 'tablecream', 'globe'], light: ['woven', 'paper', 'wovensmall'], art: ['sunset', 'shapes', 'moon'] },
-  { walls: ['mocha', 'cocoa', 'slate', 'forest', 'plum'], feature: ['same', 'slats', 'planksdark', 'branchdark', 'vinenavy', 'panels'], curtains: ['glowbrown', 'glowlinen', 'glownavy', 'brown', 'green'], bedding: ['oat', 'cream', 'brown', 'plum', 'navy'], rug: ['oat', 'cream', 'creambrown'], lamps: ['globe', 'hang', 'wall'], light: ['wovensmall', 'flush', 'paper'], art: ['moon', 'sunset', 'mist'], trim: ['match', 'white'] },
+  { walls: ['cream', 'white', 'sand'], feature: ['same', 'vineblue', 'panels', 'plankswhite', 'limeslate', 'stripe'], curtains: ['linen', 'ivory', 'mist', 'glowlinen', 'twotone', 'cornice', 'shutter'], bedding: ['navy', 'navystripe', 'navyplaid', 'navywhite', 'ticking', 'sprigsblue', 'mist'], rug: ['creamnavy', 'cream', 'jute'], lamps: ['tablenavy', 'globe', 'tablecream'], light: ['woven', 'paper', 'drum'], art: ['sea', 'bluemist', 'leavesblue'] },
+  { walls: ['white', 'cream', 'oat', 'sage'], feature: ['same', 'vinesage', 'branchgreen', 'limesage', 'limeolive', 'plankspale', 'grass'], curtains: ['linen', 'ivory', 'oat', 'sage', 'layers', 'panel', 'shoji'], bedding: ['sprigs', 'quilt', 'quiltsage', 'sage', 'white', 'cream'], rug: ['creamsage', 'cream', 'jute', 'round'], lamps: ['tablesage', 'tablecream', 'globe'], light: ['paper', 'woven', 'wovensmall'], art: ['leaves', 'mist'] },
+  { walls: ['cream', 'sand', 'blush'], feature: ['same', 'branchrose', 'limerose', 'limeclay', 'arches', 'planks', 'slatspale'], curtains: ['linen', 'blush', 'oat', 'caramel', 'rose', 'layers', 'panel', 'slat'], bedding: ['cream', 'blush', 'clay', 'oat', 'quilt'], rug: ['cream', 'oat', 'rose', 'creambrown', 'round'], lamps: ['tableclay', 'tablerose', 'tablecream', 'globe'], light: ['woven', 'paper', 'wovensmall'], art: ['sunset', 'shapes', 'moon'] },
+  { walls: ['mocha', 'cocoa', 'slate', 'forest', 'plum'], feature: ['same', 'slats', 'planksdark', 'branchdark', 'vinenavy', 'panels'], curtains: ['glowbrown', 'glowlinen', 'glownavy', 'brown', 'green', 'slat', 'panel'], bedding: ['oat', 'cream', 'brown', 'plum', 'navy'], rug: ['oat', 'cream', 'creambrown'], lamps: ['globe', 'hang', 'wall'], light: ['wovensmall', 'flush', 'paper'], art: ['moon', 'sunset', 'mist'], trim: ['match', 'white'] },
 ];
 /** A new mix that hangs together. `keep` lists slots to leave as they are. `random` gives 0..1. */
 export function surprise(now, keep = [], random = Math.random) {

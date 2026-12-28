@@ -2,11 +2,11 @@
 // Every tip must hold a number or a name from the room. If there is nothing of that kind to say, it says nothing.
 import { BEDS, curtainOn, feet, footprint, gapBeside, horizontal, ITEMS, keepClear, overlap, rugPlace, WALK, wallLength } from './plan.js';
 import { apart, chroma, colorName, toLab } from './colors.js';
-import { choice, SLOTS } from './style.js';
+import { choice, SLOTS, COVERS } from './style.js';
 
 const inch = (v) => `${Math.round(v)}″`, low = (s) => s[0].toLowerCase() + s.slice(1), L = (hex) => toLab(hex)[0], alike = (a, b, d = 0.1) => apart(toLab(a), toLab(b)) < d;
 const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
-export const THIS = { walls: 'these walls', feature: 'this wall', curtains: 'these curtains', bedding: 'this bedding', rug: 'this rug', lamps: 'these lamps', light: 'this light', art: 'this picture', floor: 'this floor' };
+export const THIS = { walls: 'these walls', feature: 'this wall', curtains: 'this window wall', bedding: 'this bedding', rug: 'this rug', lamps: 'these lamps', light: 'this light', art: 'this picture', floor: 'this floor' };
 const EYES = 42; // how high the eyes are of someone sitting up in bed
 
 /** Where else in the room a color shows, leaving out the thing itself. */
@@ -36,9 +36,11 @@ const ABOUT = {
   curtains({ room, p, idea, good }) {
     const k = [0, 1, 2, 3].find((w) => curtainOn(room, w)); if (k === undefined) return;
     const c = curtainOn(room, k), wide = c.to - c.from, len = wallLength(room, k), win = room.openings.find((o) => o.wall === k && o.kind === 'window'), hidden = room.openings.find((o) => o.wall === k && o.kind === 'blocked' && o.at < c.to && o.at + o.width > c.from), H = room.size.h;
+    const how = COVERS.find((q) => q.id === p.curtains.hang), flat = !['rod', 'glow', 'twotone', 'cornice'].includes(how.id);
+    if (flat) (/^Needs|^Dim|^Darkens/.test(how.dark) ? idea : good)(how.dark);
     if (wide > len - 6) good(`Your window is ${inch(win.width)} wide on a wall of ${feet(len)}. Curtains from wall to wall ${hidden ? 'hide the door you never use too, and ' : ''}leave no gaps at the sides for light to come in.`);
     else idea(`They cover ${feet(wide)} of this ${feet(len)} wall and stop at the ${room.openings.some((o) => o.wall === k && o.kind === 'door') ? 'door' : 'closet'}. Let them reach at least 8″ past the window, or morning light comes in at the side.`);
-    good(`Hung ${inch(H - 8)} up, ${feet(H - 8 - win.top)} above the window, they make your ${feet(H)} ceiling look higher. Order ${inch(Math.ceil(wide * 2 / 52 / 2) * 2 * 52)} of fabric width in all, twice the ${feet(wide)} they cover, for folds this full.`);
+    if (!flat) good(`Hung ${inch(H - 8)} up, ${feet(H - 8 - win.top)} above the window, they make your ${feet(H)} ceiling look higher. Order ${inch(Math.ceil(wide * 2 / 52 / 2) * 2 * 52)} of fabric width in all, twice the ${feet(wide)} they cover, for folds this full.`);
     const near = room.items.filter((i) => i.turn === k && !['tv', 'petbed'].includes(i.kind)); if (near.length) idea(`The ${and(near.map((i) => low(ITEMS[i.kind].name)))} ${near.length > 1 ? 'stand' : 'stands'} against them. Leave 7″ behind, so they can open.`);
     const d = L(p.walls.c) - L(p.curtains.c), other = horizontal(k) ? room.size.d : room.size.w;
     if (Math.abs(d) < 0.12) good(`They’re close to your ${low(p.walls.name)} walls, so ${feet(wide)} of fabric looks calm, not heavy.`);

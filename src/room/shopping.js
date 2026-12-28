@@ -1,5 +1,6 @@
 // What a look takes to do for real, with sizes worked out from the room. Shopping words only: no shop is favoured.
 import { choice } from './style.js';
+import { colorName } from './colors.js';
 import { hanging, named, overBed } from './wallart.js';
 import { BEDS, curtainOn, feet, ITEMS, rugPlace, wallLength } from './plan.js';
 
@@ -21,8 +22,18 @@ export function shopping(room) {
   for (let k = 0; k < 4; k++) {
     const c = curtainOn(room, k); if (!c || have.has('curtains')) continue;
     const wide = c.to - c.from, long = upTo([63, 72, 84, 90, 96, 108, 120, 144], size.h - 9), panels = Math.ceil(wide * 2 / 52 / 2) * 2;
+    const screens = (each) => { const n = Math.max(3, Math.round(wide / each)); return `${n} panels, each about ${Math.ceil(wide / n + 1)}″ wide and ${Math.floor(size.h - 2)}″ tall, on a ceiling track ${feet(wide)} long`; };
+    const special2 = {
+      panel: () => add(`Window wall: ${cu.name}`, `${screens(25)}. Ask for a blackout lining`, 'custom sliding panel track blinds woven fabric blackout'),
+      vane: () => add(`Window wall: ${cu.name}`, `${feet(wide)} wide and ${Math.floor(size.h - 2)}″ tall. Ask for the room-darkening fabric`, 'vertical sheer shades fabric vanes room darkening'),
+      slat: () => add(`Window wall: ${cu.name}`, `${screens(34)}. Made to order, with a blackout backing`, 'custom sliding wood slat screen ceiling track'),
+      shoji: () => add(`Window wall: ${cu.name}`, `${screens(35)}. Made to order`, 'custom sliding shoji screens ceiling track'),
+      shutter: () => add(`Window wall: ${cu.name}`, `${Math.max(2, 2 * Math.round(wide / 46))} panels to cover ${feet(wide)}, ${Math.floor(size.h - 6)}″ tall, on a folding track`, 'custom full height plantation shutters bifold track'),
+    }[cu.hang]; if (special2) { special2(); if (cu.hang === 'shoji') add('Blackout shade behind the screens', `For the ${Math.round(openings.find((o) => o.wall === k && o.kind === 'window').width)}″ window`, 'inside mount blackout roller shade'); continue; }
+    if (cu.hang === 'layers') { add('Sheer curtains', `${feet(wide)} of wall, ${long}″ long, twice as wide for folds`, `sheer linen curtains ${long} inch`); add(`Side drapes: ${colorName(cu.c)}`, `2 to 4 panels, each 52″ wide and ${long}″ long`, `${colorName(cu.c)} linen curtains ${long} inch`); add('Blackout shade behind the sheer', `For the ${Math.round(openings.find((o) => o.wall === k && o.kind === 'window').width)}″ window`, 'inside mount blackout roller shade'); add('Double curtain rod', `${feet(wide)} long`, `${Math.round(wide)} inch double curtain rod`); continue; }
+    if (cu.hang === 'cornice') add('Padded cornice', `${feet(wide)} long, 15″ tall and 8″ deep, in the same fabric`, 'custom upholstered window cornice');
     add(`Curtains: ${cu.name}`, `${panels} panels, each 52″ wide and ${long}″ long, blackout lined. Hem to ${Math.round(size.h - 8.5)}″`, `${cu.name} blackout curtains ${long} inch`);
-    if (cu.hang === 'glow') add('Hidden light and track above the curtains', `${feet(wide)} of ceiling track and warm white LED strip`, 'ceiling curtain track and warm white led strip'); else add('Curtain rod', `${feet(wide)} long, with rings`, `${Math.round(wide)} inch curtain rod with rings`);
+    if (cu.hang === 'glow') add('Hidden light and track above the curtains', `${feet(wide)} of ceiling track and warm white LED strip`, 'ceiling curtain track and warm white led strip'); else if (cu.hang === 'cornice') add('Curtain track', `${feet(wide)}, hidden in the cornice`, 'ceiling curtain track'); else add('Curtain rod', `${feet(wide)} long, with rings`, `${Math.round(wide)} inch curtain rod with rings`);
   }
   const r = p('rug'); if (!r.none && bed && !have.has('rug')) { const place = rugPlace(room), fit = place.name; add(`Rug: ${r.name}`, r.round ? `Round, about ${feet(Math.min(place.w, place.y1 - place.y0))} across` : `${fit}, long side across the bed`, `${r.name} rug ${r.round ? 'round' : fit.replace(/′/g, '').replace('×', 'x')}`); }
   const b = p('bedding'); if (bed && !have.has('bedding')) add(`Bedding: ${b.name}`, `${BEDS[bed.bed].name} duvet cover and pillow covers`, `${b.name} duvet cover ${BEDS[bed.bed].name}`);

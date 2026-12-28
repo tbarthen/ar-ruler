@@ -129,3 +129,7 @@ dialog:focus-visible { outline: none; } dialog [data-do=addInspo] { position: st
   :is(.top, .zoom) .round { position: relative; } :is(.top, .zoom) .round::after { content: attr(aria-label); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); padding: 7px 12px; border-radius: 10px; background: #1c1714; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; }
   :is(.top, .zoom) .round:is(:hover, :focus-visible)::after { opacity: 1; } .top .round:last-child::after { left: auto; right: 0; transform: none; } .top .round:first-child::after { left: 0; transform: none; } .zoom .round::after { top: 50%; left: auto; right: calc(100% + 8px); transform: translateY(-50%); }
 }
+
+/* Ways to cover the window wall, above their colors. */
+.covers .look { width: 104px; } .covers .look svg { height: 78px; } .covers .look span { font-size: 13px; line-height: 1.2; white-space: normal; text-align: center; } .covers .look { display: flex; flex-direction: column; justify-content: flex-start; } .covers + .where { margin-top: 0; }
+@media (min-width: 900px) { #panel .covers.strip { flex: 1 1 50%; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } #panel .covers .look { width: auto; } #panel .covers .look svg { width: 100%; height: auto; } }

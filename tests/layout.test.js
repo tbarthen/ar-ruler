@@ -183,3 +183,19 @@ test('turning round shows every wall from across the room, smoothly and never fr
     [[0, w], [Math.PI / 2, d]].forEach(([yaw, long]) => { for (const a of [yaw, yaw + Math.PI]) { const [x, y] = ring(a), left = yaw ? (a > 3.2 ? y : d - y) : (a > 3 ? x : w - x); assert.ok(left > long * 0.6, `${left} of ${long}`); } });
   }
 });
+
+test('every way of covering a window wall draws in any color, by day and in the evening, clear of the room', async () => {
+  const { COVERS, coverAs, coverColors, choice } = await import('../src/room/style.js'), { build } = await import('../src/room/build.js'), { shopping } = await import('../src/room/shopping.js'), { curtainOn } = await import('../src/room/plan.js');
+  for (const wall of [0, 1, 2, 3]) for (const o of COVERS) for (const day of [false, true]) {
+    const room = makeRoom({ name: 'T', size: { w: 150, d: 140, h: 96 }, things: [], openings: [{ kind: 'window', wall, at: 80, width: 48, bottom: 36, top: 80 }, { kind: 'blocked', wall, at: 20, width: 32, bottom: 0, top: 80 }], set: { ...LOOKS[0].set, curtains: o.base } }); room.day = day; room.items = [];
+    const { shape: { pos, tag }, materials } = build(room); assert.ok(curtainOn(room, wall)); assert.ok(materials.length < 64); let seen = 0;
+    for (let i = 0; i < pos.length / 3; i++) { const p = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]; assert.ok(p.every(Number.isFinite), o.id); if (tag[i * 4 + 1] === 3) { seen++; const off = [p[1], 150 - p[0], 140 - p[1], p[0]][wall]; assert.ok(off > -0.8 && off < 9.2 && p[2] <= 96.1 && p[2] >= -0.1, `${o.id} at ${p}`); } }
+    assert.ok(seen > 100, o.id);
+  }
+  for (const o of COVERS) {
+    const colors = coverColors(o); assert.ok(colors.length >= 6 && new Set(colors.map((q) => q.id)).size === colors.length, o.id);
+    for (const q of colors) { const c = choice('curtains', q.id); assert.equal(c.hang, o.id); assert.equal(c.c, q.c); assert.ok(!/undefined/.test(c.name)); for (const p of COVERS) assert.equal(choice('curtains', coverAs(q.id, p.id)).hang, p.id); }
+    const room = makeRoom({ name: 'T', size: { w: 150, d: 140, h: 96 }, things: [], openings: [{ kind: 'window', wall: 3, at: 60, width: 48, bottom: 36, top: 80 }], set: { ...LOOKS[0].set, curtains: o.base } });
+    assert.doesNotMatch(JSON.stringify(shopping(room)), /undefined|NaN/);
+  }
+});
