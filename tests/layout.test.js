@@ -30,7 +30,7 @@ function brute(r) {
     if (a.x0 < -0.7 || a.y0 < -0.7 || a.x1 > r.size.w + 0.7 || a.y1 > r.size.d + 0.7) out.push(`${i.kind} in the wall`);
     for (const [j, b] of f) if (i !== j && overlap(a, b, 0.6)) out.push(`${i.kind} on ${j.kind}`);
     for (let k = 0; k < 4; k++) { const c = curtainOn(r, k); if (!c) continue; const deep = [a.y0, r.size.w - a.x1, r.size.d - a.y1, a.x0][k], [p, q] = k % 2 ? [a.y0, a.y1] : [a.x0, a.x1]; if (deep < 5.9 && p < c.to - 1.1 && q > c.from + 1.1) out.push(`${i.kind} in the curtains on wall ${k}`); }
-    for (const o of r.openings) if (o.kind === 'door' || o.kind === 'closet') { const deep = [a.y0, r.size.w - a.x1, r.size.d - a.y1, a.x0][o.wall], [p, q] = o.wall % 2 ? [a.y0, a.y1] : [a.x0, a.x1]; if (deep < (o.kind === 'door' ? o.width : 24) - 1.1 && p < o.at + o.width - 1.1 && q > o.at + 1.1) out.push(`${i.kind} before the ${o.kind}`); }
+    for (const o of r.openings) if ((o.kind === 'door' && i.kind !== 'petbed') || (o.kind === 'closet' && !['petbed', 'plant', 'lamp'].includes(i.kind))) { const deep = [a.y0, r.size.w - a.x1, r.size.d - a.y1, a.x0][o.wall], [p, q] = o.wall % 2 ? [a.y0, a.y1] : [a.x0, a.x1]; if (deep < (o.kind === 'door' ? o.width : 24) - 1.1 && p < o.at + o.width - 1.1 && q > o.at + 1.1) out.push(`${i.kind} before the ${o.kind}`); }
   }
   return out;
 }
@@ -277,4 +277,13 @@ test('pieces left out are remembered with their size, and nothing else knows of 
   const start = startingDesign(got); assert.equal(start.items.find((i) => i.id === tall.id).w, 47, 'the starting design has it, at its real size'); assert.deepEqual(start.aside, []);
   const later = startingDesign({ ...got, base: { set: room.set, items: room.items, hung: [] } }); assert.equal(later.aside[0].w, 47, 'a real piece the starting design never had is kept');
   assert.deepEqual(checkRoom({ ...JSON.parse(JSON.stringify(got)), aside: [{ kind: 'nonsense' }, got.items[0], { kind: 'low', w: 1e9 }] }).aside.map((i) => [i.kind, i.w]), [['low', 120]], 'nothing odd, and nothing twice');
+});
+test('a pet bed may lie in front of a closet, a dresser may not, and the app itself keeps both away from it', async () => {
+  const { judge, nearest, carry } = await import('../src/room/moving.js'), base = makeRoom({ size: { w: 170, d: 160, h: 96 }, openings: [{ kind: 'closet', wall: 2, at: 100, width: 60, bottom: 0, top: 80 }, { kind: 'door', wall: 1, at: 20, width: 32, bottom: 0, top: 80 }], things: [], set: { ...NOW, ...LOOKS[0].set } });
+  for (const kind of ['petbed', 'plant', 'low']) {
+    const spot = fitIn(base, makeItem(kind)), room = { ...base, items: [...base.items, spot] }, says = (c) => judge(room, carry(room, spot.id, c), spot.id), shut = says([130, 146]), door = says([150, 36]);
+    assert.ok(!troubles(room).some((t) => t.items.includes(spot.id) && /closet|door/.test(t.text)), kind);
+    if (kind === 'petbed') { assert.equal(shut.no, null); assert.equal(shut.tight, null); const p = nearest(room, spot.id, [130, 146]).items.at(-1); assert.ok(Math.abs(p.x - 130) < 1 && p.y > 155, 'right where it was put'); assert.equal(door.no, null); assert.match(door.tight.text, /bumps into the pet bed/); assert.equal(tidy({ ...room, ...carry(room, spot.id, [130, 146]) }), null, 'and nothing moves it away again'); }
+    else { assert.equal(shut.no?.kind, kind === 'low' ? 'door' : undefined); assert.match((shut.no ?? shut.tight).text, /in front of the closet/); assert.equal(door.no.kind, 'door'); }
+  }
 });

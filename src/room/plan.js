@@ -125,7 +125,12 @@ export function troubles(room, items = room.items, { ways = true } = {}) { // `w
     for (const b of solid.slice(k + 1)) if (overlap(fa, foot.get(b))) out.push({ kind: 'hit', items: [a.id, b.id], place: meet(fa, foot.get(b)), text: `The ${name(a)} and ${name(b)} are in the same spot` });
     for (const c of curtains(room)) if (overlap(fa, c, 1)) out.push({ kind: 'curtain', items: [a.id], place: meet(fa, c), text: `The ${name(a)} stands in the curtains` });
     if (a.h > room.size.h) out.push({ kind: 'out', items: [a.id], place: fa, text: `The ${name(a)} is taller than the ceiling` });
-    for (const c of keepClear(room)) if (overlap(fa, c, 1)) out.push({ kind: 'door', items: [a.id], place: meet(fa, c), text: c.opening.kind === 'door' ? `The ${name(a)} stops the door from opening` : `The ${name(a)} is in front of the closet` });
+    for (const c of keepClear(room)) if (overlap(fa, c, 1)) {
+      // What a hand or a foot moves aside blocks nothing for good: a pet bed is fine at a closet, and the rest is only worth a word.
+      const door = c.opening.kind === 'door', soft = a.kind === 'petbed'; if (soft && !door) continue;
+      if (soft || (ITEMS[a.kind].loose && !door)) out.push({ kind: 'tight', items: [a.id], place: meet(fa, c), text: door ? `The door bumps into the ${name(a)} when it opens` : `The ${name(a)} is in front of the closet` });
+      else out.push({ kind: 'door', items: [a.id], place: meet(fa, c), text: c.opening.kind === 'door' ? `The ${name(a)} stops the door from opening` : `The ${name(a)} is in front of the closet` });
+    }
     if (fa.x0 < -0.6 || fa.y0 < -0.6 || fa.x1 > w + 0.6 || fa.y1 > d + 0.6) out.push({ kind: 'out', items: [a.id], place: fa, text: `The ${name(a)} doesn’t fit there` });
   });
   for (const tv of items.filter((i) => i.kind === 'tv')) { const f = footprint(tv), over = noTv(room, items).find((o) => overlap(f, o)); if (over) out.push({ kind: 'hit', items: [tv.id, ...(over.id ? [over.id] : [])], place: meet(f, over), text: `The TV hangs where the ${over.what} ${over.what === 'curtains' ? 'are' : 'is'}` }); }
