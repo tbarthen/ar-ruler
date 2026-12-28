@@ -20,6 +20,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
   }
   // The plant, wherever the room puts it: look round, from outside, until a tap lands on it.
   const plant = async () => /Plant/.test(await page.locator('#panel').innerText()); await page.mouse.move(200, 250); await page.mouse.wheel(0, 3000); await page.waitForTimeout(400);
+  for (let y = 396; y > 290 && !await plant(); y -= 14) for (const x of [322, 308, 336]) { await page.mouse.click(x, y); if (await plant()) break; } // where it mostly is; else everywhere
   for (let turn = 0; turn < 5 && !await plant(); turn++) {
     for (let y = 290; y < 430 && !await plant(); y += 24) for (let x = 370; x > 30; x -= 18) {
       const hit = await page.evaluate(([x, y]) => { const c = document.querySelector('#view'); return document.elementFromPoint(x, y) === c; }, [x, y]); if (!hit) continue;

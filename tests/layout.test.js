@@ -298,3 +298,18 @@ test('a room can be set up in several ways that really differ, all of them fit, 
     const names = namesOf(room, list.map((l) => l.items)).map((q) => q.join()); assert.equal(new Set(names).size, names.length, names.join(' | '));
   }
 });
+test('drawers can always open: by hand, in every layout, and in rooms saved before this rule', async () => {
+  const { judge, carry } = await import('../src/room/moving.js'), { findLayouts } = await import('../src/room/layouts.js'), { drawersOf } = await import('../src/room/plan.js');
+  const base = makeRoom({ size: { w: 170, d: 160, h: 96 }, openings: [{ kind: 'door', wall: 1, at: 110, width: 32, bottom: 0, top: 80 }], things: [], set: { ...NOW, ...LOOKS[0].set } }); base.items = [];
+  const tall = { ...makeItem('tall'), x: 22, y: 160, turn: 2 }, low = { ...makeItem('low'), x: 0, y: 90, turn: 3 }, corner = { ...base, items: [tall, low] };
+  // The corner: the low dresser at the side wall, right in front of the tall one.
+  const into = judge(corner, carry(corner, low.id, [9, 122], 3), low.id); assert.equal(into.no?.kind, 'drawer'); assert.match(into.no.text, /low dresser stops the drawers of the tall dresser/);
+  assert.equal(judge(corner, carry(corner, low.id, [9, 100], 3), low.id).no, null, 'far enough along the wall is fine');
+  for (const [kind, how] of [['petbed', null], ['plant', 'tight'], ['bench', 'drawer']]) { const i = makeItem(kind), t = troubles(base, [tall, { ...i, turn: 0, x: 22, y: 141 - i.d - 2 }]).find((q) => /drawers/.test(q.text)); assert.equal(t?.kind ?? null, how, kind); }
+  // Kept from before: put right by itself.
+  const old = { ...base, items: [tall, { ...low, y: 122 }] }, put = tidy(old); assert.ok(put.moved); assert.ok(!troubles(old, put.items).some((t) => t.kind === 'drawer'));
+  for (const [w, d] of [[200, 170], [142, 137], [150, 170], [130, 150]]) {
+    const room = makeRoom({ size: { w, d, h: 96 }, openings: [{ kind: 'window', wall: 0, at: 50, width: 50, bottom: 36, top: 80 }, { kind: 'door', wall: 1, at: 95, width: 32, bottom: 0, top: 80 }], things: ['nightstand', 'nightstand', 'tall', 'low', 'plant'], set: { ...NOW, ...LOOKS[0].set } }), work = findLayouts(room); let step; do step = work.next(); while (!step.done);
+    for (const l of step.value) for (const a of l.items) { const z = drawersOf(a); if (!z) continue; assert.ok(z.x0 > -1.1 && z.y0 > -1.1 && z.x1 < w + 1.1 && z.y1 < d + 1.1); for (const b of l.items) if (b !== a && b.kind !== 'petbed') { const f = footprint(b); assert.ok(!(z.x0 < f.x1 - 1 && f.x0 < z.x1 - 1 && z.y0 < f.y1 - 1 && f.y0 < z.y1 - 1), `${b.kind} before ${a.kind} in ${w} × ${d}`); } }
+  }
+});
