@@ -16,7 +16,7 @@ import { canScan, scan } from './scan.js';
 const $ = (q, root = document) => root.querySelector(q);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const icon = (n) => `<svg aria-hidden="true"><use href="#i-${n}"/></svg>`;
-const SAMPLE = { name: 'Sample room', size: { w: 156, d: 144, h: 96 }, openings: [{ kind: 'window', wall: 3, at: 48, width: 54, bottom: 36, top: 82 }, { kind: 'door', wall: 2, at: 6, width: 32, bottom: 0, top: 80 }, { kind: 'closet', wall: 2, at: 78, width: 60, bottom: 0, top: 80 }], bed: 'queen', things: ['nightstand', 'nightstand', 'wide', 'plant'] };
+const SAMPLE = { name: 'Sample room', size: { w: 172, d: 144, h: 96 }, openings: [{ kind: 'window', wall: 3, at: 48, width: 54, bottom: 36, top: 82 }, { kind: 'door', wall: 2, at: 6, width: 32, bottom: 0, top: 80 }, { kind: 'closet', wall: 2, at: 78, width: 60, bottom: 0, top: 80 }], bed: 'queen', things: ['nightstand', 'nightstand', 'wide', 'plant'] };
 const NOW = { walls: 'cream', floor: 'oak', wood: 'walnut', trim: 'white' };
 
 const DECOR = 1; // what a room starts with on its walls, once

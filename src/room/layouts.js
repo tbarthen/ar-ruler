@@ -23,7 +23,7 @@ export function* findLayouts(room, begin = room.items) {
     for (const l of arrange(room, room.items, { at, every: true })) { if (!l.left.length && !found.some((o) => apart(o.items, l.items) < 0.3)) found.push(l); }
     yield;
   }
-  const good = []; let n = 0; for (const l of found.sort((a, b) => b.score - a.score)) { const t = bad(l.items); if (!t.some(cannot) && t.length <= usual) good.push(l); if (++n % 4 === 0) yield; }
+  const good = []; let n = 0; for (const l of found.sort((a, b) => b.score - a.score)) { const t = bad(l.items); if (!t.some((q) => cannot(q) || q.stand || q.kind === 'path') && t.length <= usual) good.push(l); if (++n % 4 === 0) yield; }
   const out = [{ items: begin }], best = good[0]?.score ?? 0;
   const wall = (l) => l.items.find((i) => i.kind === 'bed')?.turn, full = (l) => wall(l) !== undefined && out.filter((o) => wall(o) === wall(l)).length > 1; // two with the bed on the same wall are plenty
   while (out.length < MOST) {

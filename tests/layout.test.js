@@ -313,3 +313,37 @@ test('drawers can always open: by hand, in every layout, and in rooms saved befo
     for (const l of step.value) for (const a of l.items) { const z = drawersOf(a); if (!z) continue; assert.ok(z.x0 > -1.1 && z.y0 > -1.1 && z.x1 < w + 1.1 && z.y1 < d + 1.1); for (const b of l.items) if (b !== a && b.kind !== 'petbed') { const f = footprint(b); assert.ok(!(z.x0 < f.x1 - 1 && f.x0 < z.x1 - 1 && z.y0 < f.y1 - 1 && f.y0 < z.y1 - 1), `${b.kind} before ${a.kind} in ${w} × ${d}`); } }
   }
 });
+test('no layout is offered where one cannot stand at an open drawer, and a layout is judged by itself', async () => {
+  const { findLayouts } = await import('../src/room/layouts.js'), { judge, carry } = await import('../src/room/moving.js');
+  // Whether a dresser is in the way depends on the layout asked about, not on the one the room is in.
+  const base = makeRoom({ size: { w: 170, d: 160, h: 96 }, openings: [{ kind: 'door', wall: 1, at: 110, width: 32, bottom: 0, top: 80 }], things: [], set: { ...NOW, ...LOOKS[0].set } }), tall = { ...makeItem('tall'), x: 0, y: 134, turn: 3 }, low = { ...makeItem('low'), x: 60, y: 160, turn: 2 };
+  const near = [tall, low], away = [tall, { ...low, x: 110 }], stand = (now, asked) => troubles({ ...base, items: now }, asked).filter((t) => t.stand).map((t) => t.items[0]);
+  for (const now of [near, away]) { assert.deepEqual(stand(now, near), [tall.id]); assert.deepEqual(stand(now, away), []); }
+  const v = judge({ ...base, items: away }, carry({ ...base, items: away }, low.id, [60, 150], 2), low.id); assert.equal(v.no, null); assert.match(v.tight.text, /to stand at an open drawer of the tall dresser/);
+  for (const [w, d] of [[200, 170], [142.5, 137.3], [150, 170], [130, 150], [156, 144]]) for (const things of [['tall', 'low'], ['nightstand', 'nightstand', 'wide', 'plant'], ['tall', 'low', 'petbed', 'petbed']]) {
+    const room = makeRoom({ size: { w, d, h: 96 }, openings: [{ kind: 'window', wall: 3, at: 60, width: 50, bottom: 36, top: 80 }, { kind: 'door', wall: 1, at: 95, width: 32, bottom: 0, top: 80 }], things, set: { ...NOW, ...LOOKS[0].set } }), work = findLayouts(room); let step; do step = work.next(); while (!step.done);
+    for (const l of step.value.slice(1)) for (const a of l.items.filter((i) => ['tall', 'low', 'wide'].includes(i.kind))) {
+      const f = footprint(a), z = footprint({ ...a, d: a.d + 28 }); assert.ok(z.x0 > -1 && z.y0 > -1 && z.x1 < w + 1 && z.y1 < d + 1);
+      for (const b of l.items) if (b !== a) { const g = footprint(b); assert.ok(!(z.x0 < g.x1 - 1 && g.x0 < z.x1 - 1 && z.y0 < g.y1 - 1 && g.y0 < z.y1 - 1) || overlap(f, g), `${b.kind} close before ${a.kind} in ${w} × ${d}`); }
+    }
+  }
+});
+test('both sides of a bed for two can be walked to, past whatever stands at its foot', () => {
+  const base = makeRoom({ size: { w: 142.5, d: 137.3, h: 96 }, openings: [{ kind: 'window', wall: 3, at: 60, width: 50, bottom: 36, top: 80, shut: true }, { kind: 'door', wall: 1, at: 98, width: 32, bottom: 0, top: 80 }], things: [], bed: 'queen', set: { ...NOW, ...LOOKS[0].set } });
+  const bed = { ...base.items[0], w: 64.5, d: 84.5, x: 69, y: 1, turn: 0 }, tall = { ...makeItem('tall'), d: 20, x: 7, y: 115, turn: 3 }, path = (items) => troubles(base, items).filter((t) => t.kind === 'path').map((t) => t.text);
+  assert.deepEqual(path([bed, tall]), ['No way to walk to one side of the bed'], '12 inches between the corners'); assert.deepEqual(path([{ ...bed, x: 77 }, tall]), [], 'more room, and it is fine'); assert.deepEqual(path([bed]), []);
+  assert.deepEqual(path([{ ...bed, w: 44, x: 58 }, tall]), ['No way to walk to part of the room'], 'and so for a twin');
+});
+test('walking is asked of any furniture: a room without a bed or dresser follows the same rules', async () => {
+  const { findLayouts } = await import('../src/room/layouts.js'), { cannot } = await import('../src/room/moving.js');
+  const room = makeRoom({ size: { w: 150, d: 120, h: 96 }, openings: [{ kind: 'door', wall: 1, at: 80, width: 32, bottom: 0, top: 80 }], things: [], bed: null, set: { ...NOW, ...LOOKS[0].set } }); assert.equal(room.items.length, 0);
+  const wall = (kind, x, y, turn, more) => ({ ...makeItem(kind), x, y, turn, ...more }), path = (items) => troubles(room, items).filter((t) => t.kind === 'path' || /squeeze/.test(t.text)).map((t) => [t.kind, t.text]);
+  // A bookcase and a bench across the room leave the far end walled in; a gap of 20 inches is a squeeze; 40 is fine.
+  const across = (gap) => [wall('shelf', 75, 0, 0, { w: 24, d: 60 }), wall('bench', 75, 120, 2, { w: 24, d: 60 - gap }), wall('chair', 1, 24, 3)];
+  assert.ok(path(across(10)).some(([k, t]) => k === 'path' && /armchair/.test(t))); assert.match(path(across(20))[0][1], /tight squeeze/); assert.deepEqual(path(across(40)), []);
+  assert.ok(path(across(10).slice(0, 2)).some(([k, t]) => k === 'path' && t === 'No way to walk to part of the room'), 'even with nothing standing there');
+  for (const things of [['desk', 'chair', 'shelf', 'lamp'], ['chair', 'chair', 'bench', 'tv', 'plant'], ['desk', 'shelf', 'shelf', 'petbed']]) {
+    const r = makeRoom({ size: { w: 150, d: 120, h: 96 }, openings: [{ kind: 'door', wall: 1, at: 80, width: 32, bottom: 0, top: 80 }, { kind: 'window', wall: 2, at: 50, width: 50, bottom: 36, top: 80 }], things, bed: null, set: { ...NOW, ...LOOKS[0].set } }), work = findLayouts(r); let step; do step = work.next(); while (!step.done);
+    assert.ok(step.value.length > 1, `${things}: ${step.value.length}`); for (const l of step.value) assert.ok(!troubles(r, l.items).some((t) => cannot(t) || t.kind === 'path' || t.stand));
+  }
+});

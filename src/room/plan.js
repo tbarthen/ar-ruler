@@ -43,7 +43,7 @@ export function footprint(item, grow = 0) {
 export const overlap = (a, b, slack = 0.5) => a.x0 < b.x1 - slack && b.x0 < a.x1 - slack && a.y0 < b.y1 - slack && b.y0 < a.y1 - slack;
 const reach = (item) => ITEMS[item.kind].front ?? 0;
 /** The floor over which a piece's drawers slide out, or null if it has none. Two pieces may share it: one opens at a time. */
-const PULL = { tall: 15, low: 15, wide: 15, nightstand: 11 };
+const PULL = { tall: 16, low: 16, wide: 16, nightstand: 11 }, STAND = 14; // and how much more floor a person needs behind an open dresser drawer
 export function drawersOf(item) {
   const pull = Math.min(PULL[item.kind] ?? 0, item.d - 2); if (pull <= 0) return null; const [ix, iy] = INWARD[item.turn];
   return footprint({ ...item, x: item.x + ix * item.d, y: item.y + iy * item.d, d: pull });
@@ -51,6 +51,9 @@ export function drawersOf(item) {
 /** Whether `b` stands where the drawers of `a` slide out. A pet bed is nudged aside. */
 const stops = (a, b) => { const z = b.kind !== 'tv' && b.kind !== 'petbed' && a !== b && drawersOf(a); return !!z && overlap(z, footprint(b, reach(b)), 1); };
 const inTheWay = (a, others) => others.some((b) => b.id !== a.id && (stops(a, b) || stops(b, a)));
+/** How far the floor in front of a dresser is short of what it takes to stand there with a drawer open. 0 if it is fine, or for anything else. */
+const DRESSERS = ['tall', 'low', 'wide'], frontOf = (room, a, items) => gapBeside(room, a, (a.turn + 2) % 4, items.filter((i) => i.id !== a.id && !['tv', 'petbed'].includes(i.kind)));
+const short = (room, a, items) => (DRESSERS.includes(a.kind) ? Math.max(0, PULL[a.kind] + STAND - frontOf(room, a, items).gap) : 0);
 /** Whether the room itself ends before the drawers are out. */
 const cramped = (room, a) => { const z = drawersOf(a); return !!z && (z.x0 < -1 || z.y0 < -1 || z.x1 > room.size.w + 1 || z.y1 > room.size.d + 1); };
 
@@ -150,9 +153,10 @@ export function troubles(room, items = room.items, { ways = true } = {}) { // `w
     for (const b of solid) if (stops(a, b) && !overlap(foot.get(a), foot.get(b))) out.push({ kind: ITEMS[b.kind].loose ? 'tight' : 'drawer', items: [a.id, b.id], place: meet(drawersOf(a), foot.get(b)), text: `The ${name(b)} stops the drawers of the ${name(a)} from opening` });
   }
   for (const a of solid.filter((i) => ['tall', 'low', 'wide', 'shelf'].includes(i.kind) && !out.some((t) => t.kind === 'drawer' && t.items[0] === i.id))) { // room to stand in front
-    const { gap, thing } = gapBeside(room, a, (a.turn + 2) % 4); if (gap < PASS && thing !== 'bed') out.push({ kind: 'tight', items: [a.id], gap, place: footprint(a), text: `Only ${Math.max(0, Math.round(gap))}″ in front of the ${name(a)}` });
+    const { gap, thing } = frontOf(room, a, items), left = Math.max(0, Math.round(gap));
+    if (DRESSERS.includes(a.kind)) { if (short(room, a, items) > 0.5) out.push({ kind: 'tight', stand: true, items: [a.id], gap, place: footprint(a), text: `Only ${Math.max(0, left - PULL[a.kind] + 1)}″ to stand at an open drawer of the ${name(a)}` }); }
+    else if (gap < PASS && thing !== 'bed') out.push({ kind: 'tight', items: [a.id], gap, place: footprint(a), text: `Only ${left}″ in front of the ${name(a)}` });
   }
-  if (ways) out.push(...cutOff(room, solid));
   // Narrow ways past the bed.
   const bed = items.find((i) => i.kind === 'bed');
   if (bed) {
@@ -168,12 +172,20 @@ export function troubles(room, items = room.items, { ways = true } = {}) { // `w
       }
     }
   }
+  if (ways) {
+    const none = cutOff(room, solid); out.push(...none);
+    // One gets there, but has to squeeze through on the way: worth a word, unless one of the above already says so.
+    if (!none.length && !out.some((t) => t.kind === 'tight')) { const t = cutOff(room, solid, WALK - 2).find((q) => q.items.length || q.place); if (t) out.push({ ...t, kind: 'tight', text: t.text.replace('No way to walk from the door to', 'A tight squeeze to get to').replace('No way to walk to', 'A tight squeeze to get to') }); }
+  }
   return out;
 }
-/** What nobody can walk to from the door: finds the way over the floor, for someone 18 inches wide. */
-function cutOff(room, solid) {
+/**
+ * What nobody can walk to from the door: finds the way over the floor, for someone `wide` inches across. It asks this of
+ * every piece one uses, of closets, and of the floor itself, whatever stands around it.
+ */
+function cutOff(room, solid, wide = PASS) {
   const doors = keepClear(room).filter((c) => c.opening.kind === 'door'); if (!doors.length) return [];
-  const { w, d } = room.size, step = Math.max(2, Math.max(w, d) / 90), nx = Math.floor(w / step), ny = Math.floor(d / step), r = PASS / 2, things = solid.filter((i) => i.kind !== 'petbed').map((i) => footprint(i)); // one steps over a pet bed
+  const { w, d } = room.size, step = Math.max(2, Math.max(w, d) / 90), nx = Math.floor(w / step), ny = Math.floor(d / step), r = wide / 2, things = solid.filter((i) => i.kind !== 'petbed').map((i) => footprint(i)); // one steps over a pet bed
   const free = new Uint8Array(nx * ny), seen = new Uint8Array(nx * ny), at = (i) => [(i % nx + 0.5) * step, (Math.floor(i / nx) + 0.5) * step], far = (f, x, y) => Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.y0 - y, 0, y - f.y1));
   const cells = (f, near, use) => { // every cell whose middle is within `near` of a piece of floor
     for (let v = Math.max(0, Math.floor((f.y0 - near) / step)), y1 = Math.min(ny - 1, Math.ceil((f.y1 + near) / step)); v <= y1; v++) for (let u = Math.max(0, Math.floor((f.x0 - near) / step)), x1 = Math.min(nx - 1, Math.ceil((f.x1 + near) / step)); u <= x1; u++) { const i = v * nx + u; if (far(f, ...at(i)) <= near && use(i)) return true; }
@@ -182,15 +194,26 @@ function cutOff(room, solid) {
   cells({ x0: r, x1: w - r, y0: r, y1: d - r }, step * 0.7, (i) => { free[i] = 1; }); for (const f of things) cells(f, r - step / 2 - 0.01, (i) => { free[i] = 0; });
   const todo = []; for (const f of doors) cells(f, 0, (i) => { if (free[i] && !seen[i]) { seen[i] = 1; todo.push(i); } });
   while (todo.length) { const i = todo.pop(), x = i % nx; for (const j of [x ? i - 1 : -1, x < nx - 1 ? i + 1 : -1, i - nx, i + nx]) if (j >= 0 && j < free.length && free[j] && !seen[j]) { seen[j] = 1; todo.push(j); } }
-  const reached = (f) => cells(f, 0, (i) => seen[i]);
+  const reached = (f) => cells(f, 0, (i) => seen[i] === 1);
   // The floor someone stands on to use a piece: its front, or for a bed its two long sides.
   const stand = (i) => {
-    const k = PASS + step, b = footprint(i), [ix, iy] = INWARD[i.turn];
+    const k = wide + step, b = footprint(i), [ix, iy] = INWARD[i.turn];
     if (i.kind !== 'bed') return [footprint({ ...i, x: i.x + ix * i.d, y: i.y + iy * i.d, d: k })];
     return horizontal(i.turn) ? [{ ...b, x0: b.x0 - k, x1: b.x0 }, { ...b, x0: b.x1, x1: b.x1 + k }] : [{ ...b, y0: b.y0 - k, y1: b.y0 }, { ...b, y0: b.y1, y1: b.y1 + k }];
   };
-  return [...solid.filter((i) => ['bed', 'tall', 'low', 'wide', 'shelf', 'desk', 'chair'].includes(i.kind) && !stand(i).some(reached)).map((i) => ({ kind: 'path', items: [i.id], place: footprint(i), text: `No way to walk from the door to the ${ITEMS[i.kind].name.toLowerCase()}` })),
-    ...keepClear(room).filter((c) => c.opening.kind === 'closet' && !reached(c)).map((c) => ({ kind: 'path', items: [], place: c, text: 'No way to walk from the door to the closet' }))];
+  // A bed for two is walked to from both sides, up to the pillows: not just to a corner of its foot. A side that is against the wall is told elsewhere.
+  const pillows = (i) => [0, 1, 2, 3].filter((s) => horizontal(s) !== horizontal(i.turn) && gapBeside(room, i, s, []).gap >= PASS).map((s) => {
+    const half = footprint({ ...i, d: i.d / 2 }), k = PASS; return s === 0 ? { ...half, y0: half.y0 - k, y1: half.y0 } : s === 2 ? { ...half, y0: half.y1, y1: half.y1 + k } : s === 1 ? { ...half, x0: half.x1, x1: half.x1 + k } : { ...half, x0: half.x0 - k, x1: half.x0 };
+  });
+  // Floor with room to stand on that is walled in, by anything.
+  const lost = []; if (wide === PASS) for (let i = 0; i < free.length; i++) if (free[i] && !seen[i]) {
+    const part = [i]; seen[i] = 2; for (let n = 0; n < part.length; n++) { const c = part[n], x = c % nx; for (const j of [x ? c - 1 : -1, x < nx - 1 ? c + 1 : -1, c - nx, c + nx]) if (j >= 0 && j < free.length && free[j] && !seen[j]) { seen[j] = 2; part.push(j); } }
+    if (part.length * step * step > 220) { const p = part.map(at), xs = p.map((q) => q[0]), ys = p.map((q) => q[1]), place = { x0: Math.min(...xs) - r, x1: Math.max(...xs) + r, y0: Math.min(...ys) - r, y1: Math.max(...ys) + r }; lost.push({ place, by: solid.filter((q) => q.kind !== 'petbed' && overlap(footprint(q), { x0: place.x0 - 3, x1: place.x1 + 3, y0: place.y0 - 3, y1: place.y1 + 3 }, 0)) }); }
+  }
+  const oneSided = solid.filter((i) => i.kind === 'bed' && i.w >= 50 && stand(i).some(reached) && !pillows(i).every(reached));
+  return [...oneSided.map((i) => ({ kind: 'path', items: [i.id], place: footprint(i), text: 'No way to walk to one side of the bed' })), ...solid.filter((i) => ['bed', 'tall', 'low', 'wide', 'shelf', 'desk', 'chair', 'bench'].includes(i.kind) && !stand(i).some(reached)).map((i) => ({ kind: 'path', items: [i.id], place: footprint(i), text: `No way to walk from the door to the ${ITEMS[i.kind].name.toLowerCase()}` })),
+    ...keepClear(room).filter((c) => c.opening.kind === 'closet' && !reached(c)).map((c) => ({ kind: 'path', items: [], place: c, text: 'No way to walk from the door to the closet' })),
+    ...lost.filter((l) => !oneSided.some((i) => l.by.includes(i))).map((l) => ({ kind: 'path', items: l.by.map((i) => i.id), place: l.place, text: 'No way to walk to part of the room' }))];
 }
 const meet = (a, b) => ({ x0: Math.max(a.x0, b.x0), x1: Math.min(a.x1, b.x1), y0: Math.max(a.y0, b.y0), y1: Math.min(a.y1, b.y1) });
 
@@ -225,9 +248,12 @@ function findSpot(room, item, taken, clear, bedAt, b, standing, only) { // `only
       if (tvs ? tvs.some((o) => overlap(f, o)) : (taken.some((t) => overlap(f, t)) || clear.some((c) => overlap(f, c)))) continue;
       if (f.x0 < 0 || f.y0 < 0 || f.x1 > room.size.w || f.y1 > room.size.d) continue;
       if (cramped(room, p) || inTheWay(p, near)) continue;
+      // A pet bed may lie before a dresser, but nobody would put it there.
+      if (item.kind === 'petbed' && near.some((i) => { const z = drawersOf(i); return z && overlap(z, f, 1); })) continue;
+      const all = [...near, p], lacks = (item.kind === 'petbed' && near.some((i) => DRESSERS.includes(i.kind) && overlap(footprint(i, PULL[i.kind] + STAND), f, 1))) || all.some((i) => (i === p || DRESSERS.includes(i.kind)) && short(room, i, all) > 0.5 && (i === p || short(room, i, near) <= 0.5)); // room to stand at every dresser
       const hides = room.openings.some((o) => o.wall === w && o.at < a + item.w / 2 && o.at + o.width > a - item.w / 2 && (o.kind !== 'blocked') && item.kind !== 'petbed');
       const exit = room.openings.some((o) => o.wall === w && o.at < a + item.w / 2 && o.at + o.width > a - item.w / 2 && o.kind === 'blocked');
-      let s = -(hides ? 25 : 0) - (exit ? 14 : 0) - (off > 2 ? 6 : 0);
+      let s = -(hides ? 25 : 0) - (exit ? 14 : 0) - (off > 2 ? 6 : 0) - (lacks ? 45 : 0);
       if (bedAt) {
         const dx = Math.max(f.x0 - bedAt.x1, bedAt.x0 - f.x1, 0), dy = Math.max(f.y0 - bedAt.y1, bedAt.y0 - f.y1, 0), away = Math.max(dx, dy);
         if (item.kind === 'tv') s += w === (b.turn + 2) % 4 ? 40 - Math.abs(a - (horizontal(w) ? b.x : b.y)) * 0.4 : -30;
