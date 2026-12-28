@@ -1,5 +1,5 @@
-// Network first so updates arrive at once; the cache is for offline use.
-const CACHE = 'ar-ruler-v13';
+// Network first so updates arrive at once; the cache is for when there is no signal, or too little of it.
+const CACHE = 'ar-ruler-v14';
 const FILES = ['./', 'ruler.html', 'css/app.css', 'css/room.css', 'assets/duvet.bin', 'assets/hero.jpg', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['app', 'ar', 'accuracy', 'math', 'path', 'renderer', 'ruler', 'stereo', 'stereo-worker', 'still', 'store', 'surface', 'units'].map((n) => `src/${n}.js`),
   ...['app', 'build', 'colors', 'floor', 'inspire', 'keep', 'light', 'measure', 'plan', 'scan', 'shapes', 'shopping', 'studio', 'style', 'swatch', 'textures', 'tips'].map((n) => `src/room/${n}.js`)];
@@ -21,15 +21,17 @@ async function receive(request) {
   } catch (error) { console.error(error); }
   return Response.redirect(new URL('./?shared', self.location.href).href, 303);
 }
+let weak = 0; // until when the signal is taken to be poor, so that not every file waits for it
 self.addEventListener('fetch', (e) => {
   if (e.request.method === 'POST' && new URL(e.request.url).href === new URL('./share', self.location.href).href) { e.respondWith(receive(e.request)); return; }
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    const live = fetch(e.request, { cache: 'no-cache' }).then((response) => { if (response.ok) e.waitUntil(cache.put(e.request, response.clone())); return response; });
+    e.waitUntil(live.catch(() => {}));
     try {
-      const response = await fetch(e.request, { cache: 'no-cache' });
-      if (response.ok) e.waitUntil(cache.put(e.request, response.clone()));
-      return response;
+      const slow = new Promise((done) => { setTimeout(async () => { const hit = await cache.match(e.request, { ignoreSearch: true }); if (hit) weak = Date.now() + 60000; done(hit); }, Date.now() < weak ? 150 : 4000); });
+      return (await Promise.race([live, slow])) ?? await live;
     } catch (error) {
       const hit = await cache.match(e.request, { ignoreSearch: true });
       if (hit) return hit;

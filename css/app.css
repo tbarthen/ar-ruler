@@ -35,28 +35,28 @@ button.primary { background: #ffdb40; color: #17181c; font-weight: 700; }
 #overlay > button, footer { transition: opacity .15s; }
 #overlay.dragging > button, #overlay.dragging footer, #overlay.dragging .note { opacity: 0; }
 #overlay.dragging .knob { background: none; box-shadow: none; border-color: rgba(255, 255, 255, .6); }
-#exit { top: max(14px, env(safe-area-inset-top)); left: 14px; width: 52px; padding: 0; }
-#reading { top: max(14px, env(safe-area-inset-top)); left: 76px; right: 82px; padding: 4px 8px; line-height: 1.1; }
+#exit { top: max(56px, calc(env(safe-area-inset-top) + 16px)); left: 14px; width: 58px; min-height: 58px; padding: 0; } #exit::after { content: ""; position: absolute; inset: -14px; }
+#reading { top: max(56px, calc(env(safe-area-inset-top) + 16px)); left: 82px; right: 82px; padding: 4px 8px; line-height: 1.1; }
 #length { font-size: 24px; } #tolerance { display: block; font-size: 13px; opacity: .75; }
-#units { top: max(14px, env(safe-area-inset-top)); right: 14px; width: 58px; padding: 0; }
-#turn { top: calc(max(14px, env(safe-area-inset-top)) + 60px); right: 14px; width: 58px; padding: 0; font-size: 26px; }
+#units { top: max(56px, calc(env(safe-area-inset-top) + 16px)); right: 14px; width: 58px; padding: 0; }
+#turn { top: calc(max(56px, calc(env(safe-area-inset-top) + 16px)) + 60px); right: 14px; width: 58px; padding: 0; font-size: 26px; }
 #hint { pointer-events: none; left: 50%; bottom: 150px; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 30px;
   font-size: 21px; font-weight: 600; text-align: center; width: max-content; max-width: 88%; }
 #overlay > #hint { background: linear-gradient(90deg, #2f7d4f var(--done, 0%), rgba(18, 20, 26, .82) var(--done, 0%)); }
 #hint:empty { display: none; }
-#status { pointer-events: none; top: 80px; left: 14px; right: 14px; margin: 0; font-size: 13px; text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+#status { pointer-events: none; top: 122px; left: 14px; right: 14px; margin: 0; font-size: 13px; text-align: center; text-shadow: 0 0 3px #000, 0 0 3px #000; }
 .note { left: 20px; right: 20px; bottom: 110px; padding: 14px 18px; border-radius: 18px; text-align: center; z-index: 2; background: #f2f2ee; color: #17181c; }
 #saved { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 20px; font-weight: 600; }
 #saved button { background: #ffdb40; }
 #shoot { left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); width: 100px; height: 100px; margin-left: -50px; border-radius: 50%; padding: 0; font-size: 38px; }
 #overlay > #shoot { background: radial-gradient(#ffdb40 58%, rgba(255, 255, 255, .85) 59%); }
-#done { right: 14px; top: max(14px, env(safe-area-inset-top)); }
+#done { right: 14px; top: max(56px, calc(env(safe-area-inset-top) + 16px)); }
 footer { left: 14px; right: 14px; bottom: max(24px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 10px; }
 footer button { padding-inline: 6px; min-height: 60px; }
 /* Phone held sideways while the screen stays upright. */
 #overlay[data-up="right"] #hint { left: 60px; top: 50%; bottom: auto; transform: translate(-50%, -50%) rotate(90deg); max-width: 60vh; }
 #overlay[data-up="left"] #hint { left: calc(100% - 60px); top: 50%; bottom: auto; transform: translate(-50%, -50%) rotate(-90deg); max-width: 60vh; }
-#correct { position: absolute; left: 14px; right: 14px; top: 90px; z-index: 3; display: grid; gap: 14px; padding: 20px; border-radius: 20px; background: #1b1e27; font-size: 20px; }
+#correct { position: absolute; left: 14px; right: 14px; top: 132px; z-index: 3; display: grid; gap: 14px; padding: 20px; border-radius: 20px; background: #1b1e27; font-size: 20px; }
 #correct div { display: flex; gap: 10px; align-items: center; } #correct input, #correct button { flex: 1; min-width: 0; width: 0; }
 #correct[data-system="metric"] .imperial, #correct[data-system="imperial"] .metric { display: none; }
 /* One step at a time: covers everything until OK. */
@@ -72,8 +72,9 @@ footer button { padding-inline: 6px; min-height: 60px; }
 @media (orientation: landscape) {
   #step > div { width: min(72vw, 640px); }
   #step p { margin: 12px 0 18px; }
-  #overlay #hint { top: 76px; bottom: auto; }
+  #overlay #hint { top: 122px; bottom: auto; }
   footer { bottom: 12px; }
   footer button { min-height: 48px; }
   #shoot { left: auto; right: 24px; bottom: calc(50% - 50px); margin: 0; }
 }
+#modes .quiet { background: none; font-size: 16px; opacity: .75; min-height: 48px; height: 48px; flex: none; padding: 0; }
