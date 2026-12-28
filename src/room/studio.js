@@ -49,13 +49,22 @@ export class Studio {
   camera() {
     const s = this.spots[this.spot], aspect = this.canvas.width / this.canvas.height, half = (a) => Math.tan(a * Math.PI / 360);
     // Wide enough to take in the room, also when the picture is tall and narrow. `part` is the share of the canvas's height it is for.
-    const depth = (part, most) => part / 2 / Math.min(half(84 / this.zoom) / (aspect / part), half(most / this.zoom), half(104));
+    const closer = Math.max(1, this.zoom), q = this.out, lens = (a) => half(a) * (1 - q) + half(56) * q;
+    const depth = (part, most) => part / 2 / Math.min(lens(84) / closer / (aspect / part), lens(most) / closer, half(104));
     // As the panel slides away the view grows from the part above it to the whole canvas, without a jump.
     const above = 1 - Math.min(0.8, this.under / (this.canvas.clientHeight || 1)), t = this.free * this.free * (3 - 2 * this.free), near = depth(above, 86), far = above < 1 ? depth(1, 98) : near;
     const f = near * (far / near) ** t, middle = (above + (1 - above) * t) / 2, fov = 2 * Math.atan(0.5 / f) * 180 / Math.PI;
-    const c = Math.cos(this.pitch);
-    return { eye: s.eye, dir: [Math.cos(this.yaw) * c, Math.sin(this.yaw) * c, Math.sin(this.pitch)], fov, shift: 1 - 2 * middle };
+    const pitch = Math.max(-1.4, this.pitch - 0.35 * q), c = Math.cos(pitch), dir = [Math.cos(this.yaw) * c, Math.sin(this.yaw) * c, Math.sin(pitch)], shift = 1 - 2 * middle;
+    if (!q) return { eye: s.eye, dir, fov, shift };
+    // Zoomed out past what fits from inside: step back out of the room and look round it, until all of it is in view.
+    const { w, d, h } = this.room.size, back = q * Math.hypot(w, d, h) / 2 / Math.sin(Math.atan(Math.min(aspect / 2, middle) / f));
+    const eye = [w / 2, d / 2, h * 0.42].map((v, k) => s.eye[k] + (v - s.eye[k]) * q - dir[k] * back); eye[2] = Math.max(10, eye[2]);
+    let hide = 0; // furniture right in front of the eye
+    this.room.items.forEach((i, n) => { const b = footprint(i); for (let r = 0; n < 31 && r <= 30; r += 5) { const p = eye.map((v, k) => v + dir[k] * r); if (p[0] > b.x0 - 5 && p[0] < b.x1 + 5 && p[1] > b.y0 - 5 && p[1] < b.y1 + 5 && p[2] < i.h + 5) hide |= 1 << n; } });
+    return { eye, dir, fov, shift, open: true, hide };
   }
+  /** How far out of the room the eye is: 0 inside, 1 with all of the room in view. */
+  get out() { return this.zoom < 1 ? Math.log(this.zoom) / Math.log(FARTHEST) : 0; }
   /** The canvas now reaches `under` pixels below where the panel starts. Eases to using all of it (`to` 1) or only the part above (0). */
   slide(under, to, from = 1 - to) { this.under = under; this.free = from; this.freed = to; this.dirty = true; }
 
@@ -98,13 +107,13 @@ export class Studio {
     this.drag(e, old, 1);
   };
   /** Turns the view so that the room follows the finger, however close it is. */
-  drag(e, old, part) { const k = part * this.camera().fov * Math.PI / 180 / this.canvas.clientHeight; this.turnBy((e.clientX - old[0]) * k, (e.clientY - old[1]) * k); }
+  drag(e, old, part) { const k = part * (1 + this.out) * this.camera().fov * Math.PI / 180 / this.canvas.clientHeight; this.turnBy((e.clientX - old[0]) * k, (e.clientY - old[1]) * k); }
   up = (e) => {
     this.fingers.delete(e.pointerId);
     if (e.type === 'pointerup' && this.tap && performance.now() - this.tap.at < 600) this.touch(this.tap.x, this.tap.y);
     this.tap = null; if (this.fingers.size === 2) this.spread = this.apart();
   };
-  zoomBy(k) { this.zoom = clamp(this.zoom * k, 0.7, 4); this.dirty = true; }
+  zoomBy(k) { this.zoom = clamp(this.zoom * k, FARTHEST, 4); this.dirty = true; }
 
   touch(x, y) {
     if (!this.painter.rounds) return;
@@ -135,6 +144,8 @@ export class Studio {
   }
 }
 Studio.mapSize = 1280; Studio.quality = 0.9; try { Studio.quality = +localStorage.roomQuality || 0.9; } catch { /* private window */ } Studio.dots = 1.5e6;
+
+const FARTHEST = 0.35;
 
 /** Good places to stand, best first: across from the head of the bed, on the side that shows the curtains too. */
 function standpoints(room) {

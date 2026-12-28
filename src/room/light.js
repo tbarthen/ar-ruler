@@ -22,19 +22,29 @@ Look look(int m, vec2 uv) {
   if ((flags & ${FLAG.art}) != 0) col = texture(uArt, uv).rgb;
   return Look(col, t.b, c.w, d.y, d.z, d.x, flags);
 }`;
+// Seen from outside, the walls between the eye and the room are left out, with what hangs on them, and so is anything right in front of the eye.
+const OPEN = `uniform vec3 uFromEye, uSize; uniform int uOpen, uHide;
+bool leftOut(vec3 P, int O) {
+  if (uOpen == 0) return false;
+  if (O >= 20) return O < 51 && (uHide >> (O - 20) & 1) == 1;
+  if (O == 0 || (O >= 4 && O <= 7) || O == 9 || O == 11) return false;
+  float reach = O <= 2 ? 2.5 : O == 10 ? 4. : 9.;
+  for (int k = 0; k < 2; k++) if ((uFromEye[k] < 4. && P[k] < reach) || (uFromEye[k] > uSize[k] - 4. && P[k] > uSize[k] - reach)) return true;
+  return O == 10 && uFromEye.z > uSize.z - 4. && P.z > uSize.z - 4.;
+}`;
 const VERT = `${HEAD}
 layout(location=0) in vec3 pos; layout(location=1) in vec3 nor; layout(location=2) in vec2 uv; layout(location=3) in vec2 light; layout(location=4) in uvec4 tag;
 uniform mat4 uView; out vec3 P, N; centroid out vec2 UV, L; // centroid: never read beside a chart at an outline
  flat out int M; flat out int O;
 void main() { P = pos; N = nor; UV = uv; L = light; M = int(tag.x); O = int(tag.y); gl_Position = uView * vec4(pos, 1.); }`;
 
-const DRAW = `${HEAD}${MATERIAL}
+const DRAW = `${HEAD}${MATERIAL}${OPEN}
 in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; out vec4 colour;
 uniform sampler2D uLight, uToward, uMirror; uniform samplerCube uProbe;
 uniform vec3 uEye, uRoom, uProbeAt; uniform vec2 uScreen; uniform vec4 uClip; uniform float uMean, uSky, uShine, uPicked; uniform int uPick;
 float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 void main() {
-  if (dot(vec4(P, 1.), uClip) < 0.) discard;
+  if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard;
   Look k = look(M, UV);
   if ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2) discard;
   if ((k.flags & ${FLAG.mirror}) != 0) { colour = vec4(texture(uMirror, gl_FragCoord.xy / uScreen).rgb * .93, 1.); return; }
@@ -126,8 +136,8 @@ void main() {
   c = vec4(o, 1.);
 }`;
 const CROSS = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uAmount; out vec4 c; void main() { c = vec4(texture(uA, uv).rgb, uAmount); }`;
-const PICK = `${HEAD}${MATERIAL} in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; out vec4 c; uniform vec4 uClip;
-void main() { if (dot(vec4(P, 1.), uClip) < 0.) discard; Look k = look(M, UV); if ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2) discard; c = vec4(float(O) / 255., float(M) / 255., 0., 1.); }`;
+const PICK = `${HEAD}${MATERIAL}${OPEN} in vec3 P, N; centroid in vec2 UV, L; flat in int M; flat in int O; out vec4 c; uniform vec4 uClip;
+void main() { if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard; Look k = look(M, UV); if ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2) discard; c = vec4(float(O) / 255., float(M) / 255., 0., 1.); }`;
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const bright = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -331,10 +341,11 @@ export class Painter {
     gl.disable(gl.BLEND);
   }
 
-  paint(view, eye, { screen, clip = [0, 0, 0, 1], shine = true, mirror = null, pick = -1, picked = 0 }) {
-    const gl = this.gl, s = this.scene;
-    gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
+  paint(view, eye, { screen, clip = [0, 0, 0, 1], shine = true, mirror = null, pick = -1, picked = 0, open = false, hide = 0 }) {
+    const gl = this.gl, s = this.scene, around = open ? [0.27, 0.18, 0.11].map((v) => v * this.mean) : [0, 0, 0];
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(...around, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
     this.use('draw', VERT, DRAW, {
+      uFromEye: eye, uSize: s.size, uOpen: open ? 1 : 0, uHide: hide,
       uView: view, uEye: eye, uMats: this.mats, uPatterns: this.patterns, uPaper: this.paper, uArt: this.art, uLight: this.shown.tex[0], uToward: this.shown.tex[1],
       uMirror: mirror ?? this.pickTo.tex[0], uProbe: shine ? this.probe : this.blank, uShine: shine ? 1 : 0, uRoom: s.size, uProbeAt: this.probeAt ?? [1, 1, 1],
       uScreen: screen, uClip: clip, uMean: this.mean, uSky: (s.sky ?? 0) * this.mean, uPick: pick, uPicked: picked,
@@ -382,7 +393,7 @@ export class Painter {
       this.paint(times(view, reflect(s.mirror)), flip(cam.eye, true), { screen: [w >> 1, h >> 1], clip: s.mirror });
       mirror = this.reflection.tex[0];
     }
-    this.onto(this.many); this.paint(view, cam.eye, { screen: [w, h], mirror, pick, picked, clip: cam.clip });
+    this.onto(this.many); this.paint(view, cam.eye, { screen: [w, h], mirror, pick, picked, clip: cam.clip, open: cam.open, hide: cam.hide });
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.many.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.out.fb); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     let from = this.out;
     this.glow.forEach((g, i) => { this.onto(g); this.use('down', FULL, DOWN, { uA: from.tex[0], uFirst: i ? 0 : 0.05 / this.mean }); this.full(); from = g; });
@@ -399,7 +410,7 @@ export class Painter {
     const w = this.canvas.width, h = this.canvas.height, view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift);
     const zoom = [w, 0, 0, 0, 0, h, 0, 0, 0, 0, 1, 0, -(x * 2 - 1) * w, -(1 - y * 2) * h, 0, 1];
     this.onto(this.pickTo); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
-    this.use('pick', VERT, PICK, { uView: times(zoom, view), uMats: this.mats, uPatterns: this.patterns, uPaper: this.paper, uArt: this.art, uClip: cam.clip ?? [0, 0, 0, 1] });
+    this.use('pick', VERT, PICK, { uView: times(zoom, view), uMats: this.mats, uPatterns: this.patterns, uPaper: this.paper, uArt: this.art, uClip: cam.clip ?? [0, 0, 0, 1], uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
     gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, 0);
     const d = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
     return { object: d[0], material: d[1] };
@@ -443,7 +454,7 @@ export function times(a, b) { const o = new Array(16); for (let c = 0; c < 4; c+
 /** View and projection in one. */
 export function camera(eye, dir, up, fov, aspect, near = 3, shift = 0) { // `shift`: how far above the middle of the picture `dir` ends up, 1 at the top
   const n = (v) => { const l = Math.hypot(...v); return v.map((q) => q / l); }, x = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const f = n(dir), r = n(x(f, up)), u = x(r, f), d = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]), t = 1 / Math.tan(fov * Math.PI / 360), far = 900;
+  const f = n(dir), r = n(x(f, up)), u = x(r, f), d = (a) => -(a[0] * eye[0] + a[1] * eye[1] + a[2] * eye[2]), t = 1 / Math.tan(fov * Math.PI / 360), far = 2400;
   return times([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, -shift, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0],
     [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, d(r), d(u), -d(f), 1]);
 }
