@@ -25,7 +25,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   await phone.click('[data-do=undo]'); await phone.waitForTimeout(400); assert.equal((await hung(phone)).at(-1).colors, 'match');
   await phone.click('[data-do=undo]'); await phone.waitForTimeout(400); assert.equal((await hung(phone)).length, begun);
   await phone.locator('[data-hang]').nth(1).click(); await phone.waitForTimeout(600); const kept = await hung(phone); assert.equal(kept.length, begun + 1);
-  await phone.click('[data-do=closeSlot]'); await phone.reload(); await phone.waitForSelector('html[data-ready]'); await phone.click('[data-room]'); await ready(phone); assert.deepEqual(await hung(phone), kept);
+  await phone.click('[data-do=closeSlot]'); await phone.click('[data-do=save]'); await phone.waitForSelector('[data-do=ideas]'); await phone.reload(); await phone.waitForSelector('html[data-ready]'); await phone.click('[data-room]'); await ready(phone); assert.equal((await hung(phone)).length, begun, 'it opens with its starting design'); await phone.click('[data-do=ideas]'); await phone.click('[data-idea]'); await phone.waitForTimeout(400); assert.deepEqual(await hung(phone), kept);
 
   // On the computer: every wall gets an answer, zoomed out so that two show at once.
   await pc.mouse.move(400, 300); await pc.mouse.wheel(0, 3000); await pc.waitForTimeout(400); const seen = new Set();

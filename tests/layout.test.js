@@ -163,3 +163,11 @@ test('a new room starts balanced: one calm piece besides the bed, and no gallery
   }
   assert.ok(some > 100, `${some}`);
 });
+
+test('the starting design keeps its layout and takes on what is known about the room since', async () => {
+  const { startingDesign, checkRoom: check } = await import('../src/room/plan.js');
+  const room = makeRoom({ name: 'T', size: { w: 170, d: 160, h: 96 }, things: ['wide'], openings: [], set: { ...LOOKS[0].set, walls: 'clay' } }), base = structuredClone({ set: room.set, items: room.items, hung: [] });
+  const moved = { ...room, base, keep: ['walls'], now: { walls: 'cream' }, set: { ...LOOKS[1].set }, items: room.items.map((i) => (i.kind === 'wide' ? { ...i, x: 85, y: 80, h: 40, real: true } : i)) };
+  const got = startingDesign(check(JSON.parse(JSON.stringify(moved)))), of = (r) => r.items.find((i) => i.kind === 'wide');
+  assert.equal(got.set.walls, 'cream'); assert.equal(got.set.bedding, base.set.bedding); assert.equal(of(got).h, 40); assert.deepEqual([of(got).x, of(got).y], [of(base).x, of(base).y]);
+});

@@ -48,7 +48,7 @@ const { start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
     await click('[data-look="look.cocoon"]'); await wait(300); [room] = await rooms(); assert.equal(room.set.walls, 'cream', 'the walls are not repainted');
     await click('#panel [data-keep=walls]'); await click('[data-look="look.cocoon"]'); await wait(300); [room] = await rooms(); assert.notEqual(room.set.walls, 'cream'); await click('#panel [data-keep=walls]'); await wait(300); [room] = await rooms(); assert.equal(room.set.walls, 'cream', 'and come back');
     await click('[data-do=surprise]'); await click('.top [data-do=day]'); await wait(1500); await shot('day'); await click('.top [data-do=day]'); await click('.top [data-do=stand]');
-    await click('[data-do=ideas]'); await page.waitForFunction(() => /Saved \(1\)/.test(document.querySelector('#panel').textContent));
+    assert.equal(await page.locator('[data-do=ideas]').count(), 0, 'nothing of their own yet'); await click('[data-do=save]'); await page.waitForFunction(() => /My versions \(1\)/.test(document.querySelector('#panel').textContent));
     // ---- looking around slides the panel away; the tab, or tapping a thing, brings it back ----
     const pull = async () => { await page.mouse.move(150, 250); await page.mouse.down(); await page.mouse.move(190, 250, { steps: 4 }); await page.mouse.up(); await wait(600); }, tall = () => page.evaluate(() => document.querySelector('#view').clientHeight), low = await tall();
     await pull(); assert.ok(await page.isHidden('#panel'), 'the panel is out of the way'); assert.equal(await tall(), 860); await shot('away');
@@ -80,7 +80,7 @@ const { start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
     await click('.top [data-do=share]'); await click('[data-do=sendRoom]'); await wait(300); const link = await page.evaluate(() => sent.at(-1).url); assert.ok(link.length < 4000, `link is ${link.length} long`);
     // The other phone.
     const other = await browser.newContext({ viewport: { width: 412, height: 860 }, userAgent: PHONE }); await other.addInitScript(fakePhone); const two = await other.newPage(); two.on('pageerror', (e) => errors.push(e.stack)); await two.goto(link); await two.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); assert.equal(new URL(two.url()).hash, '');
-    await two.click('[data-look="look.meadow"]'); await two.click('[data-do=ideas]'); await two.waitForTimeout(500); await two.click('[data-do=ideas]'); await two.click('dialog [data-do=sendRoom]'); await two.waitForTimeout(300); const picks = await two.evaluate(() => sent.at(-1).url); assert.match(picks, /#pick=/); await other.close();
+    await two.click('[data-look="look.meadow"]'); await two.click('[data-do=save]'); await two.waitForTimeout(500); await two.click('[data-do=ideas]'); await two.click('dialog [data-do=sendRoom]'); await two.waitForTimeout(300); const picks = await two.evaluate(() => sent.at(-1).url); assert.match(picks, /#pick=/); await other.close();
     await load(picks); await ready(); assert.match(await text('#sheet'), /Loved/); await shot('picks'); [room] = await rooms(); assert.ok(room.saved.length >= 2); assert.equal(room.saved.filter((i) => i.loved).length, 1); await click('[data-do=closeSheet]');
     // ---- home, backup, delete, bring back ----
     await click('.top [data-do=leave]'); await page.waitForSelector('.room'); await shot('home-room'); await click('summary'); await click('[data-do=backup]'); await wait(200); const saved = await page.evaluate(() => lastFile.text());

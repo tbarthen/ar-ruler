@@ -1,0 +1,37 @@
+// One card for each room, always opening with its starting design. What was saved is under My versions, inside the room.
+const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
+(async () => {
+  const { base, browser } = await start(), errors = [], context = await browser.newContext({ viewport: { width: 412, height: 860 }, userAgent: PHONE, serviceWorkers: 'block' }), page = await context.newPage();
+  await page.addInitScript(() => { try { localStorage.roomQuality = '0.12'; } catch { /* a blank page */ } }); page.setDefaultTimeout(20000); page.on('pageerror', (e) => errors.push(e.stack));
+  const shot = (n) => page.screenshot({ path: path.join(out, `versions-${n}.png`) }), click = (s) => page.click(s), wait = (ms) => page.waitForTimeout(ms), count = (s) => page.locator(s).count();
+  const ready = async () => { await page.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); await wait(900); }, rooms = () => page.evaluate(async () => (await import('/src/room/keep.js')).listRooms());
+  const visit = async (hash) => { await page.goto('about:blank'); await page.goto(`${base}?own${hash}`); await ready(); }, home = async () => { await click('.top [data-do=leave]'); await page.waitForSelector('#home:not([hidden])'); await wait(300); };
+  const look = (r) => [r.set.curtains, r.set.bedding, r.set.rug, r.items.map((i) => [i.id, i.x, i.y, i.turn]), r.hung.map((h) => [h.wall, h.id])];
+  await page.goto(base);
+  const [first, second, both] = await page.evaluate(async () => {
+    const { makeRoom } = await import('/src/room/plan.js'), { toLink } = await import('/src/room/keep.js'), { LOOKS } = await import('/src/room/style.js');
+    const make = (id, name) => ({ ...makeRoom({ name, size: { w: 170, d: 160, h: 96 }, things: ['wide'], openings: [{ kind: 'window', wall: 3, at: 40, width: 48, bottom: 36, top: 80 }], set: { floor: 'oak', wood: 'walnut', ...LOOKS[0].set } }), id });
+    const a = make('roomone', 'Den, first way'), b = make('roomtwo', 'Den, second way');
+    return Promise.all([toLink(a), toLink(b), toLink({ ...a, name: 'Den', aka: ['roomtwo'] })]);
+  });
+
+  // The sample is not one of the person's rooms.
+  await click('[data-do=sample]'); await ready(); await home(); assert.equal(await count('.room'), 0); assert.ok(await page.isVisible('.hero'));
+
+  // Trying things out changes nothing for next time, and one undo brings it back.
+  await visit(second); const begun = look((await rooms())[0]); assert.equal(await count('[data-do=ideas]'), 0); assert.ok(await page.isHidden('[data-do=undo]'));
+  await click('[data-do=save]'); await wait(200); assert.equal((await rooms())[0].saved.length, 0, 'the starting design needs no saving');
+  await click('[data-look="look.meadow"]'); await wait(400); const tried = look((await rooms())[0]); assert.notDeepEqual(tried, begun);
+  await home(); await shot('home'); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i); await click('[data-room]'); await ready(); assert.deepEqual(look((await rooms())[0]), begun); assert.equal(await count('[data-do=ideas]'), 0);
+  await click('[data-do=undo]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
+
+  // Saved: a way back to it, but only inside the room.
+  await click('[data-do=save]'); await page.waitForSelector('[data-do=ideas]'); await wait(300); await shot('saved'); await home(); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i);
+  await click('[data-room]'); await ready(); assert.deepEqual(look((await rooms())[0]), begun); await click('[data-do=ideas]'); await wait(300); await shot('list'); await click('[data-idea]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
+  await click('[data-do=ideas]'); await click('[data-do=restart]'); await wait(400); assert.deepEqual(look((await rooms())[0]), begun); await home();
+
+  // The same room made twice becomes one, and what was saved in either stays.
+  await visit(first); await home(); assert.equal(await count('.room'), 2); await visit(both); let all = (await rooms()).filter((r) => r.name !== 'Sample room'); assert.deepEqual(all.map((r) => [r.id, r.name, r.saved.length]), [['roomone', 'Den', 1]]);
+  await page.waitForSelector('[data-do=ideas]'); await home(); assert.equal(await count('.room'), 1); await visit(both); await home(); assert.equal(await count('.room'), 1); await shot('one');
+  if (errors.length) throw new Error(errors.join('\n')); console.log('versions ok'); await browser.close(); server.close();
+})().catch((e) => { console.error(e); process.exit(1); });

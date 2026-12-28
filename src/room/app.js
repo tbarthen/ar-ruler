@@ -1,5 +1,5 @@
 // Room Ideas: the screens and what the buttons do.
-import { arrange, BEDS, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED } from './plan.js';
+import { arrange, BEDS, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign } from './plan.js';
 import { ABOUT, askText, choice, dress, LIKED, LOOKS, readIdeas, SLOTS, surprise } from './style.js';
 import { lookCard, swatch, wallCard } from './swatch.js';
 import { bareWhy, hangIdeas, hangUp, dressed, hungAt, inShort, named, placeAt, schemes, startWith, whereTo } from './wallart.js';
@@ -18,7 +18,9 @@ const SAMPLE = { name: 'Sample room', size: { w: 156, d: 144, h: 96 }, openings:
 const NOW = { walls: 'cream', floor: 'oak', wood: 'walnut', trim: 'white' };
 
 const DECOR = 1; // what a room starts with on its walls, once
-const sampleRoom = () => makeRoom({ ...SAMPLE, set: { ...NOW, ...LOOKS[0].set } });
+/** The sample is always the same one, so that what was saved in it is still there. It is not one of the person's own rooms. */
+const isSample = (r) => r.name === SAMPLE.name, spaces = async () => (await keep.listRooms()).filter((r) => !isSample(r)), usable = async () => { const own = await spaces(); return own.length ? own : keep.listRooms(); };
+const sampleRoom = async () => (await keep.listRooms().catch(() => [])).find(isSample) ?? makeRoom({ ...SAMPLE, set: { ...NOW, ...LOOKS[0].set } });
 let room = null, studio = null, plan = null, slot = null, past = [], draft = null, tipTimer, scannable = false;
 
 // ---- moving between screens. Android's back button goes one screen back. ----
@@ -38,13 +40,12 @@ addEventListener('popstate', () => {
 async function home() {
   const worked = here === 'studio'; if (worked) await keepPicture();
   draft = null; slot = null; go('home', true);
-  const rooms = await keep.listRooms().catch(() => []), html = [];
+  const rooms = await spaces().catch(() => []), html = [];
   for (const r of rooms) {
     const p = await keep.getPicture(r.id).catch(() => null);
-    html.push(`<div class="room"><button data-room="${esc(r.id)}">${p ? `<img alt="" src="${URL.createObjectURL(p)}">` : lookCard(r.set)}<b>${esc(r.name)}</b><small>${feet(r.size.w)} × ${feet(r.size.d)}${r.saved.length ? ` · ${r.saved.length} idea${r.saved.length > 1 ? 's' : ''} saved` : ''}</small></button><button class="round bin" data-delete="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">${icon('bin')}</button></div>`);
+    html.push(`<div class="room"><button data-room="${esc(r.id)}">${p ? `<img alt="" src="${URL.createObjectURL(p)}">` : lookCard(r.set)}<b>${esc(r.name)}</b><small>${feet(r.size.w)} × ${feet(r.size.d)}</small></button><button class="round bin" data-delete="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">${icon('bin')}</button></div>`);
   }
-  $('#rooms').innerHTML = (rooms.length > 1 ? '<h2>Pick up where you left off</h2>' : '') + html[0] + (rooms.length > 1 ? `<h2>Your other rooms</h2>${html.slice(1).join('')}` : '');
-  if (!rooms.length) $('#rooms').innerHTML = '';
+  $('#rooms').innerHTML = html.join('');
   const known = await keep.knownFolder().catch(() => null); $('[data-do=folders] small').textContent = known ? (known.allowed ? 'Up to date in your Room Ideas folder' : 'Tap to update your Room Ideas folder') : 'A Room Ideas folder, with a folder for each room';
   if (worked && known?.allowed) keep.saveFolders(rooms, listText, { quiet: true }).catch((e) => console.warn(e));
   const begin = scannable ? '<button class="NEW" data-do="scan">Scan my room</button><button class="outline" data-do="type">Type the size instead</button>' : '<button class="NEW" data-do="type">Start with my room</button>';
@@ -136,11 +137,21 @@ function putRight() {
   const t = tidy(room); if (!t) return false; past.push(snapshot()); room.items = t.items; room.edited = Date.now();
   if (t.moved) toast(`I moved the ${t.moved} so everything fits`, 7000); return true;
 }
+const asIs = (r) => JSON.stringify([Object.entries(r.set).sort(), r.items, r.hung ?? []]);
+/** A room always opens with its starting design. What was only being tried last time is one undo away; what was saved is under My versions. */
+function startOver(fresh) {
+  const last = snapshot(), was = room.base && !room.guest && asIs(room), older = !fresh && !room.base;
+  if (!room.guest && (room.decor ?? 0) < DECOR) { room.decor = DECOR; room.hung = startWith(room); }
+  room.base ??= { set: room.guest || fresh ? { ...room.set } : dress(room, { ...room.set, ...LOOKS[0].set }), items: structuredClone(room.items), hung: structuredClone(room.guest || fresh ? room.hung ?? [] : startWith(room)) };
+  room.base = startingDesign(room); Object.assign(room, structuredClone(room.base)); if (older || (was && was !== asIs(room))) past.push(last);
+  keep.saveRoom(room).catch(() => {});
+}
+const starting = () => room.base && asIs(room) === asIs(room.base);
 async function open(r, fresh) {
   if (!fresh) keep.saveRoom(r).catch(() => {}); // the last one worked on comes first
   room = r; room.keep ??= []; room.now ??= {}; past = []; slot = null; settle();
   if ((room.checked ?? 0) < CHECKED) { room.checked = CHECKED; putRight(); keep.saveRoom(room).catch(() => {}); } // made before the rules it should follow
-  if (!room.guest && (room.decor ?? 0) < DECOR) { room.decor = DECOR; room.hung = startWith(room); keep.saveRoom(room).catch(() => {}); } // new, or from before rooms started balanced
+  startOver(fresh);
   go('studio', here === 'ask' || here === 'plan'); drawPanel();
   if (fresh) await keep.saveRoom(room).catch(() => toast('This phone won’t let the app save. Free up some space'));
   if (!studio) {
@@ -163,7 +174,7 @@ function show(stay = true) { if (!studio) return; studio.show(room, { stay }); $
 const snapshot = () => JSON.stringify({ set: room.set, items: room.items, keep: room.keep, now: room.now, hung: room.hung ?? [] });
 function change(action) { past.push(snapshot()); if (past.length > 60) past.shift(); action(); changed(); }
 function changed() { room.edited = Date.now(); show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }
-async function keepPicture() { const r = room; try { if (studio?.painter.rounds) await keep.savePicture(r.id, await studio.first()); } catch { /* the old picture will do */ } }
+async function keepPicture() { const r = room; if (!starting()) return; try { if (studio?.painter.rounds) await keep.savePicture(r.id, await studio.first()); } catch { /* the old picture will do */ } }
 const same = (a, b) => ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art'].every((k) => a[k] === b[k]);
 const sets = () => [...(room.fresh ?? []).map((i, n) => ({ ...i, key: `fresh.${n}` })), ...LOOKS.map((l) => ({ name: l.name, set: l.set, key: `look.${l.id}` }))].map((l) => ({ ...l, set: dress(room, l.set) }));
 
@@ -178,7 +189,7 @@ function drawPanel() {
     p.innerHTML = `<div class="head"><div><h3>${slot === 'wood' && picked ? esc(ITEMS[picked.kind].name) : s.name}</h3><small>${stay ? 'Stays like this in every idea' : esc(choice(slot, room.set[slot]).name)}</small></div>${switcher(slot, stay, slot === 'walls' ? 'Don’t repaint' : 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div><div class="strip wrap" data-of="${slot}">${!room.guest && !stay && ABOUT[slot] ? `<button class="chip" data-inspire="${slot}"><i class="photo">${icon('photo')}</i>From a photo</button>` : ''}${chips(slot, room.set[slot])}</div>${onWallLine()}${tipLine()}${sizeBar()}`;
   } else {
     p.innerHTML = `<div class="head"><h3>${room.guest ? 'Pick what you love' : room.fresh ? 'New ideas first' : 'Try a look'}</h3>${switcher('walls', room.keep.includes('walls'), 'Don’t repaint the room')}</div><div class="strip" data-of="looks">${sets().map((l) => `<button class="look${same(l.set, room.set) ? ' on' : ''}" data-look="${l.key}">${lookCard(l.set)}<span>${esc(l.name)}</span></button>`).join('')}</div>
-    <div class="bar${room.guest ? '' : ' five'}"><button class="ask" data-do="ai">${icon('ask')}Ask Claude</button>${room.guest ? '' : `<button data-do="inspo">${icon('photo')}Inspiration</button>`}<button data-do="surprise">${icon('dice')}Surprise me</button><button data-do="move">${icon('move')}Move things</button><button data-do="ideas">${icon('heart')}${room.saved.length ? `Saved (${room.saved.length})` : 'Save this'}</button></div>`;
+    ${room.saved.length ? `<button class="tips" data-do="ideas">My versions (${room.saved.length})${icon('next')}</button>` : ''}<div class="bar${room.guest ? '' : ' five'}"><button class="ask" data-do="ai">${icon('ask')}Ask Claude</button>${room.guest ? '' : `<button data-do="inspo">${icon('photo')}Inspiration</button>`}<button data-do="surprise">${icon('dice')}Surprise me</button><button data-do="move">${icon('move')}Move things</button><button data-do="save">${icon('heart')}Save this</button></div>`;
   }
   const strip = $('.strip', p); if (!strip) return; if (left) [strip.scrollLeft, strip.scrollTop] = left; else { const on = $('.on', strip); if (on) { strip.scrollLeft = on.offsetLeft - 80; strip.scrollTop = on.offsetTop - strip.offsetTop - 60; } }
 }
@@ -318,14 +329,14 @@ function step(key, by) {
 
 // ---- ideas: saved, from an AI, and from someone else ----
 function ideas() {
-  if (!room.saved.length) return saveIdea();
-  sheet(`<h2>Saved ideas</h2><button class="primary" data-do="save">Save what’s on screen</button><div class="grid">${room.saved.map((i) => `<div class="idea"><button class="look" data-idea="${esc(i.id)}"><img alt="" data-pic="${esc(i.id)}"><span>${esc(i.name)}</span></button>${i.loved ? '<span class="loved">♥ Loved</span>' : ''}<button class="round bin" data-unsave="${esc(i.id)}" aria-label="Delete ${esc(i.name)}">${icon('bin')}</button></div>`).join('')}</div><button class="outline" data-do="sendRoom">${room.guest ? 'Send my picks back' : 'Send these to someone to pick from'}</button>`);
-  $('#sheet').querySelectorAll('[data-pic]').forEach(async (e) => { const i = room.saved.find((q) => q.id === e.dataset.pic), p = await keep.getPicture(i.id).catch(() => null); if (p) e.src = URL.createObjectURL(p); else e.outerHTML = lookCard({ ...room.set, ...i.set }); });
+  sheet(`<h2>My versions</h2><div class="grid"><div class="idea"><button class="look" data-do="restart"><img alt="" data-pic="${esc(room.id)}"><span>Starting design</span></button></div>${room.saved.map((i) => `<div class="idea"><button class="look" data-idea="${esc(i.id)}"><img alt="" data-pic="${esc(i.id)}"><span>${esc(i.name)}</span></button>${i.loved ? '<span class="loved">♥ Loved</span>' : ''}<button class="round bin" data-unsave="${esc(i.id)}" aria-label="Delete ${esc(i.name)}">${icon('bin')}</button></div>`).join('')}</div><button class="outline" data-do="sendRoom">${room.guest ? 'Send my picks back' : 'Send these to someone to pick from'}</button>`);
+  $('#sheet').querySelectorAll('[data-pic]').forEach(async (e) => { const i = room.saved.find((q) => q.id === e.dataset.pic) ?? { id: room.id, set: room.base.set }, p = await keep.getPicture(i.id).catch(() => null); if (p) e.src = URL.createObjectURL(p); else e.outerHTML = lookCard({ ...room.set, ...i.set }); });
 }
 async function saveIdea() {
+  if (!room.guest && starting()) return toast('This is the starting design. Change something first');
   const already = room.saved.find((i) => same(i.set, room.set) && JSON.stringify([i.items ?? room.items, i.hung ?? []]) === JSON.stringify([room.items, room.hung ?? []])); if (already) { closeSheet(); return toast('Already saved'); }
-  const match = sets().find((l) => same(l.set, room.set)), base = match?.name ?? 'My idea', n = room.saved.filter((i) => i.name.startsWith(base)).length, idea = { id: newId(), name: n ? `${base} ${n + 1}` : base, set: { ...room.set }, items: structuredClone(room.items), hung: structuredClone(room.hung ?? []) };
-  await keep.savePicture(idea.id, await studio.small()).catch(() => {}); room.saved.unshift(idea); await keep.saveRoom(room).catch(() => {}); closeSheet(); drawPanel(); toast('Saved ♥');
+  const match = sets().find((l) => same(l.set, room.set)), base = match?.name ?? 'My version', n = room.saved.filter((i) => i.name.startsWith(base)).length, idea = { id: newId(), name: n ? `${base} ${n + 1}` : base, set: { ...room.set }, items: structuredClone(room.items), hung: structuredClone(room.hung ?? []) };
+  await keep.savePicture(idea.id, await studio.small()).catch(() => {}); room.saved.unshift(idea); await keep.saveRoom(room).catch(() => {}); closeSheet(); drawPanel(); toast('Saved under My versions');
 }
 // ---- inspiration: photos, links and palettes, for the room or for one thing in it, by color, by look and feel, or both ----
 let adding = null, waiting = null; // what is being added; and what was shared before there was a room to put it in
@@ -359,7 +370,7 @@ function addText(text, more = {}) {
 }
 /** Something from another app's Share menu. */
 async function receive({ files, text }) {
-  const rooms = await keep.listRooms(), more = { shared: true, rooms };
+  const rooms = await usable(), more = { shared: true, rooms };
   try { if (files.length) return await addPhotos(files, { ...more, url: findLink(text) }); if (addText(text, more)) return; toast('There’s no photo or link in that'); } catch (e) { toast(e.message, 6000); }
   await emptyInbox();
 }
@@ -440,7 +451,7 @@ async function sendMine() {
 }
 async function sendRoom() {
   if (room.guest && !room.saved.length) { closeSheet(); return toast('Save an idea you love first'); }
-  const url = location.origin + location.pathname + await keep.toLink(room, room.guest ? 'pick' : 'room');
+  const url = location.origin + location.pathname + await keep.toLink({ ...room, base: undefined, aka: undefined }, room.guest ? 'pick' : 'room');
   const how = await keep.send({ title: 'Room Ideas', text: room.guest ? 'These are the ones I love:' : 'Have a look around our room. Tap “Save this” on what you love, then send it back to me:', url });
   if (how) { closeSheet(); if (how === 'copied') toast('Link copied. Paste it in a message'); }
 }
@@ -450,13 +461,19 @@ function shop() {
   sheet(`<h2>Shopping list</h2><p>Sized for a room of ${feet(room.size.w)} × ${feet(room.size.d)}. Check sizes before you cut or order.</p>${list.map((l) => `<div class="buy"><div><b>${esc(l.what)}</b><small>${esc(l.size)}</small></div><a target="_blank" rel="noreferrer" href="https://www.google.com/search?tbm=shop&q=${encodeURIComponent(l.find)}">Find</a></div>`).join('')}${(room.inspo ?? []).filter((i) => i.url || i.photo).map((i) => `<div class="buy">${i.photo ? inspoCard(i) : ''}<div><b>Inspiration: ${ABOUT[i.of].toLowerCase()}</b><small>${i.url ? esc(siteOf(i.url)) : 'Your photo'}</small></div>${i.url ? `<a target="_blank" rel="noreferrer" href="${esc(i.url)}">Open</a>` : ''}</div>`).join('')}<button class="primary" data-do="sendList">Send the list</button>`); fillPhotos();
 }
 
+/** A link can say that rooms made earlier are this same one (`aka`). They go; what was saved in them comes along. */
+async function takeIn(r, rooms) {
+  for (const o of rooms.filter((q) => q.id !== r.id && r.aka?.includes(q.id))) {
+    r.saved = [...r.saved, ...o.saved.filter((i) => !r.saved.some((q) => q.id === i.id))]; r.inspo = [...(r.inspo ?? []), ...(o.inspo ?? [])]; await keep.saveRoom(r); await keep.deleteRoom({ ...o, saved: [], inspo: [] });
+  }
+}
 /** Links that open the app: someone's room, their picks, or ideas from an AI. */
 async function openLink() {
   const hash = location.hash; if (!hash) return false; history.replaceState({ screen: 'home' }, '', location.pathname + location.search);
-  const rooms = await keep.listRooms().catch(() => []);
+  const rooms = await spaces().catch(() => []);
   if (hash.startsWith('#ideas=')) {
     if (!readIdeas(hash, NOW).length) { toast('That link has no ideas in it'); return false; }
-    let r = rooms[0]; if (!r) { r = sampleRoom(); toast('Shown in a sample room'); }
+    let r = rooms[0]; if (!r) { r = await sampleRoom(); toast('Shown in a sample room'); }
     await open(r, !rooms.length); takeIdeas(hash); return true;
   }
   let got; try { got = await keep.fromLink(hash); } catch (e) { console.warn(e); } if (!got) { toast('That link didn’t come through whole. Ask for it again', 6000); return false; }
@@ -468,12 +485,13 @@ async function openLink() {
   // `own` marks a room made for the person who opens it; otherwise it is someone else's, shown to pick from.
   const own = /[?&]own\b/.test(location.search);
   if (mine) { // the same room from my other phone or computer: the newer one counts
-    const { size, openings, items, set, now, edited, keep: stay, hung } = got.room, newer = own && edited > (mine.edited ?? 0); await open(mine);
-    if (newer) { change(() => { Object.assign(room, { size, openings, items, set, now, keep: stay, ...((got.room.decor ?? 0) < DECOR ? {} : { hung }) }); }); room.edited = edited; if ((got.room.checked ?? 0) < CHECKED) { const t = tidy(room); if (t) { room.items = t.items; room.edited = Date.now(); } } for (const i of got.room.saved) if (!room.saved.some((q) => q.id === i.id)) room.saved.push(i); await keep.saveRoom(room); studio.stand(0); drawPanel(); toast('Updated from your other device'); }
+    const { edited, saved, aka } = got.room, newer = own && (edited > (mine.edited ?? 0) || (aka && !mine.aka));
+    if (newer) { const { id, inspo, saved: old, day, ...rest } = got.room; if (rest.base === undefined) mine.base = undefined; if (!aka) delete rest.aka; mine.saved = [...mine.saved, ...saved.filter((i) => !mine.saved.some((q) => q.id === i.id))]; Object.assign(mine, rest); await takeIn(mine, rooms); }
+    await open(mine, newer); if (newer) toast('Updated');
     return true;
   }
   const theirs = own || !got.room.saved.length ? {} : { fresh: got.room.saved, saved: [] };
-  await open({ ...got.room, ...theirs, guest: !own }, true); return true;
+  if (own) await takeIn(got.room, rooms); await open({ ...got.room, ...theirs, guest: !own }, true); return true;
 }
 
 // ---- zoom and keys ----
@@ -488,11 +506,12 @@ addEventListener('keydown', (e) => {
 // ---- every tap ----
 const actions = {
   scan: startScan, type: () => { begin(); draft.openings = [{ id: newId(), kind: 'window', wall: 3, at: 50, width: 44, bottom: 36, top: 80 }, { id: newId(), kind: 'door', wall: 2, at: 8, width: 32, bottom: 0, top: 80 }]; ask('size'); },
-  sample: () => open(sampleRoom(), true),
+  sample: async () => open(await sampleRoom(), true),
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave: () => home(), undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); }, stand: () => studio.next(), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
   surprise: () => { const seen = sets().map((l) => l.set); let s; for (let i = 0; i < 8; i++) { s = dress(room, surprise(room.set, room.keep.filter((k) => k !== 'walls'))); if (!seen.some((q) => same(q, s))) break; } change(() => { room.set = s; }); },
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend,
+  restart: () => { closeSheet(); if (!starting()) change(() => Object.assign(room, structuredClone(room.base))); },
   hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
   tips: tipSheet, realSize, again, useSize, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, remove: () => { const r = plan.room; r.items = r.items.filter((i) => i.id !== plan.picked); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
@@ -536,7 +555,7 @@ history.replaceState({ screen: 'home' }, '');
 scannable = await canScan();
 waiting = await inbox().catch(() => null); if (/[?&]shared\b/.test(location.search)) history.replaceState({ screen: 'home' }, '', location.pathname);
 if (!await openLink()) {
-  const last = waiting && (await keep.listRooms().catch(() => []))[0];
+  const last = waiting && (await usable().catch(() => []))[0];
   if (last) await open(last); else { await home(); if (waiting) toast('Got it. Set up your room first, then say what it’s for', 6000); }
 }
 document.documentElement.dataset.ready = '1';
