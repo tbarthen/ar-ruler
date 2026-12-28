@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrange, checkRoom, fitIn, makeItem, curtainOn, footprint, keepClear, makeRoom, overlap, troubles, rugPlace } from '../src/room/plan.js';
-import { fitRoom, heightAbove, INCH, onLevel, onWalls, opening, steady, toRoom, toWorld } from '../src/room/measure.js';
+import { arrange, checkRoom, fitIn, makeItem, curtainOn, footprint, keepClear, makeRoom, overlap, troubles, rugPlace, giveSize, bedSize } from '../src/room/plan.js';
+import { fitRoom, heightAbove, INCH, onLevel, onWalls, opening, steady, toRoom, toWorld, bedFrom } from '../src/room/measure.js';
 import { askText, choice, dress, LOOKS, readIdeas, SLOTS, surprise, writeIdea } from '../src/room/style.js';
 import { fromLink, toLink } from '../src/room/keep.js';
 import { colorName, paletteLooks, paletteOf, readPalette, tint, toLab } from '../src/room/colors.js';
@@ -146,4 +146,18 @@ test('the rug is a size sold in shops, fits the room and grows with it', () => {
 test('no thick rug is offered where a door could catch on it', () => {
   const r = makeRoom({ size: { w: 141, d: 138, h: 96 }, things: ['nightstand', 'nightstand'], openings: [{ kind: 'door', wall: 1, at: 80, width: 33, bottom: 0, top: 80 }], set: { ...LOOKS[0].set, rug: 'cream', floor: 'oak', wood: 'walnut' } }), all = tipsFor(r, 'rug');
   assert.ok(all.some((t) => /door swings/.test(t.text))); assert.ok(!all.some((t) => t.set?.rug === 'oat'));
+});
+
+test('real sizes fit in without moving the bed to another wall', () => {
+  const r = makeRoom({ size: { w: 156, d: 150, h: 96 }, things: ['nightstand', 'nightstand', 'tall', 'low'], openings: [{ kind: 'window', wall: 3, at: 30, width: 48, bottom: 36, top: 80 }] }), one = (items, k) => items.find((i) => i.kind === k);
+  const tall = giveSize(r, one(r.items, 'tall').id, { w: 48, d: 22, h: 60 }), t = one(tall.items, 'tall'); assert.deepEqual([t.w, t.d, t.h, t.real], [48, 22, 60, true]);
+  assert.ok(!troubles(r, tall.items).some((q) => q.kind !== 'tight'), JSON.stringify(tall.how)); assert.equal(one(r.items, 'tall').w, 42, 'the room itself is left alone');
+  const bed = giveSize(r, one(r.items, 'bed').id, { w: 80, d: 88, h: 50, top: 29 }), b = one(bed.items, 'bed'); assert.equal(b.bed, 'king'); assert.equal(b.turn, one(r.items, 'bed').turn); assert.equal(b.top, 29);
+  for (const n of bed.items.filter((i) => i.kind === 'nightstand' && i.turn === b.turn)) assert.ok(!overlap(footprint(n), footprint(b)));
+  const wide = giveSize(r, one(r.items, 'nightstand').id, { w: 26, d: 18, h: 27 }).items.filter((i) => i.kind === 'nightstand'); assert.deepEqual(wide.map((i) => i.w), [26, 26], 'both, and never slimmed');
+  const huge = giveSize(r, one(r.items, 'tall').id, { w: 118, d: 90, h: 60 }); assert.equal(huge.how, 'tight'); assert.ok(huge.trouble);
+  const back = checkRoom(JSON.parse(JSON.stringify({ ...r, items: bed.items, edited: 5 }))); assert.deepEqual([one(back.items, 'bed').top, one(back.items, 'bed').real, back.edited], [29, true, 5]);
+});
+test('a bed is measured from its foot', () => {
+  assert.deepEqual(bedFrom([0, 0, 0], [1.6764, 0, 0], 0.7112, [1.7, 0, -2.1844], 1.2192), { w: 66, d: 86, h: 48, top: 28 }); assert.equal(bedSize(66), 'queen'); assert.equal(bedSize(43), 'twin');
 });

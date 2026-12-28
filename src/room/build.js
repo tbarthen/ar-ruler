@@ -223,18 +223,18 @@ export function build(room) {
   }
   const FURNITURE = {
     bed(item) {
-      const { w, d } = item, m = M.wood(), hw = w / 2, mw = hw - 3, long = d - 3; // the mattress is mw either side, up to `long`
-      s.box(-hw + 0.6, hw - 0.6, 2, d - 0.6, 6.5, 12.5, m, { r: 0.4, grain: 1 });
+      const { w, d } = item, m = M.wood(), hw = w / 2, mw = hw - 3, long = d - 3, lift = item.top ? Math.max(-7, Math.min(16, item.top - 26)) : 0, rail = 12.5 + Math.max(0, lift * 0.4); // the mattress is mw either side, up to `long`; `lift` makes it as high as the real one
+      s.box(-hw + 0.6, hw - 0.6, 2, d - 0.6, 6.5, rail, m, { r: 0.4, grain: 1 });
       for (const x of [-hw + 1.6, hw - 1.6]) { strip(x - 1.6, x + 1.6, d - 4.4, d - 0.8, 0, 6.8, m, { r: 0.3 }); s.box(x - 1.7, x + 1.7, 0, 3.4, 0, item.h, m, { r: 0.6, grain: 2, light: false }); }
       s.box(-hw + 3.2, hw - 3.2, 0.4, 3.6, 17, item.h - 1.2, M.linen(), { r: 1.4 }); strip(-hw + 2, hw - 2, 0.6, 2.6, 13, 17.4, m, { r: 0.3 });
       const b = pick.bedding;
       s.as({ object: O.bedding, finer: 1.25 }, () => {
         const plain = (name, c) => mat(name, () => ({ colour: rgb(c), pattern: 'linen', scale: 7, rough: 0.95, bump: 0.025, sheen: 0.2 }));
         const cover = mat('duvet', () => ({ colour: rgb(b.c), second: b.c2 && rgb(b.c2), third: b.c3 && rgb(b.c3), pattern: b.pattern ?? 'linen', scale: b.scale ?? 7, rough: 0.95, bump: b.pattern === 'quilt' ? 0.5 : 0.025, sheen: 0.22 }));
-        s.box(-mw, mw, 3.8, long, 12.5, 23.6, plain('sheet', '#eee8dd'), { r: 2.4 });
+        s.box(-mw, mw, 3.8, long, rail, 23.6 + lift, plain('sheet', '#eee8dd'), { r: 2.4 });
         // The simulated duvet was laid on a bed 61 wide and 79 long. Its hanging edges keep their size; the middle stretches.
         const { nx, ny, at } = duvet, X = (x) => (Math.abs(x) < 26 ? x * (mw - 4.5) / 26 : Math.sign(x) * (mw - 30.5 + Math.abs(x))), Y = (y) => (y < 30 ? y : y > 76 ? y + long - 83 : 30 + (y - 30) * (long - 7 - 30) / 46);
-        const lies = (i, j) => { const k = (j * (nx + 1) + i) * 3; return [X(at[k]), Y(at[k + 1]), at[k + 2] - 0.4]; }, C = 15;
+        const lies = (i, j) => { const k = (j * (nx + 1) + i) * 3; return [X(at[k]), Y(at[k + 1]), at[k + 2] - 0.4 + lift]; }, C = 15;
         // The cloth bunches at the two corners of the foot. There, the usual hang of the side turns into that of the foot, in one soft round fold.
         const usual = (get) => Array.from({ length: C + 1 }, (_, deep) => { let a = 0, z = 0; for (let n = 0; n < 12; n++) { const [p, q] = get(deep, n); a += Math.abs(q[0] - p[0]); z += q[2] - p[2]; } return [a / 12, z / 12]; });
         const sideHang = [false, true].map((r) => usual((deep, n) => [lies(r ? nx - C : C, 22 + n), lies(r ? nx - C + deep : C - deep, 22 + n)])), footHang = Array.from({ length: C + 1 }, (_, deep) => { let a = 0, z = 0; for (let n = 0; n < 12; n++) { const p = lies(nx / 2 - 6 + n, ny - C), q = lies(nx / 2 - 6 + n, ny - C + deep); a += q[1] - p[1]; z += q[2] - p[2]; } return [a / 12, z / 12]; });
@@ -259,7 +259,7 @@ export function build(room) {
           return { p: p.map((q, k) => q + n[k] * (t * 0.98) + out[k] / l * (bulge - (turn > 0.9 ? 1.2 : 0))), uv: [a / nx * 86, c / ny * 72] };
         }, cover, { side: 1 });
         const two = mw > 24, xs = two ? [-mw / 2 - 0.3, mw / 2 + 0.3] : [0], pw = two ? Math.min(34, mw - 2.5) : 28;
-        xs.forEach((x, i) => { pillow(pw, PILLOWS.back, plain('back', b.back), x, 11 + i); pillow(pw - 1.5, PILLOWS.front, plain('front', b.front), x * 0.98, 21 + i); });
+        xs.forEach((x, i) => { const up = (p) => ({ ...p, z: p.z + lift }); pillow(pw, up(PILLOWS.back), plain('back', b.back), x, 11 + i); pillow(pw - 1.5, up(PILLOWS.front), plain('front', b.front), x * 0.98, 21 + i); });
       });
     },
     nightstand(item) { drawers(item, [[1, 1], [1, 1]], M.wood()); },

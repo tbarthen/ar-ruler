@@ -19,7 +19,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
     }
   }
   for (const [x, y] of [[250, 345], [262, 330], [240, 322], [255, 358], [247, 335]]) { await page.mouse.click(x, y); await page.waitForTimeout(400); if (/Plant/.test(await page.locator('#panel').innerText())) break; }
-  await shot('plant'); assert.match(await page.locator('#panel').innerText(), /Plant[\s\S]*Tips for this plant[\s\S]*Move or resize/);
+  await shot('plant'); assert.match(await page.locator('#panel').innerText(), /Plant[\s\S]*Tips for this plant[\s\S]*Measure the real one[\s\S]*Move it/);
   await page.click('#panel .tips'); assert.ok(await page.locator('.advice li').count()); await shot('plant-tips'); await page.keyboard.press('Escape');
   console.log([...seen].join(' | ')); assert.ok(seen.done, 'the rug was never tapped'); assert.ok(seen.size > 3); assert.deepEqual(errors, []);
   await browser.close(); server.close(); console.log('ok: tips');

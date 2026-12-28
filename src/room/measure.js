@@ -57,6 +57,8 @@ export function furniture(left, right, height, back) {
   const w = Math.hypot(right[0] - left[0], right[2] - left[2]), x = [(right[0] - left[0]) / w, (right[2] - left[2]) / w], b = [back[0] - right[0], back[2] - right[2]];
   return { w: Math.round(w / INCH), d: Math.round(Math.abs(b[0] * x[1] - b[1] * x[0]) / INCH), h: Math.round(height / INCH) };
 }
+/** A bed: the same from its foot, then the headboard's height above its back corner. `top` is how high one lies. */
+export const bedFrom = (left, right, top, back, headboard) => { const { w, d } = furniture(left, right, top, back), up = Math.round(top / INCH); return { w, d, h: Math.max(up, Math.round(headboard / INCH)), top: up }; };
 export const lookingAt = (matrix) => ({ from: [matrix[12], matrix[13], matrix[14]], dir: norm([-matrix[8], -matrix[9], -matrix[10]]) });
 /** Whether a surface found by the phone is level and facing up. */
 export const isFloor = (matrix) => dot(norm([matrix[4], matrix[5], matrix[6]]), [0, 1, 0]) > 0.95;

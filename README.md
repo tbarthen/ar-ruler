@@ -20,6 +20,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 
 - Phones, tablets and computers: the panel sits under the room on tall screens and beside it on wide ones. Zoom with two fingers, the wheel, + and −, or the buttons. Measuring needs an Android phone.
 - **Ask Claude** sends a picture and a question through Android's share menu to the AI app the user already has, so no key or bill is involved. The question explains how to answer with a link like `#ideas=Name:cream.vineblue.linen…`, which opens the ideas in the room. Any AI that can write a link works.
+- **Real sizes.** Tapping furniture offers to measure the real piece with the camera, or to type its size. `giveSize` in `plan.js` then fits the room around it: it stays, slides along its wall or changes walls; the bed never changes walls. A link made for another device replaces the room there if it is newer (`edited`).
 - **Inspiration** is for the whole room or one thing in it, by color, by look and feel, or both. Colors are read and used on the phone. Look and feel needs an AI: *Ask Claude* puts the photos under the picture of the room, since not every app takes several. Once installed, the app is in Android's Share menu (`share_target` in the manifest); `sw.js` keeps what was shared until the app has opened.
 - A shared room is packed into the part of the link after `#`, which browsers do not send to the server.
 - Walls that are "not repainted" keep their color; a look's wall color then goes on the wall behind the bed only.

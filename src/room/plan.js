@@ -129,9 +129,9 @@ export function besideBed(room, items, { keepAll = false } = {}) {
   const spots = [1, -1].map((s) => (item) => { const o = s * (bed.w / 2 + item.w / 2 + 2); return { ...item, turn: bed.turn, x: bed.x + (ix ? 0 : o), y: bed.y + (iy ? 0 : o) }; });
   const others = items.filter((i) => i.kind !== 'nightstand').map((i) => footprint(i, reach(i))), clear = keepClear(room);
   for (let stand of stands) {
-    // A slimmer one, if that is what fits.
+    // A slimmer one, if that is what fits, unless this is the size of the real one.
     const free = (item) => spots.some((spot) => { const f = footprint(spot(item)); return f.x0 > -0.5 && f.y0 > -0.5 && f.x1 < room.size.w + 0.5 && f.y1 < room.size.d + 0.5 && ![...others, ...clear].some((o) => overlap(f, o)); });
-    for (let w = stand.w; w >= 14; w--) if (free({ ...stand, w })) { stand = { ...stand, w }; break; }
+    for (let w = stand.w; w >= (stand.real ? stand.w : 14); w--) if (free({ ...stand, w })) { stand = { ...stand, w }; break; }
     const k = spots.findIndex((spot) => { const f = footprint(spot(stand)); return f.x0 > -0.5 && f.y0 > -0.5 && f.x1 < room.size.w + 0.5 && f.y1 < room.size.d + 0.5 && ![...others, ...clear].some((o) => overlap(f, o)); });
     if (k >= 0) placed.push(spots.splice(k, 1)[0](stand)); else if (keepAll) { // no room for it: as near as it goes, for the user to sort out
       const p = spots.length ? spots.shift()(stand) : { ...stand }, f = footprint(p); p.x += Math.max(0, -f.x0) - Math.max(0, f.x1 - room.size.w); p.y += Math.max(0, -f.y0) - Math.max(0, f.y1 - room.size.d); placed.push(p);
@@ -209,6 +209,30 @@ export function arrange(room, items = room.items) {
 
 export const feet = (inches) => { const t = Math.round(inches), f = Math.floor(t / 12), i = t % 12; return f ? (i ? `${f}′ ${i}″` : `${f}′`) : `${i}″`; };
 
+/** The mattress size nearest to a frame this wide. */
+export const bedSize = (w) => Object.keys(BEDS).reduce((a, b) => (Math.abs(BEDS[b].w + 6 - w) < Math.abs(BEDS[a].w + 6 - w) ? b : a));
+/**
+ * Gives a piece its real size, and nightstands as a pair, then sees that everything still fits: where it stands, else a
+ * little along its wall, else on another wall. The bed never changes walls. { items, moved, how, trouble }, where `how`
+ * is 'stay', 'slide', 'wall' or 'tight', `moved` is in inches and `trouble` says in words what is now too tight.
+ */
+export function giveSize(room, id, size) {
+  const it = room.items.find((i) => i.id === id), pair = (i) => i.id === id || (it.kind === 'nightstand' && i.kind === 'nightstand');
+  const bed = room.items.find((i) => i.kind === 'bed'), sided = bed && (it === bed || it.kind === 'nightstand') && room.items.some((i) => i.kind === 'nightstand' && i.turn === bed.turn);
+  const sized = room.items.map((i) => (pair(i) ? { ...i, ...size, real: true, ...(i.kind === 'bed' ? { bed: bedSize(size.w) } : {}) } : { ...i }));
+  const count = (items) => troubles(room, items).filter((t) => t.items.some((k) => k === id || (sided && items.find((i) => i.id === k)?.kind === 'nightstand')) || t.kind === 'tight'), before = count(room.items).length;
+  const L = wallLength(room, it.turn), h = horizontal(it.turn), was = h ? it.x : it.y, w = size.w ?? it.w;
+  const put = (along) => { const items = sized.map((i) => (i.id === id ? { ...i, [h ? 'x' : 'y']: along } : i)); return sided ? besideBed(room, items, { keepAll: true }) : items; };
+  const start = Math.max(w / 2 + 0.5, Math.min(L - w / 2 - 0.5, was)), stay = put(start); let best = stay, least = count(stay).length;
+  if (least <= before) return { items: stay, moved: 0, how: 'stay' };
+  if (it.kind !== 'nightstand') for (let s = 1; s <= L; s++) for (const along of [start - s, start + s]) {
+    if (along < w / 2 || along > L - w / 2) continue; const items = put(along), n = count(items).length;
+    if (n <= before) return { items, moved: Math.round(Math.abs(along - was)), how: 'slide' }; if (n < least) { least = n; best = items; }
+  }
+  if (it !== bed && it.kind !== 'nightstand') { const rest = sized.filter((i) => i.id !== id), spot = fitIn({ ...room, items: rest }, sized.find((i) => i.id === id)), items = spot && sized.map((i) => (i.id === id ? spot : i)); if (items && count(items).length <= before) return { items, moved: 0, how: 'wall' }; }
+  return { items: best, moved: 0, how: 'tight', trouble: count(best)[0]?.text };
+}
+
 /** A new room, ready to look at. */
 export function makeRoom({ name = 'My room', size, openings = [], bed = 'queen', things = ['nightstand', 'nightstand', 'low'], sizes = {}, set, now = {}, keep = [] }) {
   const room = { v: 1, id: newId(), name, size, openings: openings.map((o) => ({ id: newId(), ...o })), items: [], set, now, keep, day: false, saved: [] };
@@ -225,14 +249,14 @@ export function checkRoom(r) {
   const n = (v, lo, hi, or) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : or), size = { w: n(r?.size?.w, 60, 480, 0), d: n(r?.size?.d, 60, 480, 0), h: n(r?.size?.h, 78, 168, 96) };
   if (!size.w || !size.d) throw new Error('That isn’t a room.');
   const list = (v) => (Array.isArray(v) ? v : []), text = (v, or) => (typeof v === 'string' ? v.slice(0, 60) : or);
-  const room = { v: 1, id: text(r.id, newId()), name: text(r.name, 'My room'), size, set: {}, day: !!r.day, saved: [] };
+  const room = { v: 1, id: text(r.id, newId()), name: text(r.name, 'My room'), size, set: {}, day: !!r.day, saved: [], edited: n(r.edited, 0, 1e14, 0) };
   room.openings = list(r.openings).slice(0, 20).filter((o) => OPENINGS[o?.kind] && [0, 1, 2, 3].includes(o.wall)).map((o) => {
     const L = [2, 0].includes(o.wall) ? size.w : size.d, width = n(o.width, 10, L - 2, 32);
     return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80) };
   });
   room.items = list(r.items).slice(0, 40).filter((i) => ITEMS[i?.kind]).map((i) => ({
     id: text(i.id, newId()), kind: i.kind, w: n(i.w, 6, 120, ITEMS[i.kind].w), d: n(i.d, 2, 120, ITEMS[i.kind].d), h: n(i.h, 4, 96, ITEMS[i.kind].h),
-    x: n(i.x, 0, size.w, size.w / 2), y: n(i.y, 0, size.d, size.d / 2), turn: [0, 1, 2, 3].includes(i.turn) ? i.turn : 0, ...(i.kind === 'bed' ? { bed: BEDS[i.bed] ? i.bed : 'queen' } : {}),
+    x: n(i.x, 0, size.w, size.w / 2), y: n(i.y, 0, size.d, size.d / 2), turn: [0, 1, 2, 3].includes(i.turn) ? i.turn : 0, ...(i.kind === 'bed' ? { bed: BEDS[i.bed] ? i.bed : 'queen', ...(Number.isFinite(i.top) ? { top: n(i.top, 14, 42, 25) } : {}) } : {}), ...(i.real ? { real: true } : {}),
   }));
   for (const [k, v] of Object.entries(r.set ?? {})) if (typeof v === 'string' && /^\w+$/.test(k)) room.set[k] = v.slice(0, 48);
   room.now = Object.fromEntries(Object.entries(r.now ?? {}).filter(([k, v]) => /^\w+$/.test(k) && typeof v === 'string').map(([k, v]) => [k, v.slice(0, 48)]));

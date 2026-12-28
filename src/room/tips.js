@@ -7,7 +7,7 @@ import { choice, SLOTS } from './style.js';
 const inch = (v) => `${Math.round(v)}″`, low = (s) => s[0].toLowerCase() + s.slice(1), L = (hex) => toLab(hex)[0], alike = (a, b, d = 0.1) => apart(toLab(a), toLab(b)) < d;
 const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 export const THIS = { walls: 'these walls', feature: 'this wall', curtains: 'these curtains', bedding: 'this bedding', rug: 'this rug', lamps: 'these lamps', light: 'this light', art: 'this picture', floor: 'this floor' };
-const MATTRESS = 24, EYES = 42; // how high a mattress is, and the eyes of someone sitting up on it
+const EYES = 42; // how high the eyes are of someone sitting up in bed
 
 /** Where else in the room a color shows, leaving out the thing itself. */
 function echoes(p, hex, not) {
@@ -108,7 +108,7 @@ const PIECE = {
     (foot.gap < 30 ? idea : good)(`Between the foot and the ${foot.thing} there’s ${inch(foot.gap)}.${foot.gap < 30 ? ' A bench there would block the way.' : foot.gap < 54 ? ' Keep it open: a bench would leave too little to pass.' : ' There’s room for a bench and still a way past.'}`);
     if (room.openings.some((o) => o.wall === item.turn && o.kind === 'window')) idea('A window is behind the headboard. It can be drafty, and curtains are hard to reach. A wall without one is better, if it fits.');
   },
-  nightstand({ item, idea, good }) { const d = item.h - MATTRESS; (Math.abs(d) <= 4 ? good : idea)(`It’s ${inch(item.h)} tall. A mattress is often about ${inch(MATTRESS)} high, and level with it is easiest to reach${Math.abs(d) <= 4 ? '' : `. This one is ${inch(Math.abs(d))} ${d > 0 ? 'higher' : 'lower'}`}.`); },
+  nightstand({ item, bed, idea, good }) { const top = bed?.top ?? 24, d = item.h - top; (Math.abs(d) <= 4 ? good : idea)(`It’s ${inch(item.h)} tall. ${bed?.top ? `Your bed is ${inch(top)} high` : `A mattress is often about ${inch(top)} high`}, and level with it is easiest to reach${Math.abs(d) <= 4 ? '' : `. This one is ${inch(Math.abs(d))} ${d > 0 ? 'higher' : 'lower'}`}.`); },
   chest({ room, item, idea, good }) {
     const front = gapBeside(room, item, (item.turn + 2) % 4), name = low(ITEMS[item.kind].name);
     if (['tall', 'low', 'wide'].includes(item.kind)) (front.gap < 36 ? idea : good)(`There’s ${inch(front.gap)} between it and the ${front.thing}. An open drawer and someone in front of it take about 36″.`);
