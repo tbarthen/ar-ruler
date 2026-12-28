@@ -101,6 +101,7 @@ function clashes(r, wall, pieces, all) {
   }
   return out;
 }
+const p2 = (i) => i.W >= Math.min((i.whole[1] - i.whole[0]) * 0.55, 95) && Math.abs(i.at - (i.whole[0] + i.whole[1]) / 2) < 1; // spread out, and in the middle
 test('whatever is suggested for a wall fits there, clear of doors, windows, curtains, furniture and the other pieces', () => {
   let ideas = 0, walls = 0, withIdea = 0; const kinds = new Set();
   for (let seed = 1; seed <= 300; seed++) {
@@ -111,6 +112,7 @@ test('whatever is suggested for a wall fits there, clear of doors, windows, curt
         const some = hangIdeas(room, place); if (!some.length) continue;
         for (const i of some) {
           ideas++; kinds.add(i.id); assert.deepEqual(clashes(room, wall, i.pieces, i.pieces), [], `room ${seed}, wall ${wall}, ${i.id}: ${told(room)}`);
+          if (i.whole && !p2(i)) assert.fail(`${i.id} covers only ${i.W} of ${i.whole}`);
           const text = [i.what, i.why, i.size, inShort(room, place, i), ...whereTo(room, place, i)].join(' '); assert.ok(!/undefined|NaN|null/.test(text), text);
         }
         assert.equal(new Set(some.map((i) => i.id)).size, some.length);
@@ -121,7 +123,7 @@ test('whatever is suggested for a wall fits there, clear of doors, windows, curt
     const up = hanging(room); assert.equal(up.length, room.hung.length); for (let wall = 0; wall < 4; wall++) { const all = up.filter((o) => o.place.wall === wall).flatMap((o) => o.idea.pieces); assert.deepEqual(clashes(room, wall, all, all), [], `room ${seed}, wall ${wall}: ${told(room)}`); }
     assert.deepEqual(hanging(checkRoom(JSON.parse(JSON.stringify(room)))).map((o) => o.idea.id), up.map((o) => o.idea.id));
   }
-  assert.ok(ideas > 2000 && withIdea > walls * 0.4, `${ideas} ideas, ${withIdea} of ${walls} walls`); for (const k of ['one', 'two', 'three', 'grid', 'cloth', 'mirror', 'long', 'lights', 'ledge']) assert.ok(kinds.has(k), k);
+  assert.ok(ideas > 2000 && withIdea > walls * 0.4, `${ideas} ideas, ${withIdea} of ${walls} walls`); for (const k of ['one', 'two', 'three', 'grid', 'cloth', 'mirror', 'long', 'lights', 'ledge', 'duo', 'row', 'gallery']) assert.ok(kinds.has(k), k);
 });
 test('what hangs follows the furniture, and is left out where there is no longer room', () => {
   for (let seed = 1; seed <= 150; seed++) {
@@ -135,8 +137,8 @@ test('hanging things draw, and taking one down leaves the others', async () => {
   for (let seed = 1; seed <= 24; seed++) {
     const { room } = anyRoom(seed); room.hung = []; const bare = build(room).shape.index.length; let picks = 0;
     for (let wall = 0; wall < 4; wall++) for (const p of places(room, wall)) { const l = hangIdeas(room, p), i = l[(seed + picks) % l.length]; if (i) { room.hung = hangUp(room, p, i.id, ['match', 'quiet', 'bold'][picks++ % 3]); } }
-    const full = build(room); if (picks) assert.ok(full.shape.index.length > bare); assert.ok(full.materials.length <= 64, `${full.materials.length} materials`); assert.ok(full.shape.pos.every(Number.isFinite));
-    if (picks > 1) { const o = hanging(room)[0], left = hangUp(room, o.place, null); assert.equal(left.length, picks - 1); }
+    const full = build(room); if (picks) assert.ok(full.shape.index.length > bare); assert.ok(full.materials.length <= 64, `${full.materials.length} materials`); assert.ok(full.shape.pos.every(Number.isFinite)); assert.ok(full.sheet.used <= full.sheet.high, `${full.sheet.used} of the sheet used`);
+    if (room.hung.length > 1) { const o = hanging(room)[0], left = hangUp(room, o.place, null); assert.equal(left.length, room.hung.length - 1); }
   }
 });
 test('a tap finds the wall behind it, from inside and from outside the room', async () => {

@@ -1,5 +1,6 @@
 // Small pictures of looks and choices, drawn as SVG and CSS so they show at once.
 import { choice, SLOTS } from './style.js';
+import { standing } from './wallart.js';
 
 const shade = (hex, k) => `#${[1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('')}`;
 const LEAVES = [[14, 10, 40], [22, 22, -30], [12, 34, 40], [24, 46, -30], [44, 8, -30], [36, 20, 40], [46, 32, -30], [34, 44, 40], [66, 12, 40], [76, 24, -30], [64, 36, 40], [96, 10, -30], [88, 22, 40], [98, 34, -30], [118, 12, 40], [126, 26, -30]];
@@ -42,9 +43,9 @@ export function lookCard(set) {
 
 /** A place on a wall seen from the front, with an idea hanging there: wall, floor, what stands below, and the pieces, all to scale. */
 export function wallCard(room, place, idea, colors) {
-  const { h } = room.size, wall = choice('walls', room.set.walls).c, wood = choice('wood', room.set.wood).c, W = h * 1.45, mid = idea?.at ?? place.mid, x = (at) => (place.wall < 2 ? mid - at : at - mid) + W / 2, i = place.item; // seen facing the wall
-  let s = `<rect width="${W}" height="${h}" fill="${wall}"/><rect y="${h - 5}" width="${W}" height="5" fill="${shade(wall, 0.72)}"/>`;
-  if (i) { const a = x(place.mid) - i.w / 2; s += `<rect x="${a}" y="${h - i.h}" width="${i.w}" height="${i.h}" rx="1.500" fill="${wood}"/>${i.kind === 'bed' ? `<rect x="${a + 2}" y="${h - i.h + 12}" width="${i.w - 4}" height="${i.h - 14}" rx="4" fill="${choice('bedding', room.set.bedding).c}"/>` : ''}`; }
+  const { h } = room.size, wall = choice('walls', room.set.walls).c, wood = choice('wood', room.set.wood).c, W = Math.max(h * 1.45, (idea?.W ?? 0) + 24), tall = W / 1.45, mid = idea?.at ?? place.mid, x = (at) => (place.wall < 2 ? mid - at : at - mid) + W / 2; // seen facing the wall
+  let s = `<rect y="${h - tall}" width="${W}" height="${tall}" fill="${wall}"/><rect y="${h - 5}" width="${W}" height="5" fill="${shade(wall, 0.72)}"/>`;
+  for (const { i, a: p, b: q } of standing(room, place.wall)) { if (i.kind === 'tv') continue; const w = q - p, a = x((p + q) / 2) - w / 2; s += `<rect x="${a}" y="${h - i.h}" width="${w}" height="${i.h}" rx="1.500" fill="${['petbed', 'chair', 'plant', 'lamp'].includes(i.kind) ? shade(wall, 0.84) : wood}"/>${i.kind === 'bed' ? `<rect x="${a + 2}" y="${h - i.h + 12}" width="${w - 4}" height="${i.h - 14}" rx="4" fill="${choice('bedding', room.set.bedding).c}"/>` : ''}`; }
   for (const [n, p] of (idea?.pieces ?? []).entries()) {
     const a = x(p.at) - p.w / 2, y = h - p.z - p.h / 2, c = (k) => colors[k % colors.length], box = (g, fill) => `<rect x="${a + g}" y="${y + g}" width="${p.w - 2 * g}" height="${p.h - 2 * g}" fill="${fill}"/>`;
     if (p.ledge) s += `<rect x="${a}" y="${y}" width="${p.w}" height="2.500" fill="${wood}"/>`;
@@ -54,7 +55,7 @@ export function wallCard(room, place, idea, colors) {
     else if (idea.kind === 'cloth') s += `${[[0, 0.3, 0], [0.3, 0.36, 2], [0.36, 0.62, 1], [0.62, 0.68, 2], [0.68, 0.86, 0]].map(([f, t, k]) => `<rect x="${a + 1.5}" y="${y + p.h * f}" width="${p.w - 3}" height="${p.h * (t - f) + 0.2}" fill="${c(k)}"/>`).join('')}<path d="M${a + 2} ${y + p.h * 0.93}h${p.w - 4}" stroke="${c(0)}" stroke-width="${p.h * 0.14}" stroke-dasharray="1.100 .7"/><path d="M${a} ${y}h${p.w}" stroke="${wood}" stroke-width="1.500"/>`;
     else { const g = Math.min(p.w, p.h) * 0.16; s += `${box(0, '#8d6238')}${box(1.2, '#f3eee3')}${box(g, c(n))}<rect x="${a + g}" y="${y + p.h * 0.52}" width="${p.w - 2 * g}" height="${p.h * 0.48 - g}" fill="${c(n + 1)}"/><circle cx="${a + p.w * 0.6}" cy="${y + p.h * 0.45}" r="${Math.min(p.w, p.h) * 0.13}" fill="${c(n + 2)}"/>`; }
   }
-  return `<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`;
+  return `<svg viewBox="0 ${h - tall} ${W} ${tall}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`;
 }
 
 /** The background of a choice's button. */
