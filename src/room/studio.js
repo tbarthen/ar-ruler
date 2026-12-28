@@ -3,7 +3,7 @@ import { Painter } from './light.js';
 import { build, loadDuvet, ITEM, HUNG } from './build.js';
 import { SLOTS, choice } from './style.js';
 import { curtainOn, footprint, horizontal, onWall } from './plan.js';
-import { carry, judge, middle } from './moving.js';
+import { carry, judge, middle, nearest } from './moving.js';
 import { pictures } from './wallart.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -11,7 +11,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export class Studio {
   /** `onTap({ slot, item })`; either may be missing. `onSettled()` when the light is done. While the piece `held` is dragged: `onMove(what it does)`, then `onMoved(how all stands, what it does)`. */
   constructor(canvas, { onTap, onSettled, onProblem, onLook, onMove, onMoved }) {
-    this.canvas = canvas; this.on = { onTap, onSettled, onProblem, onLook, onMove, onMoved }; this.held = null; this.grab = null; this.under = 0; this.free = 0; this.freed = 0;
+    this.canvas = canvas; this.on = { onTap, onSettled, onProblem, onLook, onMove, onMoved }; this.held = null; this.grab = null; this.placing = false; this.under = 0; this.free = 0; this.freed = 0;
     this.yaw = 0; this.pitch = 0; this.zoom = 1; this.speed = 6; this.picked = 0; this.pick = -1; this.running = false;
     this.fingers = new Map();
     canvas.addEventListener('pointerdown', this.down); canvas.addEventListener('pointermove', this.move);
@@ -131,7 +131,7 @@ export class Studio {
   drag(e, old, part) { const k = part * (1 + this.out) * this.camera().fov * Math.PI / 180 / this.canvas.clientHeight; this.turnBy((e.clientX - old[0]) * k, (e.clientY - old[1]) * k); }
   up = (e) => {
     this.fingers.delete(e.pointerId); if (this.grab) this.putDown(e.type === 'pointerup');
-    if (e.type === 'pointerup' && this.tap && performance.now() - this.tap.at < 600) this.touch(this.tap.x, this.tap.y);
+    if (e.type === 'pointerup' && this.tap && performance.now() - this.tap.at < 600) { if (this.placing) this.placeHere(this.tap.x, this.tap.y); else this.touch(this.tap.x, this.tap.y); }
     this.tap = null; if (this.fingers.size === 2) this.spread = this.apart();
   };
   zoomBy(k) { this.zoom = clamp(this.zoom * k, FARTHEST, 4); this.dirty = true; }
@@ -172,13 +172,23 @@ export class Studio {
     const { items, aside = [] } = this.room, wall = item.kind === 'tv' && this.wallAt(...at);
     this.grab = { id: item.id, start: [e.clientX, e.clientY], box: r, s: by.s, off: [c[0] - by.p[0], c[1] - by.p[1]], turn: item.turn, from: { ...this.room, items: structuredClone(items), aside: structuredClone(aside) }, slip: wall && wall.wall === item.turn ? (horizontal(item.turn) ? c[0] : c[1]) - wall.along : 0 };
   }
+  /** Where the floor is behind a point of the picture. Above the floor's far edge that is at the foot of the wall. */
+  floorAt(x, y) {
+    const { w, d } = this.room.size, { eye, ray } = this.ray(x, y), far = ray[2] < -1e-3 ? eye[2] / -ray[2] : 1e4, inside = eye[0] > 0 && eye[0] < w && eye[1] > 0 && eye[1] < d;
+    const most = inside ? Math.min(...[w, d].map((L, k) => (ray[k] > 1e-6 ? (L - eye[k]) / ray[k] : ray[k] < -1e-6 ? -eye[k] / ray[k] : 1e4))) : 1e4, t = Math.min(far, most); return [eye[0] + ray[0] * t, eye[1] + ray[1] * t];
+  }
+  /** Puts the held piece where was tapped, or as near to it as it fits. */
+  placeHere(x, y) {
+    const item = this.room.items.find((i) => i.id === this.held); if (!item || !this.painter.rounds) return;
+    const r = this.canvas.getBoundingClientRect(), at = [(x - r.x) / r.width, (y - r.y) / r.height], { object, group } = this.painter.find(this.camera(), ...at), on = object === SLOTS.rug.object || object === SLOTS.art.object ? null : this.room.items[group - 1]; this.dirty = true;
+    if (on === item) return; const { w, d } = this.room.size, wall = item.kind === 'tv' && this.wallAt(...at), c = wall ? onWall(this.room, wall.wall, wall.along, item.d / 2) : on ? middle(on) : this.floorAt(...at).map((v, k) => clamp(v, 0, [w, d][k]));
+    const next = nearest(this.room, item.id, c) ?? carry(this.room, item.id, c), does = judge(this.room, next, item.id); this.on.onMoved?.(does.no ? null : next, does, true);
+  }
   /** Moves the piece to where the finger is now. */
   haul() {
     const g = this.grab, { w, d } = this.room.size, dx = (g.to[0] - g.start[0]) / g.box.width, dy = (g.to[1] - g.start[1]) / g.box.height, item = g.from.items.find((i) => i.id === g.id); let c;
     if (item.kind === 'tv') { const { wall, along } = this.wallAt((g.to[0] - g.box.x) / g.box.width, (g.to[1] - g.box.y) / g.box.height); c = onWall(this.room, wall, along + g.slip, item.d / 2); } else {
-      const { eye, ray } = this.ray(g.s[0] + dx, g.s[1] + dy), far = ray[2] < -1e-3 ? eye[2] / -ray[2] : 1e4, inside = eye[0] > 0 && eye[0] < w && eye[1] > 0 && eye[1] < d;
-      const most = inside ? Math.min(...[w, d].map((L, k) => (ray[k] > 1e-6 ? (L - eye[k]) / ray[k] : ray[k] < -1e-6 ? -eye[k] / ray[k] : 1e4))) : 1e4, t = Math.min(far, most); // above the floor's far edge is as far as the wall
-      c = [clamp(eye[0] + ray[0] * t + g.off[0], 0, w), clamp(eye[1] + ray[1] * t + g.off[1], 0, d)];
+      const p = this.floorAt(g.s[0] + dx, g.s[1] + dy); c = [clamp(p[0] + g.off[0], 0, w), clamp(p[1] + g.off[1], 0, d)];
     }
     g.to = null; g.next = carry(g.from, g.id, c, g.turn); g.turn = g.next.items.find((i) => i.id === g.id).turn; g.does = judge(g.from, g.next, g.id);
     g.moves = g.from.items.flatMap((i, n) => { const q = g.next.items.find((o) => o.id === i.id); return !q ? [{ group: n + 1, from: [0, 0], to: [1e5, 1e5], turn: 0, was: footprint(i) }] : q.x !== i.x || q.y !== i.y || q.turn !== i.turn ? [{ group: n + 1, from: [i.x, i.y], to: [q.x, q.y], turn: q.turn - i.turn, was: footprint(i) }] : []; });

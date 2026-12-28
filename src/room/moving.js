@@ -29,6 +29,11 @@ export function carry(room, id, c, turn) {
 export const setAside = (room, id) => { const { items, aside = [] } = room; return { items: items.filter((i) => i.id !== id), aside: [...aside, ...items.filter((i) => i.id === id && !aside.some((q) => q.id === id))] }; };
 
 const stands = (room, next, id) => !troubles(room, next.items, { ways: false }).some((t) => cannot(t) && t.items.includes(id));
+/** A piece as near as it can stand to `c`, at most `far` inches off, or null. A tap is never exact. */
+export function nearest(room, id, c, far = 18) {
+  for (let r = 0; r <= far; r += 3) for (let k = 0; k < (r ? 12 : 1); k++) { const next = carry(room, id, [c[0] + r * Math.cos(k * Math.PI / 6), c[1] + r * Math.sin(k * Math.PI / 6)]); if (stands(room, next, id)) return next; }
+  return null;
+}
 /** Brings a piece back from aside to the best free spot, or null if there is none. */
 export function bringBack(room, id) {
   const item = all(room).find((i) => i.id === id), left = { ...room, ...setAside(room, id) }, bed = left.items.find((i) => i.kind === 'bed');

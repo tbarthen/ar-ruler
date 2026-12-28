@@ -190,6 +190,7 @@ const same = (a, b) => ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps
 const sets = () => [...(room.fresh ?? []).map((i, n) => ({ ...i, key: `fresh.${n}` })), ...LOOKS.map((l) => ({ name: l.name, set: l.set, key: `look.${l.id}` }))].map((l) => ({ ...l, set: dress(room, l.set) }));
 
 function drawPanel() {
+  if (!piece()) moving = false; if (studio) studio.placing = moving;
   if (studio) studio.held = piece()?.id ?? null; // what a drag moves, instead of turning the view
   $('#madeUp').hidden = room.name !== SAMPLE.name;
   const p = $('#panel'), left = Object.fromEntries([...p.querySelectorAll('.strip')].map((e) => [e.dataset.of, [e.scrollLeft, e.scrollTop]]));
@@ -211,7 +212,7 @@ let settling;
 function slideAway() {
   const s = $('#studio'), p = $('#panel'); if (beside.matches || s.classList.contains('away')) return;
   clearTimeout(settling); const under = p.offsetHeight - 20;
-  $('#bringBack span').textContent = !slot ? 'Ideas' : slot === 'hang' ? 'For this wall' : picked && ['piece', 'wood'].includes(slot) ? ITEMS[picked.kind].name : SLOTS[slot].name;
+  $('#bringBack span').textContent = moving ? 'Cancel move' : !slot ? 'Ideas' : slot === 'hang' ? 'For this wall' : picked && ['piece', 'wood'].includes(slot) ? ITEMS[picked.kind].name : SLOTS[slot].name;
   s.classList.add('free'); studio.slide(under, 1, studio.under ? studio.free : 0); p.offsetHeight; // laid out before it moves
   s.classList.add('away');
 }
@@ -232,20 +233,24 @@ function onTap({ slot: s, item, at }) {
   // A tap on something picked for this wall goes straight to it.
   if (s === 'art' && spot) { const place = placeAt(room, spot.wall, spot.along); if (place && hungAt(room, place)?.idea) slot = 'hang'; }
   drawPanel(); bringBack();
-  let seen; try { seen = localStorage.roomDrag; if (piece()) localStorage.roomDrag = '1'; } catch { /* private window */ } if (piece() && !seen) tip('Drag it to move it', 4000);
 }
 // ---- dragging what was tapped, in the room itself ----
-let said = '';
+let said = '', moving = false; // `moving`: the next tap says where the piece goes
+function moveIt() {
+  moving = !moving; drawPanel(); if (!moving) { $('#tip').hidden = true; return bringBack(); }
+  slideAway(); tip('Tap a free spot, or drag it there', 6000);
+}
 /** What a move would do, while it goes on; null once it is over. */
 function onMove(v) {
   const text = v?.no?.text ?? v?.hung[0]?.text ?? v?.tight?.text ?? '', first = v && !v.no && v.hung.length && text !== said; if (text === said) return;
   if (first) buzz(35); said = text; if (text) tip(text, 60000); else $('#tip').hidden = true;
 }
 /** Let go: `next` is where it all stands now, or null if it could not stand there. */
-function onMoved(next, v) {
-  said = ''; $('#tip').hidden = true; if (!next) { buzz(25, 50, 25); return tip(`${v.no.text}. It went back`, 4000); }
+function onMoved(next, v, tapped) {
+  said = ''; $('#tip').hidden = true; if (!next) { buzz(25, 50, 25); return tip(tapped ? 'It doesn’t fit there. Tap another spot' : `${v.no.text}. It went back`, 4000); }
+  moving = false;
   const lost = next.aside.find((i) => room.items.some((q) => q.id === i.id)); change(() => Object.assign(room, next));
-  const text = lost ? `No room for the ${ITEMS[lost.kind].name.toLowerCase()} there. It’s set aside under Rearrange` : v.hung[0]?.after ?? v.tight?.text; if (text) tip(text, 4000);
+  const text = lost ? `No room for the ${ITEMS[lost.kind].name.toLowerCase()} there. It’s set aside under Rearrange` : v.hung[0]?.after ?? v.tight?.text; if (text) tip(text, 4000); bringBack();
 }
 
 // ---- what to hang on the wall that was tapped ----
@@ -271,7 +276,7 @@ function whyHang() {
 // ---- tips: one quiet line in the panel of whatever was tapped. Nothing opens unless that line is. ----
 const piece = () => (slot === 'bedding' ? room.items.find((i) => i.kind === 'bed') : slot === 'piece' || slot === 'wood' ? room.items.find((i) => i.id === picked?.id) : null) ?? null;
 const about = () => (slot === 'bedding' ? null : piece()); // whose tips: tapping the bedding asks about the bedding
-const sizeBar = () => { const i = piece(); return i ? `<div class="bar pair">${room.guest ? '' : `<button data-do="realSize">${scannable && i.kind !== 'tv' ? `Measure the real ${i.kind === 'bed' ? 'bed' : 'one'}` : 'Enter its real size'}<small>${i.real ? 'Real size' : 'Now a guess'}: ${Math.round(i.w)} × ${Math.round(i.d)} × ${Math.round(i.h)}″</small></button>`}<button data-do="move">Rearrange</button></div>` : ''; };
+const sizeBar = () => { const i = piece(); return i ? `<div class="bar pair">${room.guest ? '' : `<button data-do="realSize">${scannable && i.kind !== 'tv' ? `Measure the real ${i.kind === 'bed' ? 'bed' : 'one'}` : 'Enter its real size'}<small>${i.real ? 'Real size' : 'Now a guess'}: ${Math.round(i.w)} × ${Math.round(i.d)} × ${Math.round(i.h)}″</small></button>`}<button class="act${moving ? ' on' : ''}" data-do="moveIt">${moving ? 'Cancel move' : `${icon('move')}Move`}</button></div>` : ''; };
 const aboutWhat = () => (about() ? `this ${ITEMS[about().kind].name.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())}` : THIS[slot]);
 const tipLine = () => (tipsFor(room, slot, about()).length ? `<button class="tips" data-do="tips">Tips for ${aboutWhat()}${icon('next')}</button>` : '');
 function tipSheet() {
@@ -545,7 +550,7 @@ const actions = {
   sample: async () => open(await sampleRoom(), true),
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave: () => home(), undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); },
-  shut: () => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') { if (on) o.shut = true; else delete o.shut; } show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }, stand: () => studio.next(), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
+  moveIt, shut: () => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') { if (on) o.shut = true; else delete o.shut; } show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }, stand: () => studio.next(), bringBack: () => { if (moving) moveIt(); else bringBack(); }, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
   surprise: () => { const seen = sets().map((l) => l.set); let s; for (let i = 0; i < 8; i++) { s = dress(room, surprise(room.set, room.keep.filter((k) => k !== 'walls'))); if (!seen.some((q) => same(q, s))) break; } change(() => { room.set = s; }); },
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend,
   restart: () => { closeSheet(); if (!starting()) change(() => Object.assign(room, structuredClone(room.base))); },

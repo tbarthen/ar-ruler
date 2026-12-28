@@ -244,14 +244,15 @@ test('phones are told to read every picture finely, or walls get stripes', () =>
 /** A finger that goes anywhere, also off the floor. */
 const anywhere = (r, n) => [n(-10, r.size.w + 10), n(-10, r.size.d + 10)];
 test('in 200 made-up rooms, a move that is allowed never leaves anything where it cannot be, and no piece is ever lost', async () => {
-  const { carry, judge, setAside, bringBack, turned } = await import('../src/room/moving.js'); let ok = 0, no = 0, back = 0;
+  const { carry, judge, setAside, bringBack, turned, nearest } = await import('../src/room/moving.js'); let ok = 0, no = 0, back = 0;
   for (let s = 1; s <= 200; s++) {
     const { room, n, pick } = anyRoom(s); if (!bedFits(room) || cannot(room).length) continue; room.set.art = 'sea'; room.hung = startWith(room); room.aside ??= []; const everyone = () => [...room.items, ...room.aside].map((i) => i.id).sort().join(), who = everyone(), sizes = new Map([...room.items, ...room.aside].map((i) => [i.id, i.kind === 'nightstand' ? 0 : i.w * i.d * i.h]));
     const check = (what) => { assert.equal(everyone(), who, what); assert.deepEqual(cannot(room).map((t) => t.text), [], `${what} ${told(room)}`); assert.deepEqual(brute(room), [], `${what} ${told(room)}`); for (const i of [...room.items, ...room.aside]) if (sizes.get(i.id)) assert.equal(i.w * i.d * i.h, sizes.get(i.id)); };
     for (let k = 0; k < 8; k++) {
-      const all = [...room.items, ...room.aside], i = pick(all), was = JSON.stringify(room), how = n(0, 5);
+      const all = [...room.items, ...room.aside], i = pick(all), was = JSON.stringify(room), how = n(0, 6);
       if (how < 4) { const next = carry(room, i.id, anywhere(room, n)), says = judge(room, next, i.id); assert.equal(JSON.stringify(room), was, 'only looked at'); if (says.no) { no++; continue; } ok++; Object.assign(room, next); check(`${i.kind} moved`); }
       else if (how === 4) { Object.assign(room, setAside(room, i.id)); check('aside'); const next = bringBack(room, i.id); if (next) { back++; Object.assign(room, next); check(`${i.kind} back`); } }
+      else if (how === 6) { const next = nearest(room, i.id, anywhere(room, n)); if (next) { assert.equal(judge(room, next, i.id).no, null); Object.assign(room, next); check(`${i.kind} tapped`); } }
       else if (room.items.includes(i)) { const next = turned(room, i.id); if (next) { Object.assign(room, next); check(`${i.kind} turned`); } }
     }
   }

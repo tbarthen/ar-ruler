@@ -52,6 +52,7 @@ svg use { pointer-events: none; } button svg { width: 24px; height: 24px; fill: 
 .look .new { position: absolute; } .chip { flex: none; width: 70px; padding: 0; background: none; font-size: 12px; font-weight: 500; line-height: 1.15; border-radius: 12px; display: block; vertical-align: top; align-self: flex-start; } .chip i { display: block; width: 62px; height: 62px; margin: 3px auto 6px; border-radius: 18px; border: 1px solid #00000014; position: relative; overflow: hidden; } .chip.on { font-weight: 700; } .chip.on i { outline: 3px solid var(--go); outline-offset: 2px; } .chip input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
 .any { background: conic-gradient(#d98b6a, #e2c27a, #a5b58f, #8fa9b9, #7b6d9a, #c98a9b, #d98b6a); }
 .bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 2px 12px 0; } .bar button { padding: 9px 2px 7px; font-size: 13px; display: grid; justify-items: center; gap: 4px; line-height: 1.1; align-content: center; }
+.bar .act { display: flex; font-size: 16px; } .bar .act.on { box-shadow: inset 0 0 0 2px var(--go); }
 .bar .ask { background: var(--go); color: #fff; }
 
 #plan { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: max(18px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); max-width: 700px; margin: auto; } #plan header p { color: var(--soft); margin-top: 4px; }

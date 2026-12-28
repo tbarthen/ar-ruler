@@ -9,7 +9,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
   };
   const open = async (p, url) => { await p.goto('about:blank'); await p.goto(url); await p.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); await p.waitForTimeout(900); };
   const items = (p) => p.evaluate(async () => (await (await import('/src/room/keep.js')).listRooms())[0].items), shot = (p, n) => p.screenshot({ path: path.join(out, `size-${n}.png`) });
-  const find = async (p, words, spots) => { for (const [x, y] of spots) { await p.mouse.click(x, y); await p.waitForTimeout(200); if (words.test(await p.locator('#panel').innerText())) return; } throw new Error(`${words} not found`); };
+  const find = async (p, words, spots) => { for (const [x, y] of spots) { await p.mouse.click(x, y); await p.waitForTimeout(350); if (words.test(await p.locator('#panel').innerText())) return; } throw new Error(`${words} not found`); };
   const grid = (x0, x1, y0, y1, s) => { const l = []; for (let y = y1; y >= y0; y -= s) for (let x = x0; x <= x1; x += s) l.push([x, y]); return l; };
   const phone = await device(true), pc = await device(false); await phone.goto(base);
   const link = await phone.evaluate(async () => {
@@ -17,7 +17,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
     return toLink(makeRoom({ name: 'Test', size: { w: 170, d: 160, h: 96 }, things: ['nightstand', 'nightstand', 'tall', 'low'], openings: [{ kind: 'window', wall: 3, at: 40, width: 48, bottom: 36, top: 80 }], set: { floor: 'oak', wood: 'walnut', ...LOOKS[0].set } }));
   });
   await Promise.all([open(phone, `${base}?own${link}`), open(pc, `${base}?own${link}`)]);
-  const mark = async (x, y, up) => { await phone.evaluate((p) => sim.aim(...p), [x, y, up]); await phone.waitForTimeout(420); await phone.mouse.click(206, 500); await phone.waitForTimeout(60); }, hint = () => phone.textContent('.hint');
+  const mark = async (x, y, up) => { await phone.evaluate((p) => sim.aim(...p), [x, y, up]); await phone.waitForTimeout(700); await phone.mouse.click(206, 500); await phone.waitForTimeout(60); }, hint = () => phone.textContent('.hint');
   const low = () => phone.evaluate(() => sim.aim(2, 2.4, 0)), begin = async () => { await low(); await phone.click('[data-do=realSize]'); await phone.click('.step [data-do=ok]'); await phone.waitForFunction(() => /Now the/.test(document.querySelector('.step h2').textContent)); };
 
   // The bed, 1.68 m wide, 2.18 long, 71 cm up to the bedding and 1.22 to the top of its headboard.
