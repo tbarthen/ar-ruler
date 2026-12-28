@@ -5,6 +5,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
   page.on('pageerror', (e) => errors.push(e.message)); await page.addInitScript(fakePhone);
   const shot = (n) => page.screenshot({ path: path.join(out, `tips-${n}.png`) });
   await page.goto(base); await page.click('[data-do=sample]'); await page.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); await page.waitForTimeout(1500);
+  assert.ok(await page.locator('#madeUp').isVisible(), 'the sample room says that it is one');
   const box = await page.locator('#stage, canvas').first().boundingBox(), seen = new Set();
   for (let y = 0.92; y > 0.15; y -= 0.13) for (let x = 0.08; x < 1; x += 0.21) {
     await page.mouse.click(box.x + box.width * x, box.y + box.height * y); await page.waitForTimeout(250);

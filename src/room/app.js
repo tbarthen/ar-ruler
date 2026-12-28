@@ -132,6 +132,7 @@ const same = (a, b) => ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps
 const sets = () => [...(room.fresh ?? []).map((i, n) => ({ ...i, key: `fresh.${n}` })), ...LOOKS.map((l) => ({ name: l.name, set: l.set, key: `look.${l.id}` }))].map((l) => ({ ...l, set: dress(room, l.set) }));
 
 function drawPanel() {
+  $('#madeUp').hidden = room.name !== SAMPLE.name;
   const p = $('#panel'), left = $('.strip', p)?.dataset.of === (slot ?? 'looks') ? [$('.strip', p).scrollLeft, $('.strip', p).scrollTop] : null;
   if (slot === 'piece') {
     p.innerHTML = `<div class="head"><div><h3>${esc(ITEMS[picked.kind].name)}</h3><small>${Math.round((piece() ?? picked).w)}″ wide, ${Math.round((piece() ?? picked).d)}″ deep</small></div><button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${tipLine()}<div class="bar" style="grid-template-columns:1fr"><button data-do="move">Move or resize it</button></div>`;
