@@ -798,7 +798,7 @@ const actions = {
   sample: async () => open(await sampleRoom(), true),
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave, undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); },
-  moveFurniture, shut: () => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') { if (on) o.shut = true; else delete o.shut; } show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }, stand: () => studio.next(), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
+  moveFurniture, shut: () => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') { if (on) o.shut = true; else delete o.shut; } show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }, rotate: () => studio.rotate(), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
   surprise: surpriseMe,
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend, askHere, answer: answerSheet, keySheet: () => keySheet(), newKey: () => { keySheet(' '); $('#sheet .oops').remove(); }, saveKey, removeKey: () => { claude.removeKey(); drawPanel(); closeSheet(); toast('Key removed from this browser'); },
   restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) change(() => Object.assign(room, structuredClone(room.base))); },

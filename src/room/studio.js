@@ -33,16 +33,20 @@ export class Studio {
     this.scene = build(room);
     this.painter.setScene(this.scene, Studio.quality);
     this.ring = roundTheRoom(room);
-    if (moved) { this.spots = standpoints(room); this.stand(0); }
+    if (moved) { this.spot = standpoint(room); this.stand(); }
     this.told = false; this.pick = -1; this.picked = 0; this.dirty = true;
     if (!this.running) { this.running = true; requestAnimationFrame(this.frame); }
   }
   stop() { this.running = false; }
 
-  stand(i) {
-    this.spot = i % this.spots.length; const s = this.spots[this.spot];
-    this.yaw = s.yaw; this.pitch = s.pitch; this.zoom = 1; this.dirty = true;
+  /** Looks from where the room is first seen. */
+  stand() { this.yaw = this.spot.yaw; this.pitch = this.spot.pitch; this.zoom = 1; this.turning = null; this.dirty = true; }
+  /** Turns the room a quarter clockwise, as seen from above: the eye goes round it the other way. Asked again while it turns, it goes on to the next quarter. */
+  rotate() {
+    if (this.grab) return; const back = this.gliding?.view, from = this.turning ? this.turning.to : back ? back.to[0] : this.yaw; if (back) { this.gliding.view = null; this.pitch = back.to[1]; }
+    this.turning = { from: this.yaw, to: from + Math.PI / 2, t: 0 };
   }
+  turnOn(took) { const g = this.turning, t = g.t = Math.min(1, g.t + Math.min(100, took) / 700); this.yaw = g.from + (g.to - g.from) * t * t * (3 - 2 * t); if (t === 1) this.turning = null; this.dirty = true; }
   /** Zooms in a few small steps, so it is clear what happened. */
   glide(k) { let n = 8; const go = () => { this.zoomBy(k ** (1 / 8)); if (--n) requestAnimationFrame(go); }; go(); }
   /** Turns to a spot on a wall if it is near the edge of the view or out of it. Zoomed out, all of the room shows anyway. */
@@ -51,15 +55,14 @@ export class Studio {
     let turn = turned(Math.atan2(y - eye[1], x - eye[0]) - this.yaw); const up = Math.atan2(z - eye[2], Math.hypot(x - eye[0], y - eye[1])) - this.pitch;
     if (Math.abs(turn) > wide * 0.45) for (let i = 0; i < 24; i++) { const e = this.eyeAt(this.yaw + turn); turn += 0.4 * turned(Math.atan2(y - e[1], x - e[0]) - this.yaw - turn); } // the eye moves along while turning
     const by = Math.abs(turn) > wide * 0.45 ? turn - Math.sign(turn) * wide * 0.15 : 0, tilt = up > 0.25 ? up - 0.2 : up < -0.45 ? up + 0.4 : 0; if (!by && !tilt) return;
-    const start = performance.now(); let done = 0; const step = () => { const t = Math.min(1, (performance.now() - start) / 500), e = t * t * (3 - 2 * t); if (this.fingers.size) return; this.turnBy(by * (e - done), tilt * (e - done)); done = e; if (t < 1) requestAnimationFrame(step); }; step();
+    this.turning = null; const start = performance.now(); let done = 0; const step = () => { const t = Math.min(1, (performance.now() - start) / 500), e = t * t * (3 - 2 * t); if (this.fingers.size || this.turning) return; this.turnBy(by * (e - done), tilt * (e - done)); done = e; if (t < 1) requestAnimationFrame(step); }; step();
   }
   /** Turns by an angle. */
-  turnBy(x, y) { this.yaw += x; this.pitch = clamp(this.pitch + y, -1.2, 0.9); this.dirty = true; }
-  next() { this.stand(this.spot + 1); }
+  turnBy(x, y) { this.turning = null; this.yaw += x; this.pitch = clamp(this.pitch + y, -1.2, 0.9); this.dirty = true; }
 
-  /** Where the eye is when looking some way. It starts from the spot chosen, and moves round as the view turns, so that every wall is seen from across the room. */
+  /** Where the eye is when looking some way. It starts from the first spot, and moves round as the view turns, so that every wall is seen from across the room. */
   eyeAt(yaw) {
-    const s = this.spots[this.spot], from = this.ring(s.yaw), to = this.ring(yaw), t = Math.max(0, 1 - Math.abs(turned(yaw - s.yaw)) / 1.2), k = t * t * (3 - 2 * t);
+    const s = this.spot, from = this.ring(s.yaw), to = this.ring(yaw), t = Math.max(0, 1 - Math.abs(turned(yaw - s.yaw)) / 1.2), k = t * t * (3 - 2 * t);
     return [to[0] + (s.eye[0] - from[0]) * k, to[1] + (s.eye[1] - from[1]) * k, s.eye[2]];
   }
 
@@ -100,7 +103,7 @@ export class Studio {
       const took = time - (this.last ?? time); this.last = time;
       if (!p.settled) { if (took > 45) this.speed = Math.max(1, this.speed * 0.7); else if (took < 24) this.speed = Math.min(24, this.speed + 0.5); }
       const holding = this.fingers.size > 0;
-      this.turnAtEdge(took); if (this.grab?.to) this.haul(); else if (this.gliding) this.glideBack(took);
+      if (this.turning) this.turnOn(took); this.turnAtEdge(took); if (this.grab?.to) this.haul(); else if (this.gliding) this.glideBack(took);
       if (p.bake(Math.round(holding ? Math.max(1, this.speed / 2) : this.speed)) && p.rounds > 1) this.dirty = true;
       if (this.picked > 0) { this.picked = Math.max(0, this.picked - took / 900); this.dirty = true; }
       if (this.free !== this.freed) { const by = Math.min(took, 50) / 260; this.free = this.free < this.freed ? Math.min(this.freed, this.free + by) : Math.max(this.freed, this.free - by); this.dirty = true; }
@@ -177,7 +180,7 @@ export class Studio {
     // It is dragged by a spot on the floor: its middle, or if that is under or behind the eye, its farthest corner.
     const c = middle(item), f = footprint(item), spots = [c, [f.x0, f.y0], [f.x0, f.y1], [f.x1, f.y0], [f.x1, f.y1]].map((p) => ({ p, s: this.seen([...p, 0]) })), by = spots[0].s[2] > 20 ? spots[0] : spots.sort((p, q) => q.s[2] - p.s[2])[0]; if (by.s[2] < 4) return;
     const { items, aside = [] } = this.room, wall = item.kind === 'tv' && this.wallAt(...at);
-    this.grab = { id: item.id, view: [this.yaw, this.pitch], open: {}, start: [e.clientX, e.clientY], box: r, s: by.s, off: [c[0] - by.p[0], c[1] - by.p[1]], turn: item.turn, from: { ...this.room, items: structuredClone(items), aside: structuredClone(aside) }, slip: wall && wall.wall === item.turn ? (horizontal(item.turn) ? c[0] : c[1]) - wall.along : 0 };
+    this.turning = null; this.grab = { id: item.id, view: [this.yaw, this.pitch], open: {}, start: [e.clientX, e.clientY], box: r, s: by.s, off: [c[0] - by.p[0], c[1] - by.p[1]], turn: item.turn, from: { ...this.room, items: structuredClone(items), aside: structuredClone(aside) }, slip: wall && wall.wall === item.turn ? (horizontal(item.turn) ? c[0] : c[1]) - wall.along : 0 };
   }
   /** Where the floor is behind a point of the picture. Above the floor's far edge that is at the foot of the wall. */
   floorAt(x, y) {
@@ -238,9 +241,9 @@ export class Studio {
   }
   /** The room's small picture for the list: always as it looks when first opened, wherever the view is now. */
   async first() {
-    const c = this.canvas, w = c.width, h = c.height, { yaw, pitch, zoom, spot, under, free } = this, s = this.spots[0], out = new OffscreenCanvas(480, 330);
-    Object.assign(this, { yaw: s.yaw, pitch: s.pitch, zoom: 1, spot: 0, under: 0, free: 0 });
-    try { c.width = 960; c.height = 660; this.painter.render(this.camera()); out.getContext('2d').drawImage(c, 0, 0, 480, 330); } finally { Object.assign(this, { yaw, pitch, zoom, spot, under, free }); c.width = w; c.height = h; this.painter.render(this.camera(), { outline: this.outline }); }
+    const c = this.canvas, w = c.width, h = c.height, { yaw, pitch, zoom, under, free } = this, s = this.spot, out = new OffscreenCanvas(480, 330);
+    Object.assign(this, { yaw: s.yaw, pitch: s.pitch, zoom: 1, under: 0, free: 0 });
+    try { c.width = 960; c.height = 660; this.painter.render(this.camera()); out.getContext('2d').drawImage(c, 0, 0, 480, 330); } finally { Object.assign(this, { yaw, pitch, zoom, under, free }); c.width = w; c.height = h; this.painter.render(this.camera(), { outline: this.outline }); }
     return out.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
   }
   async small() {
@@ -269,8 +272,8 @@ export function roundTheRoom(room) {
   return (yaw) => { const q = ((yaw / (2 * Math.PI)) % 1 + 1) % 1 * N, i = Math.floor(q) % N, t = q - Math.floor(q), r = even[i] * (1 - t) + even[(i + 1) % N] * t; return [w / 2 - Math.cos(yaw) * r, d / 2 - Math.sin(yaw) * r]; };
 }
 
-/** Good places to stand, best first: across from the head of the bed, on the side that shows the curtains too. */
-function standpoints(room) {
+/** The best corner to first see the room from: across from the head of the bed, on the side that shows the curtains too. */
+function standpoint(room) {
   const { w, d, h } = room.size, z = Math.min(62, h - 24), bed = room.items.find((i) => i.kind === 'bed'), m = 12;
   const corners = [[m, m], [w - m, m], [w - m, d - m], [m, d - m]], hung = [0, 1, 2, 3].filter((k) => curtainOn(room, k));
   const away = ([x, y], wall) => [y, w - x, d - y, x][wall]; // how far a spot is from a wall
@@ -288,6 +291,6 @@ function standpoints(room) {
     const eye = [c[0], c[1], z], to = [t[0] - c[0], t[1] - c[1]], l = Math.hypot(...to);
     return { eye, yaw: Math.atan2(to[1], to[0]), pitch: Math.atan2(36 - z, l), score };
   });
-  return list.sort((a, b) => b.score - a.score);
+  return list.sort((a, b) => b.score - a.score)[0];
 }
 export const nameOf = (slot, id) => choice(slot, id).name;

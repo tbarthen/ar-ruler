@@ -34,7 +34,7 @@ const { start, server, out, PHONE } = require('./phone.cjs');
     // Not lit: a drag looks around, even one that starts on the bed after the bed was tapped.
     let bed = await on('bed'); await page.touchscreen.tap(...bed); await page.waitForSelector('[data-do=closeSlot]'); assert.doesNotMatch(await text('#panel'), /Move/); await wait(900);
     let was = await look(); bed = await on('bed'); await drag(bed, [bed[0] - 90, bed[1] + 20], () => ''); assert.deepEqual((await saved()).items, first.items); assert.ok(Math.abs((await look())[0] - was[0]) > 0.1, 'it looked around');
-    await page.click('[data-do=stand]'); for (let i = 0; i < 3; i++) await page.click('[data-do=stand]'); // round to the first spot again
+    await page.evaluate(() => view.stand()); // the first spot again
     // Lit: the panel makes room, and the bed goes along with the finger at once.
     await page.click('#bringBack'); await wait(700); await page.click('[data-do=closeSlot]'); await page.click('#moving'); await wait(900); assert.equal(await pressed(), 'true'); assert.match(await text('#tip'), /Drag a piece to move it/); assert.ok(await page.isHidden('#panel')); await shot('on');
     was = await look(); bed = await on('bed'); assert.match(await drag(bed, [bed[0] - 90, bed[1] + 30], async () => { await shot('no'); return text('#tip'); }), /same spot|drawers|bed/); assert.match(await text('#tip'), /It went back/); assert.deepEqual((await saved()).items, first.items); assert.deepEqual(await look(), was, 'and the view stayed');
@@ -42,14 +42,28 @@ const { start, server, out, PHONE } = require('./phone.cjs');
     await page.click('[data-do=undo]'); assert.deepEqual((await saved()).items, first.items); await wait(900);
     // Two fingers only look, a tap still opens what was tapped, and the walls still turn the view.
     bed = await on('bed'); const [x, y] = bed; await touch('touchStart', [x, y]); await touch('touchMove', [x + 30, y]); await wait(200); await touch('touchStart', [x + 30, y], [x + 90, y]); await touch('touchMove', [x, y], [x + 110, y]); await touch('touchEnd'); await wait(700); assert.deepEqual((await saved()).items, first.items, 'two fingers move nothing');
-    await page.evaluate(() => view.stand(view.spot)); await wait(400); await page.touchscreen.tap(...await on('bed')); await page.waitForSelector('[data-do=closeSlot]'); await wait(700); assert.equal(await pressed(), 'true'); await page.click('[data-do=closeSlot]');
+    await page.evaluate(() => view.stand()); await wait(400); await page.touchscreen.tap(...await on('bed')); await page.waitForSelector('[data-do=closeSlot]'); await wait(700); assert.equal(await pressed(), 'true'); await page.click('[data-do=closeSlot]');
     was = await look(); const wall = await page.evaluate(() => { const c = view.canvas, r = c.getBoundingClientRect(); for (let y = 0.2; y < 0.6; y += 0.04) for (let x = 0.3; x < 0.8; x += 0.05) if (document.elementFromPoint(r.x + x * r.width, r.y + y * r.height) === c && !view.painter.find(view.camera(), x, y).group) return [r.x + x * r.width, r.y + y * r.height]; }); await drag(wall, [wall[0] - 100, wall[1]], () => ''); assert.ok(Math.abs((await look())[0] - was[0]) > 0.1); assert.deepEqual((await saved()).items, first.items);
     // Held at the edge, the room turns, so a piece gets to where it could not be seen from. Let go where it can't stand, it goes back and so does the view.
     for (const [side, to] of [['left', 6], ['right', 406]]) {
-      await page.evaluate(() => { view.stand(0); }); await wait(600); was = await look(); const plant = await on('plant') ?? await on('bed');
+      await page.evaluate(() => { view.stand(); }); await wait(600); was = await look(); const plant = await on('plant') ?? await on('bed');
       const seen = await drag(plant, [to, plant[1]], async () => { await shot(`edge-${side}`); return look(); }, 2500), by = seen[0] - was[0]; assert.ok(side === 'left' ? by > 0.5 : by < -0.5, `${side}: turned ${by}`);
       now = await saved(); if (JSON.stringify(now.items) === JSON.stringify(first.items)) { const back = await look(); assert.ok(Math.hypot(back[0] - was[0], back[1] - was[1]) < 0.02, `the view went back too: ${back} ${was}`); } else { await page.click('[data-do=undo]'); await wait(600); }
     }
+    // Rotate: a quarter clockwise each time, also while furniture can be moved, and all the way out. Four times is all the way round.
+    const rotated = () => page.waitForFunction(() => !view.turning), sees = () => page.evaluate(() => { const c = view.camera(); return [...c.eye, ...c.dir]; }), near = (a, b, why) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-3, `${why}: ${a} ${b}`)), quarter = Math.PI / 2;
+    for (const out of [false, true]) {
+      await page.evaluate((o) => { view.stand(); if (o) view.zoomBy(0.01); }, out); was = await look(); const start = await sees(), zoom = await page.evaluate(() => view.zoom);
+      for (let i = 1; i <= 4; i++) {
+        await page.click('[data-do=rotate]'); await rotated(); near(await look(), [was[0] + i * quarter, was[1]], 'a quarter'); assert.equal(await page.evaluate(() => view.zoom), zoom, 'as close as before'); await wait(500); await shot(`rotate-${out ? 'out' : 'in'}-${i}`);
+        // From above, what is straight ahead goes to the right, which is clockwise.
+        const [side, dir] = await page.evaluate((y) => { const now = view.yaw; view.yaw = y; const { right } = view.lens(); view.yaw = now; return [right, view.camera().dir]; }, was[0] + (i - 1) * quarter); assert.ok(side[0] * dir[0] + side[1] * dir[1] < -0.5, 'it looks to the left, so the room goes clockwise');
+      }
+      near(await sees(), start, 'back at the start');
+    }
+    // Quick taps add up. A tap on the room lets it turn on, and a drag takes over.
+    await page.evaluate(() => { view.stand(); }); was = await look(); await page.evaluate(() => { for (let i = 0; i < 3; i++) document.querySelector('[data-do=rotate]').click(); }); await rotated(); near(await look(), [was[0] + 3 * quarter, was[1]], 'three quarters');
+    const during = await page.evaluate(() => { const c = view.canvas; c.setPointerCapture = () => {}; view.arranging = false; view.stand(); view.rotate(); view.down({ pointerId: 99, clientX: 200, clientY: 300 }); const tapped = !!view.turning; view.move({ pointerId: 99, clientX: 240, clientY: 300 }); const dragged = !!view.turning; view.fingers.clear(); view.tap = null; view.arranging = true; view.stand(); delete c.setPointerCapture; return [tapped, dragged]; }); assert.deepEqual(during, [true, false]);
     // Leaving the room puts it out, and so does a second tap.
     await page.click('#moving'); assert.equal(await pressed(), 'false'); await page.click('#moving'); await page.click('#studio [data-do=leave]'); await page.waitForSelector('#layouts:not([hidden])'); assert.equal(await pressed(), 'false'); await context.close();
 
