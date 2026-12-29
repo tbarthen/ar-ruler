@@ -41,10 +41,10 @@ export class Studio {
 
   /** Looks from where the room is first seen. */
   stand() { this.yaw = this.spot.yaw; this.pitch = this.spot.pitch; this.zoom = 1; this.turning = null; this.dirty = true; }
-  /** Turns the room a quarter clockwise, as seen from above: the eye goes round it the other way. Asked again while it turns, it goes on to the next quarter. */
-  rotate() {
+  /** Turns the room a quarter clockwise, as seen from above, or with `way` -1 the other way round: the eye goes round it the opposite way. Asked again while it turns, it goes on to the next quarter. */
+  rotate(way = 1) {
     if (this.grab) return; const back = this.gliding?.view, from = this.turning ? this.turning.to : back ? back.to[0] : this.yaw; if (back) { this.gliding.view = null; this.pitch = back.to[1]; }
-    this.turning = { from: this.yaw, to: from + Math.PI / 2, t: 0 };
+    this.turning = { from: this.yaw, to: from + way * Math.PI / 2, t: 0 };
   }
   turnOn(took) { const g = this.turning, t = g.t = Math.min(1, g.t + Math.min(100, took) / 700); this.yaw = g.from + (g.to - g.from) * t * t * (3 - 2 * t); if (t === 1) this.turning = null; this.dirty = true; }
   /** Zooms in a few small steps, so it is clear what happened. */

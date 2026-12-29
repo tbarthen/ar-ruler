@@ -60,9 +60,12 @@ const { start, server, out, PHONE } = require('./phone.cjs');
         const [side, dir] = await page.evaluate((y) => { const now = view.yaw; view.yaw = y; const { right } = view.lens(); view.yaw = now; return [right, view.camera().dir]; }, was[0] + (i - 1) * quarter); assert.ok(side[0] * dir[0] + side[1] * dir[1] < -0.5, 'it looks to the left, so the room goes clockwise');
       }
       near(await sees(), start, 'back at the start');
+      // The other arrow goes the other way, so one tap on each is back where it was.
+      was = await look(); await page.click('[data-do=rotateLeft]'); await rotated(); near(await look(), [was[0] - quarter, was[1]], 'a quarter the other way'); await page.click('[data-do=rotate]'); await rotated(); near(await look(), was, 'and back');
     }
     // Quick taps add up. A tap on the room lets it turn on, and a drag takes over.
     await page.evaluate(() => { view.stand(); }); was = await look(); await page.evaluate(() => { for (let i = 0; i < 3; i++) document.querySelector('[data-do=rotate]').click(); }); await rotated(); near(await look(), [was[0] + 3 * quarter, was[1]], 'three quarters');
+    was = await look(); await page.evaluate(() => { for (const b of ['rotate', 'rotateLeft', 'rotateLeft']) document.querySelector(`[data-do=${b}]`).click(); }); await rotated(); near(await look(), [was[0] - quarter, was[1]], 'changed its mind halfway');
     const during = await page.evaluate(() => { const c = view.canvas; c.setPointerCapture = () => {}; view.arranging = false; view.stand(); view.rotate(); view.down({ pointerId: 99, clientX: 200, clientY: 300 }); const tapped = !!view.turning; view.move({ pointerId: 99, clientX: 240, clientY: 300 }); const dragged = !!view.turning; view.fingers.clear(); view.tap = null; view.arranging = true; view.stand(); delete c.setPointerCapture; return [tapped, dragged]; }); assert.deepEqual(during, [true, false]);
     // Leaving the room puts it out, and so does a second tap.
     await page.click('#moving'); assert.equal(await pressed(), 'false'); await page.click('#moving'); await page.click('#studio [data-do=leave]'); await page.waitForSelector('#layouts:not([hidden])'); assert.equal(await pressed(), 'false'); await context.close();

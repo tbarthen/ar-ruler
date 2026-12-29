@@ -47,7 +47,7 @@ const { start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
     await chosen.click(); await wait(300); [room] = await rooms(); assert.equal(room.set[slot], id); await click('[data-do=undo]'); await wait(200); [room] = await rooms(); assert.notEqual(room.set[slot], id); await click('[data-do=closeSlot]');
     await click('[data-look="look.cocoon"]'); await wait(300); [room] = await rooms(); assert.equal(room.set.walls, 'cream', 'the walls are not repainted');
     await click('#panel [data-keep=walls]'); await click('[data-look="look.cocoon"]'); await wait(300); [room] = await rooms(); assert.notEqual(room.set.walls, 'cream'); await click('#panel [data-keep=walls]'); await wait(300); [room] = await rooms(); assert.equal(room.set.walls, 'cream', 'and come back');
-    await click('[data-do=surprise]'); await click('.top [data-do=day]'); await wait(1500); await shot('day'); await click('.top [data-do=day]'); await click('.top [data-do=rotate]');
+    await click('[data-do=surprise]'); await click('.top [data-do=day]'); await wait(1500); await shot('day'); await click('.top [data-do=day]'); await click('[data-do=rotate]');
     assert.equal(await page.locator('[data-do=ideas]').count(), 0, 'nothing of their own yet'); await click('[data-do=save]'); await page.waitForFunction(() => /My versions \(1\)/.test(document.querySelector('#panel').textContent));
     // ---- looking around slides the panel away; the tab, or tapping a thing, brings it back ----
     const pull = async () => { await page.mouse.move(150, 250); await page.mouse.down(); await page.mouse.move(190, 250, { steps: 4 }); await page.mouse.up(); await wait(600); }, tall = () => page.evaluate(() => document.querySelector('#view').clientHeight), low = await tall();

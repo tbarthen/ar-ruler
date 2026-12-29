@@ -18,7 +18,7 @@ const { start, server, out, PHONE } = require('./phone.cjs');
       await page.click('#measuring'); await wait(1200); assert.equal(await page.getAttribute('#measuring', 'aria-pressed'), 'true'); assert.match(await page.textContent('#tip'), /~ is an estimate/); await shot('on');
       const seen = new Set(), sound = async (where) => {
         const list = await shown(); assert.ok(list.length > 3, `${where}: ${list.length} shown`); for (const s of list) seen.add(s.id);
-        const ui = await page.evaluate(() => { const c = view.canvas.getBoundingClientRect(); return [...document.querySelectorAll('.top button, #modes button, #studio .zoom button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - c.left, r.top - c.top, r.right - c.left, r.bottom - c.top]); });
+        const ui = await page.evaluate(() => { const c = view.canvas.getBoundingClientRect(); return [...document.querySelectorAll('.top button, #modes > *, #studio .zoom button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - c.left, r.top - c.top, r.right - c.left, r.bottom - c.top]); });
         const boxes = list.map((s) => [s.at[0] - s.w / 2, s.at[1] - s.h / 2, s.at[0] + s.w / 2, s.at[1] + s.h / 2]), meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
         boxes.forEach((b, n) => { for (const o of [...boxes.slice(n + 1), ...ui]) assert.ok(!meet(b, o), `${where}: ${list[n].text} is covered`); });
         for (const s of list) assert.match(s.text, /^((Door|Window|Closet) )?~/, `${s.id} is an estimate`); return list;
