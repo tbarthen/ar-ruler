@@ -1,0 +1,68 @@
+// Asking Claude from inside the app, in a real browser with a pretend Claude: the key, the question, the ideas, and everything that can go wrong.
+const path = require('path'), assert = require('assert/strict');
+const { start, server, out, PHONE, fakePhone } = require('./phone.cjs');
+const KEY = `sk-ant-api03-${'pretend'.repeat(6)}-wxyz`;
+
+(async () => {
+  const { base, browser } = await start(), errors = [];
+  const run = async (name, options) => {
+    const context = await browser.newContext({ serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'], ...options }); await context.addInitScript(() => { try { localStorage.roomQuality ??= '0.02'; } catch { /* about:blank */ } }); await context.addInitScript(fakePhone);
+    const page = await context.newPage(); page.setDefaultTimeout(30000); page.on('pageerror', (e) => errors.push(e.stack));
+    const shot = (n) => page.screenshot({ path: path.join(out, `ask-${name}-${n}.png`) }), click = (s) => page.click(s), text = (s) => page.textContent(s), wait = (ms) => page.waitForTimeout(ms), rooms = () => page.evaluate(async () => (await import('/src/room/keep.js')).listRooms());
+    const says = (r) => page.waitForFunction(([s, f]) => new RegExp(s, f).test(document.querySelector('#sheet').textContent), [r.source, r.flags]);
+    const t0 = Date.now(), log = (m) => process.env.STEPS && console.log(name, m, Date.now() - t0), asked = []; let reply = null;
+    await context.route('https://api.anthropic.com/**', async (route) => {
+      const q = route.request(), json = (status, body, headers = {}) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*', ...headers }, body: JSON.stringify(body) });
+      if (q.method() === 'OPTIONS') return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+      const h = q.headers(); assert.equal(h['anthropic-dangerous-direct-browser-access'], 'true'); assert.equal(h['anthropic-version'], '2023-06-01');
+      if (h['x-api-key'] !== KEY) return json(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+      if (q.method() === 'GET') return json(200, { id: 'claude-opus-5-6', type: 'model' });
+      asked.push(q.postDataJSON()); return reply(json, route);
+    });
+    const good = (answer, more = {}) => (json) => json(200, { type: 'message', role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text: JSON.stringify(answer) }], usage: { input_tokens: 6000, output_tokens: 3000 }, ...more });
+    const parts = (set) => Object.fromEntries(Object.entries(set).map(([k, v]) => { const [id, ...colors] = v.split('-'); return [k, { id, colors: colors.map((c) => `#${c}`) }]; }));
+    try {
+      await page.goto(base); await click('[data-do=sample]'); await page.waitForSelector('#cover.gone', { state: 'attached' }); await page.waitForFunction(() => document.querySelectorAll('[data-layout]').length > 1);
+      await click('[data-tab=colors]'); await click('#panel [data-keep=walls]'); await wait(300);
+      // ---- without a key, the button says what it does ----
+      assert.match(await text('.bar .ask'), /^Send to Claude$/); await click('[data-do=ai]'); assert.match(await text('#sheet'), /to your Claude app/); await page.fill('#wish', 'Cozier <b>please</b>'); await shot('nokey'); await click('[data-do=keySheet]'); await shot('key');
+      log('ready');
+      // ---- the key ----
+      await page.fill('#key', 'hello'); await click('[data-do=saveKey]'); await says(/doesn’t look like/); await page.fill('#key', `sk-ant-api03-${'wrong'.repeat(8)}`); await click('[data-do=saveKey]'); await says(/didn’t accept/); await shot('refused'); assert.equal(await page.evaluate(() => localStorage.getItem('room-ideas-claude-key')), null);
+      await page.fill('#key', ` ${KEY}\n`); await click('[data-do=saveKey]'); await page.waitForSelector('[data-do=askHere]'); assert.match(await text('.bar .ask'), /^Ask Claude$/); assert.equal(await page.inputValue('#wish'), 'Cozier <b>please</b>', 'what was typed is still there'); await shot('ask');
+      log('key');
+      // ---- a question, and ideas to try ----
+      const [before] = await rooms(), first = { walls: 'clay', feature: 'same', curtains: 'linen-8fa3b8', bedding: 'navy', rug: 'cream', lamps: 'globe', light: 'paper', art: 'sea', trim: 'white' }, second = { ...first, feature: 'vineblue', bedding: 'white-aabbcc' };
+      let let_go; const held = new Promise((r) => { let_go = r; });
+      reply = async (json) => { await held; return good({ reply: 'Yes. Warm <i>lamps</i> and softer cloth do most of it.', ideas: [{ name: 'Harbor dusk', why: 'Blue linen picks up the evening light from your window, and the globes keep it warm.', layout: 'same', ...parts(first) }, { name: 'Garden wall', why: 'The vines are the picture, so the rest stays quiet.', layout: 'layout2', ...parts(second) }] })(json); };
+      await click('[data-do=askHere]'); await says(/looking at your room/); await wait(300); await shot('busy'); if (name === 'phone') { await page.mouse.click(200, 20); await wait(100); assert.ok(await page.evaluate(() => document.querySelector('#sheet').open), 'a stray tap does not stop it'); }
+      let_go(); await page.waitForSelector('.answers button'); await wait(300); await shot('ideas'); assert.match(await text('#sheet'), /<i>lamps<\/i>/, 'text stays text'); assert.match(await text('#sheet'), /about 8¢/); assert.match(await text('.answers button:nth-child(2)'), /Moves the furniture too/); assert.doesNotMatch(await text('.answers button:nth-child(1)'), /Moves/);
+      log('ideas'); const q = asked[0], said = q.messages[0].content.filter((c) => c.type === 'text').map((c) => c.text).join('\n'); assert.equal(q.model, 'claude-opus-5-6'); assert.equal(q.output_config.format.type, 'json_schema'); assert.equal(q.messages[0].content.filter((c) => c.type === 'image').length, 1); assert.ok(q.messages[0].content[1].source.data.length > 5000);
+      assert.match(said, /Cozier/); assert.match(said, /layout2: /); assert.match(said, /don’t want to paint the whole room/); assert.doesNotMatch(said + q.system, /undefined|NaN|\[object/); assert.ok(!JSON.stringify(q).includes(KEY));
+      await click('.answers button:nth-child(1)'); await wait(400); let [room] = await rooms(); assert.deepEqual([room.set.walls, room.set.feature, room.set.curtains], ['cream', 'limeclay', 'linen-8fa3b8'], 'walls that stay keep their color'); assert.deepEqual(room.items, before.items); assert.match(await text('#panel'), /Blue linen picks up/); await shot('tried');
+      await click('.top [data-do=undo]'); await wait(300); [room] = await rooms(); assert.deepEqual([room.set, room.items], [before.set, before.items], 'one undo takes it back');
+      await click('[data-do=answer]'); await click('.answers button:nth-child(2)'); await wait(600); [room] = await rooms(); assert.equal(room.set.feature, 'vineblue'); assert.equal(room.set.art, 'none'); assert.notDeepEqual(room.items, before.items, 'the other layout'); await wait(800); await shot('layout');
+      assert.deepEqual(await page.evaluate(async () => { const { troubles } = await import('/src/room/plan.js'), { cannot } = await import('/src/room/moving.js'), [r] = await (await import('/src/room/keep.js')).listRooms(); return troubles(r, r.items).filter((t) => cannot(t)).length; }), 0, 'nothing in the way');
+      await click('.top [data-do=undo]'); await wait(300); [room] = await rooms(); assert.deepEqual([room.set, room.items], [before.set, before.items]);
+      log('tried');
+      // ---- the key is nowhere but in this browser's own drawer ----
+      const spread = await page.evaluate(async () => { const k = await import('/src/room/keep.js'), all = await k.listRooms(); return [JSON.stringify(all), await (await k.backup(all)).text(), await k.toLink(all[0]), location.href, document.documentElement.outerHTML].join('\n'); }); assert.ok(!spread.includes(KEY) && !spread.includes('pretendpretend'));
+      if (name === 'desktop') return; // the rest is the same on any screen
+      // ---- what can go wrong ----
+      const fail = async (r, expected, n) => { reply = r; await click('[data-do=ai]'); await click('[data-do=askHere]'); await says(expected); if (n) await shot(n); }, shut = () => click('[data-do=closeSheet]');
+      log(asked.length); await fail((json) => json(400, { error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.' } }), /credit on this Claude account is used up/, 'credit'); await shut();
+      log(asked.length); await fail((json) => json(200, { stop_reason: 'refusal', content: [], usage: {} }), /rather not/); await shut(); log(asked.length); await fail((json) => json(200, { stop_reason: 'schema_enforcement_failed', content: [], usage: {} }), /didn’t come through whole/); await shut();
+      const n = asked.length; log(asked.length); await fail((json) => json(529, { error: { type: 'overloaded_error', message: 'Overloaded' } }), /Claude is busy/); assert.equal(asked.length, n + 2, 'it tries once more by itself'); await shut();
+      log(asked.length); await fail((json, route) => route.abort(), /can’t be reached/); reply = good({ reply: 'Your rug is the right size.', ideas: [] }); await click('dialog [data-do=askHere]'); await says(/right size/); assert.equal(await page.locator('.answers').count(), 0); await shot('answer'); await shut();
+      reply = () => {}; await click('[data-do=ai]'); await click('[data-do=askHere]'); await says(/looking at your room/); await wait(500); await click('dialog [data-do=closeSheet]'); await wait(300); assert.equal(await page.evaluate(() => document.querySelector('#sheet').open), false); reply = good({ reply: 'Still here.', ideas: [] }); await click('[data-do=ai]'); await click('[data-do=askHere]'); await says(/Still here/); await shut();
+      log(asked.length); await fail((json) => json(401, { error: { message: 'invalid x-api-key' } }), /didn’t accept/); await shut();
+      // ---- taking the key out ----
+      await click('[data-do=ai]'); await click('[data-do=keySheet]'); await says(/ends in wxyz/); await shot('connected'); await click('[data-do=newKey]'); assert.ok(await page.isVisible('#key')); await shut(); await click('[data-do=ai]'); await click('[data-do=keySheet]'); await click('[data-do=removeKey]'); assert.match(await text('.bar .ask'), /^Send to Claude$/); assert.equal(await page.evaluate(() => localStorage.getItem('room-ideas-claude-key')), null);
+    } catch (e) { console.error(name, e); await shot('failed').catch(() => {}); throw e; } finally { await context.close().catch(() => {}); }
+  };
+  try {
+    const only = process.argv[2]; // one of them, to be quick
+    if (only !== 'desktop') await run('phone', { viewport: { width: 412, height: 860 }, hasTouch: true, userAgent: PHONE }); if (only !== 'phone') await run('desktop', { viewport: { width: 1000, height: 640 } });
+    assert.deepEqual(errors, []); console.log('ok: asking Claude');
+  } catch (e) { console.error(errors.join('\n')); throw e; } finally { await browser.close(); server.close(); }
+})().catch((e) => { console.error(e); process.exit(1); });

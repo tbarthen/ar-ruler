@@ -231,7 +231,7 @@ export function dress(room, set) {
 
 // ---- ideas from an AI, written as a link it can make by hand ----
 
-const ORDER = ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', 'trim'];
+export const ORDER = ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', 'trim'];
 export const writeIdea = ({ name, set }) => `${name.replace(/[^\w '&-]/g, '').trim().replace(/ /g, '_')}:${ORDER.map((k) => set[k]).join('.')}`;
 /** Reads '#ideas=Name:cream.vineblue.…/Name:…'. Leaves out what makes no sense, and keeps the rest. */
 export function readIdeas(text, now) {
@@ -244,15 +244,20 @@ export function readIdeas(text, now) {
   }).filter(Boolean);
 }
 
-/** What to ask an AI. It needs no knowledge of this app. */
-export function askText({ wish, set, about, address, keep = [], inspo = [] }) {
+/** Every choice there is, for an AI to pick from. */
+export const LISTS = ORDER.map((k) => `${k}: ${SLOTS[k].list.map((o) => `${o.id} (${o.name})`).join(', ')}`).join('\n');
+/** What the person would like, and what the room is like. `photosAt`: where the inspiration photos are; `now`: how it looks. */
+export function brief({ wish, about, keep = [], inspo = [], photosAt, now }) {
   const photos = inspo.filter((i) => i.photo), what = (i) => `for ${i.of === 'room' ? 'the whole room' : `the ${ABOUT[i.of].toLowerCase()}`}: ${{ color: 'use only its colors, not its style', feel: 'follow its look and feel (style, shapes, materials, mood), not its colors', both: 'follow both its look and feel and its colors' }[i.by]}${i.by !== 'feel' && i.palette?.length ? ` (${i.palette.join(' ')})` : ''}`;
-  const liked = inspo.length ? `Things that inspire me${photos.length ? ', with the photos numbered under the picture of my room' : ''}. Every idea should clearly follow them, in different ways:\n${photos.map((i, n) => `- Photo ${n + 1}, ${what(i)}${i.url ? `. From ${i.url}` : ''}`).concat(inspo.filter((i) => !i.photo).map((i) => (i.url && i.by !== 'color' ? `- This page, ${what(i)}: ${i.url} (if you can’t open it, say so)` : `- A color palette, ${what(i)}`))).join('\n')}\n` : '';
-  const lists = ORDER.map((k) => `${k}: ${SLOTS[k].list.map((o) => `${o.id} (${o.name})`).join(', ')}`).join('\n');
-  return `Please be my interior designer. The picture shows my bedroom in the Room Ideas app.
-What I’d like: ${wish || (inspo.length ? 'ideas that follow my inspiration' : 'fresh ideas that suit this room')}
+  const liked = inspo.length ? `Things that inspire me${photos.length ? `, with the photos numbered ${photosAt}` : ''}. Every idea should clearly follow them, in different ways:\n${photos.map((i, n) => `- Photo ${n + 1}, ${what(i)}${i.url ? `. From ${i.url}` : ''}`).concat(inspo.filter((i) => !i.photo).map((i) => (i.url && i.by !== 'color' ? `- This page, ${what(i)}: ${i.url} (if you can’t open it, say so)` : `- A color palette, ${what(i)}`))).join('\n')}\n` : '';
+  return `What I’d like: ${wish || (inspo.length ? 'ideas that follow my inspiration' : 'fresh ideas that suit this room')}
 ${liked}${about}
-${keep.length ? `These stay exactly as they are, so repeat their ids: ${keep.map((k) => SLOTS[k].name.toLowerCase()).join(', ')}.${keep.includes('walls') ? ' I don’t want to paint the whole room. Paint, wood or wallpaper on just the wall behind the bed (“feature”) is welcome.' : ''}\n` : ''}It looks like this now: ${writeIdea({ name: 'Now', set })}
+${keep.length ? `These stay exactly as they are, so repeat their ids: ${keep.map((k) => SLOTS[k].name.toLowerCase()).join(', ')}.${keep.includes('walls') ? ' I don’t want to paint the whole room. Paint, wood or wallpaper on just the wall behind the bed (“feature”) is welcome.' : ''}\n` : ''}It looks like this now: ${now}`;
+}
+/** What to ask an AI in an app of its own. It needs no knowledge of this app. */
+export function askText({ set, address, ...rest }) {
+  return `Please be my interior designer. The picture shows my bedroom in the Room Ideas app.
+${brief({ ...rest, photosAt: 'under the picture of my room', now: writeIdea({ name: 'Now', set }) })}
 
 No building work: never add, move or remove a window or door. The ideas change only what is in the lists below.
 
@@ -261,5 +266,5 @@ ${address}#ideas=First_name:${ORDER.join('.')}/Second_name:${ORDER.join('.')}
 
 Replace each word after the : with one id from its list below, in that order. Use _ for spaces in names. For any other color, add - and a hex code after an id, such as linen-a4b0b8 for curtains, or same-c9a58f for the wall behind the bed. Bedding takes up to three: cover, front pillows, back pillows. Art takes up to five.
 
-${lists}`;
+${LISTS}`;
 }

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arrange, checkRoom, fitIn, makeItem, curtainOn, footprint, keepClear, makeRoom, overlap, troubles, rugPlace, giveSize, bedSize } from '../src/room/plan.js';
 import { fitRoom, heightAbove, INCH, onLevel, onWalls, opening, steady, toRoom, toWorld, bedFrom } from '../src/room/measure.js';
-import { askText, choice, dress, LOOKS, readIdeas, SLOTS, surprise, writeIdea } from '../src/room/style.js';
+import { problem, readAnswer } from '../src/room/claude.js';
+import { askText, choice, dress, LOOKS, ORDER, readIdeas, SLOTS, surprise, writeIdea } from '../src/room/style.js';
 import { fromLink, toLink } from '../src/room/keep.js';
 import { colorName, paletteLooks, paletteOf, readPalette, tint, toLab } from '../src/room/colors.js';
 import { tipsFor } from '../src/room/tips.js';
@@ -160,4 +161,19 @@ test('real sizes fit in without moving the bed to another wall', () => {
 });
 test('a bed is measured from its foot', () => {
   assert.deepEqual(bedFrom([0, 0, 0], [1.6764, 0, 0], 0.7112, [1.7, 0, -2.1844], 1.2192), { w: 66, d: 86, h: 48, top: 28 }); assert.equal(bedSize(66), 'queen'); assert.equal(bedSize(43), 'twin');
+});
+test('Claude’s answer becomes ideas the app can show, whatever it says', () => {
+  const full = (more) => ({ name: 'Harbor', why: 'Because.', layout: 'same', ...Object.fromEntries(ORDER.map((k) => [k, { id: LOOKS[0].set[k], colors: [] }])), ...more });
+  const { reply, ideas } = readAnswer({ reply: ' Yes. ', ideas: [
+    full({ layout: 'layout2', curtains: { id: 'linen', colors: ['#8FA3B8', 'blue', '#112233'] }, bedding: { id: 'white', colors: ['aabbcc', '#ddeeff'] }, light: { id: 'none', colors: ['#112233'] }, trim: { id: 'match', colors: ['#112233'] } }),
+    full({ layout: 'layout9', feature: { id: 'vineblue', colors: [] }, art: { id: 'sea', colors: [] }, rug: { id: 'toString', colors: [] } }), { name: 'Nothing in it' }, null] }, [{ id: 'layout2', key: 'start' }]);
+  assert.equal(reply, 'Yes.'); assert.equal(ideas.length, 2); const [a, b] = ideas;
+  assert.deepEqual([a.layout, a.set.curtains, a.set.bedding, a.set.light, a.set.trim], ['start', 'linen-8fa3b8', 'white-aabbcc-ddeeff', 'none', 'match']);
+  assert.ok(!('layout' in b), 'only layouts that were offered'); assert.equal(b.set.art, 'none', 'a patterned wall is its own picture'); assert.ok(!('rug' in b.set));
+  for (const i of ideas) assert.doesNotMatch(lookCard({ ...NOW, ...LOOKS[0].set, ...i.set }), /undefined|NaN/); assert.deepEqual(readAnswer(null), { reply: '', ideas: [] });
+});
+test('what goes wrong with Claude is told apart', () => {
+  const kind = (status, message, error_code) => problem(status, { error: { message, ...(error_code ? { details: { error_code } } : {}) } }).kind;
+  assert.equal(kind(401, 'invalid x-api-key'), 'key'); assert.equal(kind(400, 'Your credit balance is too low to access the Anthropic API.'), 'credit'); assert.equal(kind(402, ''), 'credit'); assert.equal(kind(429, 'You have reached your API usage limits', 'enforced_spend_limit_reached'), 'limit');
+  assert.equal(kind(429, 'rate'), 'busy'); assert.equal(kind(529, ''), 'busy'); assert.equal(kind(400, 'bad'), 'other'); assert.equal(problem(500, null).kind, 'busy');
 });
