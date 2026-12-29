@@ -99,7 +99,7 @@ const mark = (chosen, always) => { if (always) setMain(chosen); else if (isMain(
 /** Saves to or loads from one Google account, because they asked. */
 async function withDrive(who, mode) {
   toast(mode === 'save' ? 'Saving…' : 'Loading…', 60000); let got;
-  try { got = await drive.check(who, spaces, listText, mode); } catch (e) { if (e.why === 'signin') return drive.connect(who, { todo: mode, main: isMain({ kind: 'drive', who }) }); if (e.why === 'setup' && !drive.builtIn) { setup.goTo(1); setupSheet(); } throw e; }
+  try { got = await drive.check(who, spaces, listText, mode); } catch (e) { if (e.why === 'signin') return drive.connect(who, { todo: mode, main: isMain({ kind: 'drive', who }) }); if (e.why === 'setup' && !drive.builtIn) { setup.toDrive(); setupSheet(); } throw e; }
   newer = got.newer; cloud = ''; coming = true; try { await home(); } finally { coming = false; }
   const open = Object.keys(newer), room = open.length && (await spaces()).find((r) => r.id === open[0]); $('#toast').hidden = true;
   if (room) newerSheet(room); else toast(mode === 'save' ? 'Saved to Google Drive' : got.added ? `${count(got.added)} loaded` : got.there ? 'You already have the latest' : `No rooms saved in ${who} yet`, 5000);
@@ -687,7 +687,7 @@ const actions = {
   turn: () => { const next = turned(plan.room, plan.picked); if (next) place(next); else toast('There’s no room to turn it here'); },
   saveRooms: () => placeSheet('save'), loadRooms: () => placeSheet('load'), always: () => { spotFor.always = !spotFor.always; drawPlace(); }, placeGo: () => placeGo(), placeOther: () => placeGo(true), syncNow, driveOn: () => drive.connect(main().who, { todo: 'sync' }), folderAgain: async () => { await keep.saveFolders(await spaces(), listText); await syncNow(); },
   forget: async () => { const { mode, who } = spotFor; if (isMain({ kind: 'drive', who })) setMain(null); drive.forget(who); newer = {}; cloud = ''; drawCloud(); await placeSheet(mode); toast('Signed out. Your rooms are still here and in that Google Drive', 5000); }, fileBoth: () => takeFile(takeFile.file, 'both'), fileOver: () => takeFile(takeFile.file, 'over'),
-  setupNext: () => { setup.goTo(setup.at() + 1); setupSheet(); }, setupBack: () => { setup.goTo(setup.at() - 1); setupSheet(); }, setupOpen: async () => { const text = setup.copyText(); if (text) await navigator.clipboard.writeText(text).catch(() => {}); window.open(setup.page(), '_blank', 'noopener'); setupSheet({ opened: true }); },
+  setupNext: () => { setup.goTo(setup.at() + 1); setupSheet(); }, setupBack: () => { setup.back(); setupSheet(); }, setupReuse: () => { setup.reuse(true); setupSheet(); }, setupOpen: async () => { const text = setup.copyText(); if (text) await navigator.clipboard.writeText(text).catch(() => {}); window.open(setup.page(), '_blank', 'noopener'); setupSheet({ opened: true }); },
   setupCheck: async () => { const box = $('#driveId'), id = setup.findId(box ? box.value : await navigator.clipboard.readText().catch(() => '')); if (!id) { if (!box) setupSheet({ opened: true, typing: true }); return toast(box ? 'That isn’t a Client ID. It ends in .apps.googleusercontent.com' : 'I couldn’t find the ID. Copy it on Google’s page, then paste it here', 6000); } drive.useId(id); drive.connect(''); }, copyId: async () => { await navigator.clipboard.writeText(drive.signInId()); toast('Copied'); },
   sendPicture, sendNow: async () => { const how = await keep.send({ title: 'My room', file: sendPicture.file }); if (how) { closeSheet(); if (how === 'saved') toast('Picture saved'); } }, sendRoom, sendMine, shop, closer: () => zoom(1.35), farther: () => zoom(1 / 1.35), sendList: async () => { if (await keep.send({ title: 'Shopping list', text: shop.text }) === 'copied') toast('List copied'); },
   rename: () => renameSheet(room), named: async () => { const r = renameSheet.room; r.name = $('#newName').value.trim().slice(0, 40) || r.name; await keep.saveRoom(r); closeSheet(); if (here === 'home') await home(); },
@@ -733,7 +733,7 @@ if (!await openLink()) {
   const last = waiting && (await usable().catch(() => []))[0];
   if (last) await open(last); else { await home(); if (waiting) toast('Got it. Set up your room first, then say what it’s for', 6000); }
 }
-if (back === 'setup' && !drive.builtIn) { setup.goTo(1); setupSheet(); toast('Google Drive isn’t turned on yet. Do this step, then go on', 7000); } else if (back === 'refused' || back === 'setup') toast('Google Drive wasn’t connected', 5000); else if (back) await signedIn(back).catch((e) => toast(e.message, 6000));
+if (back === 'setup' && !drive.builtIn) { setup.toDrive(); setupSheet(); toast('Google Drive isn’t turned on yet. Do this step, then go on', 7000); } else if (back === 'refused' || back === 'setup') toast('Google Drive wasn’t connected', 5000); else if (back) await signedIn(back).catch((e) => toast(e.message, 6000));
 document.documentElement.dataset.ready = '1';
 addEventListener('hashchange', () => openLink());
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

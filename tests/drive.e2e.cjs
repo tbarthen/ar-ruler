@@ -38,7 +38,11 @@ const ID = '123-abc.apps.googleusercontent.com';
   await phone.again(); await phone.click('[data-room]'); await phone.page.waitForSelector('#studio:not([hidden])'); await phone.page.waitForTimeout(2500); // its first opening settles its starting design
   await phone.again(); await phone.click('[data-do=saveRooms]'); await phone.page.waitForSelector('dialog[open] .place'); await phone.shot('save'); await phone.click('[data-do=placeGo]'); await phone.page.waitForSelector('[data-do=setupNext]'); await phone.shot('step1');
   const clip = () => phone.page.evaluate(() => navigator.clipboard.readText()), opens = async () => { const [tab] = await Promise.all([phone.page.context().waitForEvent('page'), phone.click('[data-do=setupOpen]')]); const u = tab.url(); await tab.close(); await phone.page.bringToFront(); return u; };
+  assert.equal(await phone.page.locator('[data-do=setupReuse]').count(), 0); // only for whom Google stopped
   await opens(); assert.equal(await clip(), 'Room Ideas'); await phone.shot('step1b');
+  // No more projects allowed: on with one they have, and back again.
+  await phone.click('[data-do=setupReuse]'); assert.match(await phone.text('#sheet'), /Step 1 of 3/); await phone.shot('reuse1'); await phone.click('[data-do=setupNext]'); await phone.shot('reuse2'); await phone.click('[data-do=setupNext]'); assert.match(await phone.text('#sheet'), /Step 3 of 3.*Get the ID/s); await phone.again(); await phone.click('[data-do=saveRooms]'); await phone.page.waitForSelector('dialog[open] .place'); await phone.click('[data-do=placeGo]'); await phone.page.waitForSelector('[data-do=setupCheck]'); await phone.shot('reuse3');
+  for (let i = 0; i < 3; i++) await phone.click('[data-do=setupBack]'); assert.match(await phone.text('#sheet'), /Step 1 of 5/);
   for (let i = 2; i <= 5; i++) { await phone.click('[data-do=setupNext]'); assert.match(await phone.text('#sheet'), new RegExp(`Step ${i} of 5`)); }
   await opens(); assert.equal(await clip(), base); await phone.shot('step5');
   await phone.again(); await phone.click('[data-do=saveRooms]'); await phone.page.waitForSelector('dialog[open] .place'); await phone.click('[data-do=placeGo]'); await phone.page.waitForSelector('[data-do=setupCheck]'); assert.match(await phone.text('#sheet'), /Step 5 of 5/); // it remembers where they were
