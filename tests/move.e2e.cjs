@@ -1,4 +1,4 @@
-// Moving furniture in a real browser, on a pretend phone: over the plan with its strip, and in the room itself.
+// Moving furniture in a real browser, on a pretend phone: over the plan with its strip. In the room itself: moving.e2e.cjs.
 const path = require('path'), assert = require('assert/strict');
 const { start, server, out, PHONE } = require('./phone.cjs');
 
@@ -27,17 +27,6 @@ const { start, server, out, PHONE } = require('./phone.cjs');
     await page.click('[data-do=undo]'); now = await saved(); assert.deepEqual([now.off, now.items], [[], first.items]);
     await page.click('[data-do=move]'); await page.click(tag('plant')); await page.click('[data-do=setAside]'); await page.click('[data-do=putBack]'); assert.equal(await page.locator(tag('plant')).count(), 1); await page.click('[data-do=setAside]'); await page.click('[data-do=planDone]'); now = await saved(); assert.deepEqual(now.off, ['plant']);
     await page.click('[data-do=save]'); await wait(500); await page.click('[data-do=undo]'); await page.click('[data-do=ideas]'); await page.click('[data-idea]'); now = await saved(); assert.deepEqual(now.off, ['plant'], 'a version remembers what it leaves out'); await page.click('[data-do=undo]');
-    // ---- the room itself: a drag turns the view, until something is tapped; then dragging that moves it ----
-    await wait(1200); await page.touchscreen.tap(200, 450); await page.waitForSelector('[data-do=closeSlot]'); await wait(1200); const tip = async () => { await shot('held'); return text('#tip'); };
-    assert.match(await drag([200, 400], [110, 430], tip), /same spot|drawers/); assert.match(await text('#tip'), /It went back/); now = await saved(); assert.deepEqual(now.items, first.items); assert.ok(await page.isVisible('#panel'), 'the view stayed'); await wait(900);
-    await drag([200, 400], [260, 380], tip); now = await saved(); assert.ok(now.of('bed').x < first.of('bed').x - 10 && now.of('bed').turn === 0, `${now.of('bed').x}`); await wait(900); await shot('moved');
-    await page.click('[data-do=undo]'); assert.deepEqual((await saved()).items, first.items); await wait(1200);
-    await touch('touchStart', [200, 400]); await touch('touchMove', [230, 390]); await wait(200); await touch('touchStart', [230, 390], [300, 390]); await touch('touchMove', [220, 390], [320, 390]); await touch('touchEnd'); assert.deepEqual((await saved()).items, first.items, 'two fingers look, they move nothing');
-    // ---- or by its Move button: then a tap says where it goes. Looking round in between is fine. ----
-    if (await page.isVisible('#bringBack')) await page.click('#bringBack'); await wait(700); assert.match(await text('#panel'), /Move/); await page.click('[data-do=moveIt]'); await page.waitForSelector('#panel', { state: 'hidden' }); await wait(500); assert.match(await text('#tip'), /Tap a free spot/); await shot('move-1');
-    await page.click('#bringBack'); await page.waitForSelector('#panel'); await page.waitForSelector('#studio:not(.free)'); await page.click('[data-do=moveIt]'); await page.waitForSelector('#panel', { state: 'hidden' }); await wait(500);
-    await drag([300, 150], [330, 160], tip); assert.match(await text('#bringBack'), /Cancel move/); await page.touchscreen.tap(330, 480); await wait(700); now = await saved(); await shot('move-2'); assert.notDeepEqual(now.items, first.items, 'it went there'); await page.waitForSelector('#panel'); assert.match(await text('#panel'), /Move(?! )/);
-    await page.click('[data-do=undo]'); assert.deepEqual((await saved()).items, first.items);
     assert.deepEqual(errors, []); console.log('Moving works.');
   } catch (e) { await shot('failed').catch(() => {}); console.error(e, errors); process.exitCode = 1; } finally { await browser.close(); server.close(); }
 })();

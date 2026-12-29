@@ -47,6 +47,8 @@ svg use { pointer-events: none; } button svg { width: 24px; height: 24px; fill: 
 
 #studio { position: fixed; inset: 0; background: #1c1714; display: flex; flex-direction: column; } .stage { flex: 1; min-height: 0; min-width: 0; position: relative; } #view { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; cursor: grab; } #view:active { cursor: grabbing; }
 .zoom { position: absolute; right: 12px; bottom: 34px; display: grid; gap: 8px; } #studio .zoom .round { background: #1c1714b8; color: #fff; } #plan header { position: relative; } #plan h2 { min-height: 44px; align-content: center; padding-right: 110px; } #plan .zoom { right: 0; top: 0; bottom: auto; grid-auto-flow: column; } #plan .zoom .round { box-shadow: 0 1px 6px #5a402030; }
+/* Lit while furniture can be moved. */
+#moving { position: absolute; left: 12px; bottom: 34px; display: flex; align-items: center; gap: 8px; padding: 0 18px 0 14px; border-radius: 24px; background: #1c1714b8; color: #fff; font-size: 15px; } #moving[hidden] { display: none; } #moving[aria-pressed=true] { background: #ffc46b; color: #1c1714; box-shadow: 0 0 0 3px #ffc46b55, 0 2px 14px #0006; }
 #cover { position: absolute; inset: 0; background: #1c1714; color: #f3e9da; display: grid; place-content: center; justify-items: center; gap: 18px; font-size: 20px; transition: opacity .5s; z-index: 2; } #cover i { width: 200px; height: 6px; border-radius: 3px; background: #ffffff22; overflow: hidden; } #cover b { display: block; height: 100%; width: 0; background: #ffc46b; transition: width .2s; } #cover.gone { opacity: 0; pointer-events: none; }
 .top { position: absolute; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; z-index: 3; } .top span { flex: 1; } #madeUp { display: inline-block; background: #1c1714d9; color: #fff; font-size: 13px; line-height: 1.25; padding: 7px 12px; border-radius: 14px; } #madeUp[hidden] { display: none; } .top .round { background: #1c1714b8; color: #fff; }
 #tip { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); width: max-content; max-width: 90%; background: #1c1714d9; color: #fff; padding: 9px 18px; border-radius: 22px; font-weight: 600; pointer-events: none; text-align: center; }
@@ -55,6 +57,7 @@ svg use { pointer-events: none; } button svg { width: 24px; height: 24px; fill: 
 #bringBack { display: none; }
 @media not all and (orientation: landscape) and (min-width: 640px) {
   #studio.free #panel { position: absolute; left: 0; right: 0; bottom: 0; transition: transform .28s ease; }
+  #studio.free #moving { bottom: calc(68px + env(safe-area-inset-bottom)); } /* above the tab */
   #studio.away #panel { transform: translateY(calc(100% + 4px)); visibility: hidden; transition: transform .28s ease, visibility 0s .28s; }
   #studio.free #bringBack { display: flex; align-items: center; gap: 8px; position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 110%); min-height: calc(54px + env(safe-area-inset-bottom)); padding: 0 26px env(safe-area-inset-bottom) 20px; border-radius: 22px 22px 0 0; background: var(--paper); font-size: 17px; box-shadow: 0 -2px 14px #0003; transition: transform .22s ease; touch-action: none; }
   #studio.away #bringBack { transform: translate(-50%, 0); transition-delay: .14s; }
@@ -65,7 +68,6 @@ svg use { pointer-events: none; } button svg { width: 24px; height: 24px; fill: 
 .look .new { position: absolute; } .chip { flex: none; width: 70px; padding: 0; background: none; font-size: 12px; font-weight: 500; line-height: 1.15; border-radius: 12px; display: block; vertical-align: top; align-self: flex-start; } .chip i { display: block; width: 62px; height: 62px; margin: 3px auto 6px; border-radius: 18px; border: 1px solid #00000014; position: relative; overflow: hidden; } .chip.on { font-weight: 700; } .chip.on i { outline: 3px solid var(--go); outline-offset: 2px; } .chip input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; }
 .any { background: conic-gradient(#d98b6a, #e2c27a, #a5b58f, #8fa9b9, #7b6d9a, #c98a9b, #d98b6a); }
 .bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 2px 12px 0; } .bar button { padding: 9px 2px 7px; font-size: 13px; display: grid; justify-items: center; gap: 4px; line-height: 1.1; align-content: center; }
-.bar .act { display: flex; font-size: 16px; } .bar .act.on { box-shadow: inset 0 0 0 2px var(--go); }
 .bar .ask { background: var(--go); color: #fff; }
 
 #plan { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: max(18px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); max-width: 700px; margin: auto; } #plan header p { color: var(--soft); margin-top: 4px; }
@@ -137,7 +139,7 @@ dialog:focus-visible { outline: none; } dialog [data-do=addInspo] { position: st
 .where { margin: 6px 16px 0; font-size: 15px; line-height: 1.4; flex: none; } .look .as { display: block; width: 132px; height: 91px; }
 .tips { display: flex; align-items: center; gap: 4px; margin: 0 16px; padding: 0; min-height: 44px; background: none; color: var(--go); font-size: 15px; flex: none; } .tips svg { width: 16px; height: 16px; }
 .advice { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 16px; } .advice li { display: flex; gap: 12px; } .advice svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--warm); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .advice .good svg { stroke: #3f7a58; } .advice button { display: block; margin-top: 8px; min-height: 44px; }
-.bar.pair { grid-template-columns: 3fr 2fr; } .bar.pair:has(button:only-child) { grid-template-columns: 1fr; } .bar.pair button { font-size: 14px; } .bar.pair small { color: var(--soft); font-weight: 400; font-size: 12.5px; }
+.bar.pair { grid-template-columns: 1fr; } .bar.pair button { font-size: 14px; } .bar.pair small { color: var(--soft); font-weight: 400; font-size: 12.5px; }
 @media (min-width: 900px), (orientation: landscape) and (min-width: 640px) {
   .strip[data-of="hang"] { flex: 0 1 auto !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); align-content: start; } .strip[data-of="hang"] .look { width: auto; align-content: start; } .strip[data-of="hang"] .look :is(svg, .as) { width: 100%; height: auto; aspect-ratio: 132/91; }
   .strip[data-of="hang"] .look span { font-size: 13px; padding-inline: 2px; white-space: normal; } .schemes { flex-wrap: wrap; overflow: visible; padding-top: 8px; }

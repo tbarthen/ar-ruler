@@ -244,15 +244,14 @@ test('phones are told to read every picture finely, or walls get stripes', () =>
 /** A finger that goes anywhere, also off the floor. */
 const anywhere = (r, n) => [n(-10, r.size.w + 10), n(-10, r.size.d + 10)];
 test('in 200 made-up rooms, a move that is allowed never leaves anything where it cannot be, and no piece is ever lost', async () => {
-  const { carry, judge, setAside, bringBack, turned, nearest } = await import('../src/room/moving.js'); let ok = 0, no = 0, back = 0;
+  const { carry, judge, setAside, bringBack, turned } = await import('../src/room/moving.js'); let ok = 0, no = 0, back = 0;
   for (let s = 1; s <= 200; s++) {
     const { room, n, pick } = anyRoom(s); if (!bedFits(room) || cannot(room).length) continue; room.set.art = 'sea'; room.hung = startWith(room); room.aside ??= []; const everyone = () => [...room.items, ...room.aside].map((i) => i.id).sort().join(), who = everyone(), sizes = new Map([...room.items, ...room.aside].map((i) => [i.id, i.kind === 'nightstand' ? 0 : i.w * i.d * i.h]));
     const check = (what) => { assert.equal(everyone(), who, what); assert.deepEqual(cannot(room).map((t) => t.text), [], `${what} ${told(room)}`); assert.deepEqual(brute(room), [], `${what} ${told(room)}`); for (const i of [...room.items, ...room.aside]) if (sizes.get(i.id)) assert.equal(i.w * i.d * i.h, sizes.get(i.id)); };
     for (let k = 0; k < 8; k++) {
-      const all = [...room.items, ...room.aside], i = pick(all), was = JSON.stringify(room), how = n(0, 6);
+      const all = [...room.items, ...room.aside], i = pick(all), was = JSON.stringify(room), how = n(0, 5);
       if (how < 4) { const next = carry(room, i.id, anywhere(room, n)), says = judge(room, next, i.id); assert.equal(JSON.stringify(room), was, 'only looked at'); if (says.no) { no++; continue; } ok++; Object.assign(room, next); check(`${i.kind} moved`); }
       else if (how === 4) { Object.assign(room, setAside(room, i.id)); check('aside'); const next = bringBack(room, i.id); if (next) { back++; Object.assign(room, next); check(`${i.kind} back`); } }
-      else if (how === 6) { const next = nearest(room, i.id, anywhere(room, n)); if (next) { assert.equal(judge(room, next, i.id).no, null); Object.assign(room, next); check(`${i.kind} tapped`); } }
       else if (room.items.includes(i)) { const next = turned(room, i.id); if (next) { Object.assign(room, next); check(`${i.kind} turned`); } }
     }
   }
@@ -279,11 +278,11 @@ test('pieces left out are remembered with their size, and nothing else knows of 
   assert.deepEqual(checkRoom({ ...JSON.parse(JSON.stringify(got)), aside: [{ kind: 'nonsense' }, got.items[0], { kind: 'low', w: 1e9 }] }).aside.map((i) => [i.kind, i.w]), [['low', 120]], 'nothing odd, and nothing twice');
 });
 test('a pet bed may lie in front of a closet, a dresser may not, and the app itself keeps both away from it', async () => {
-  const { judge, nearest, carry } = await import('../src/room/moving.js'), base = makeRoom({ size: { w: 170, d: 160, h: 96 }, openings: [{ kind: 'closet', wall: 2, at: 100, width: 60, bottom: 0, top: 80 }, { kind: 'door', wall: 1, at: 20, width: 32, bottom: 0, top: 80 }], things: [], set: { ...NOW, ...LOOKS[0].set } });
+  const { judge, carry } = await import('../src/room/moving.js'), base = makeRoom({ size: { w: 170, d: 160, h: 96 }, openings: [{ kind: 'closet', wall: 2, at: 100, width: 60, bottom: 0, top: 80 }, { kind: 'door', wall: 1, at: 20, width: 32, bottom: 0, top: 80 }], things: [], set: { ...NOW, ...LOOKS[0].set } });
   for (const kind of ['petbed', 'plant', 'low']) {
     const spot = fitIn(base, makeItem(kind)), room = { ...base, items: [...base.items, spot] }, says = (c) => judge(room, carry(room, spot.id, c), spot.id), shut = says([130, 146]), door = says([150, 36]);
     assert.ok(!troubles(room).some((t) => t.items.includes(spot.id) && /closet|door/.test(t.text)), kind);
-    if (kind === 'petbed') { assert.equal(shut.no, null); assert.equal(shut.tight, null); const p = nearest(room, spot.id, [130, 146]).items.at(-1); assert.ok(Math.abs(p.x - 130) < 1 && p.y > 155, 'right where it was put'); assert.equal(door.no, null); assert.match(door.tight.text, /bumps into the pet bed/); assert.equal(tidy({ ...room, ...carry(room, spot.id, [130, 146]) }), null, 'and nothing moves it away again'); }
+    if (kind === 'petbed') { assert.equal(shut.no, null); assert.equal(shut.tight, null); const p = carry(room, spot.id, [130, 146]).items.at(-1); assert.ok(Math.abs(p.x - 130) < 1 && p.y > 155, 'right where it was put'); assert.equal(door.no, null); assert.match(door.tight.text, /bumps into the pet bed/); assert.equal(tidy({ ...room, ...carry(room, spot.id, [130, 146]) }), null, 'and nothing moves it away again'); }
     else { assert.equal(shut.no?.kind, kind === 'low' ? 'door' : undefined); assert.match((shut.no ?? shut.tight).text, /in front of the closet/); assert.equal(door.no.kind, 'door'); }
   }
 });

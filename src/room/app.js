@@ -31,7 +31,7 @@ let here = 'home';
 function go(name, replace) {
   document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== name; });
   if (name !== here) history[replace ? 'replaceState' : 'pushState']({ screen: name, over: replace ? history.state?.over : here }, '', location.pathname + location.search); // `over`: what is one step back
-  here = name; scrollTo(0, 0); $('#toast').hidden = true; $('meta[name=theme-color]').content = name === 'studio' ? '#1c1714' : '#f7f0e6';
+  here = name; if (name !== 'studio') setMoving(false); scrollTo(0, 0); $('#toast').hidden = true; $('meta[name=theme-color]').content = name === 'studio' ? '#1c1714' : '#f7f0e6';
   if (name !== 'studio') studio?.stop(); if (name !== 'layouts') $('#layoutList').innerHTML = $('#layoutMore').innerHTML = '';
 }
 addEventListener('popstate', (e) => {
@@ -47,7 +47,7 @@ function leave() {
   if (to === 'layouts') showLayouts(true); else home();
 }
 /** All layouts of this room, to pick one from. */
-async function showLayouts(replace) { await keepPicture(); slot = null; moving = false; findWays(); drawLayouts(); go('layouts', replace); }
+async function showLayouts(replace) { await keepPicture(); slot = null; findWays(); drawLayouts(); go('layouts', replace); }
 function drawLayouts() {
   $('#layouts h1').textContent = room.name; $('#layoutList').innerHTML = layoutCards(); $('#layoutMore').innerHTML = room.saved.length ? `<button class="outline" data-do="ideas">My versions (${room.saved.length})</button>` : '';
 }
@@ -276,7 +276,7 @@ function useSize() {
   const r = inRoom(), i = r.items.find((q) => q.id === sizing.id), name = ITEMS[i.kind].name.toLowerCase(), got = giveSize(r, i.id, sizing.z);
   closeSheet(); const put = () => { r.items = got.items; };
   if (here === 'plan') { put(); redraw(); } else { change(put); picked = r.items.find((q) => q.id === i.id); drawPanel(); }
-  toast({ stay: `The ${name} is now its real size`, slide: `Now its real size. I moved the ${name} ${got.moved}″ so it fits`, wall: `At its real size it didn’t fit there, so the ${name} is in a new spot`, all: `Now its real size. I moved a few things so it all fits`, tight: `Now its real size. ${got.trouble}. Drag it somewhere else` }[got.how], got.how === 'stay' ? 3000 : 7000);
+  toast({ stay: `The ${name} is now its real size`, slide: `Now its real size. I moved the ${name} ${got.moved}″ so it fits`, wall: `At its real size it didn’t fit there, so the ${name} is in a new spot`, all: `Now its real size. I moved a few things so it all fits`, tight: `Now its real size. ${got.trouble}. Tap Move furniture to put it somewhere else` }[got.how], got.how === 'stay' ? 3000 : 7000);
 }
 const begin = (more = {}) => { draft = { step: 0, name: 'My bedroom', size: { w: 144, d: 144, h: 96 }, openings: [], bed: 'queen', things: ['nightstand', 'nightstand', 'low'], sizes: {}, now: { ...NOW }, keep: ['walls', 'floor', 'wood'], items: [], set: {}, ...more }; };
 function ask(name) { draft.step = ORDER.indexOf(name); drawAsk(); go('ask'); $('#askBody').scrollTop = 0; }
@@ -390,8 +390,7 @@ function surpriseMe() {
 
 function drawPanel() {
   findWays();
-  if (!piece()) moving = false; if (studio) studio.placing = moving;
-  if (studio) studio.held = piece()?.id ?? null; // what a drag moves, instead of turning the view
+  $('#moving').hidden = !room.items.length; if (!room.items.length) setMoving(false);
   $('#madeUp').hidden = room.name !== SAMPLE.name;
   const p = $('#panel'), left = Object.fromEntries([...p.querySelectorAll('.strip')].map((e) => [e.dataset.of, [e.scrollLeft, e.scrollTop]]));
   if (slot === 'hang') p.innerHTML = hangPanel();
@@ -413,7 +412,7 @@ let settling;
 function slideAway() {
   const s = $('#studio'), p = $('#panel'); if (beside.matches || s.classList.contains('away')) return;
   clearTimeout(settling); const under = p.offsetHeight - 20;
-  $('#bringBack span').textContent = moving ? 'Cancel move' : !slot ? 'Ideas' : slot === 'hang' ? 'For this wall' : picked && ['piece', 'wood'].includes(slot) ? ITEMS[picked.kind].name : SLOTS[slot].name;
+  $('#bringBack span').textContent = !slot ? 'Ideas' : slot === 'hang' ? 'For this wall' : picked && ['piece', 'wood'].includes(slot) ? ITEMS[picked.kind].name : SLOTS[slot].name;
   s.classList.add('free'); studio.slide(under, 1, studio.under ? studio.free : 0); p.offsetHeight; // laid out before it moves
   s.classList.add('away');
 }
@@ -435,11 +434,12 @@ function onTap({ slot: s, item, at }) {
   if (s === 'art' && spot) { const place = placeAt(room, spot.wall, spot.along); if (place && hungAt(room, place)?.idea) slot = 'hang'; }
   drawPanel(); bringBack();
 }
-// ---- dragging what was tapped, in the room itself ----
-let said = '', moving = false; // `moving`: the next tap says where the piece goes
-function moveIt() {
-  moving = !moving; drawPanel(); if (!moving) { $('#tip').hidden = true; return bringBack(); }
-  slideAway(); tip('Tap a free spot, or drag it there', 6000);
+// ---- moving furniture in the room itself: only while its button is lit, so that looking around never moves anything ----
+let said = '', moving = false;
+function setMoving(on) { moving = on; if (studio) studio.arranging = on; $('#moving').setAttribute('aria-pressed', on); }
+function moveFurniture() {
+  setMoving(!moving); if (!moving) { $('#tip').hidden = true; return; }
+  slideAway(); tip('Drag a piece to move it. At the edge of the screen, the room turns', 7000);
 }
 /** What a move would do, while it goes on; null once it is over. */
 function onMove(v) {
@@ -447,11 +447,10 @@ function onMove(v) {
   if (first) buzz(35); said = text; if (text) tip(text, 60000); else $('#tip').hidden = true;
 }
 /** Let go: `next` is where it all stands now, or null if it could not stand there. */
-function onMoved(next, v, tapped) {
-  said = ''; $('#tip').hidden = true; if (!next) { buzz(25, 50, 25); return tip(tapped ? 'It doesn’t fit there. Tap another spot' : `${v.no.text}. It went back`, 4000); }
-  moving = false;
+function onMoved(next, v) {
+  said = ''; $('#tip').hidden = true; if (!next) { buzz(25, 50, 25); return tip(`${v.no.text}. It went back`, 4000); }
   const lost = next.aside.find((i) => room.items.some((q) => q.id === i.id)); change(() => { Object.assign(room, next); drop(lost); });
-  const text = lost ? `No room for the ${ITEMS[lost.kind].name.toLowerCase()} there. It’s set aside under Rearrange` : v.hung[0]?.after ?? v.tight?.text; if (text) tip(text, 4000); bringBack();
+  const text = lost ? `No room for the ${ITEMS[lost.kind].name.toLowerCase()} there. It’s set aside under Rearrange` : v.hung[0]?.after ?? v.tight?.text; if (text) tip(text, 4000);
 }
 
 // ---- what to hang on the wall that was tapped ----
@@ -477,7 +476,7 @@ function whyHang() {
 // ---- tips: one quiet line in the panel of whatever was tapped. Nothing opens unless that line is. ----
 const piece = () => (slot === 'bedding' ? room.items.find((i) => i.kind === 'bed') : slot === 'piece' || slot === 'wood' ? room.items.find((i) => i.id === picked?.id) : null) ?? null;
 const about = () => (slot === 'bedding' ? null : piece()); // whose tips: tapping the bedding asks about the bedding
-const sizeBar = () => { const i = piece(); return i ? `<div class="bar pair">${room.guest ? '' : `<button data-do="realSize">${scannable && i.kind !== 'tv' ? `Measure the real ${i.kind === 'bed' ? 'bed' : 'one'}` : 'Enter its real size'}<small>${i.real ? 'Real size' : 'Now a guess'}: ${Math.round(i.w)} × ${Math.round(i.d)} × ${Math.round(i.h)}″</small></button>`}<button class="act${moving ? ' on' : ''}" data-do="moveIt">${moving ? 'Cancel move' : `${icon('move')}Move`}</button></div>` : ''; };
+const sizeBar = () => { const i = piece(); return i && !room.guest ? `<div class="bar pair"><button data-do="realSize">${scannable && i.kind !== 'tv' ? `Measure the real ${i.kind === 'bed' ? 'bed' : 'one'}` : 'Enter its real size'}<small>${i.real ? 'Real size' : 'Now a guess'}: ${Math.round(i.w)} × ${Math.round(i.d)} × ${Math.round(i.h)}″</small></button></div>` : ''; };
 const aboutWhat = () => (about() ? `this ${ITEMS[about().kind].name.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())}` : THIS[slot]);
 const tipLine = () => (tipsFor(room, slot, about()).length ? `<button class="tips" data-do="tips">Tips for ${aboutWhat()}${icon('next')}</button>` : '');
 function tipSheet() {
@@ -741,7 +740,7 @@ const zoom = (k) => (here === 'plan' ? plan.zoomBy(k) : studio?.glide(k));
 addEventListener('keydown', (e) => {
   if ($('#sheet').open || /INPUT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || !['studio', 'plan'].includes(here)) return;
   const look = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.09], ArrowDown: [0, -0.09] }[e.key];
-  if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (look && here === 'studio' && studio) studio.turnBy(look[0] / studio.zoom, look[1] / studio.zoom); else if (e.key === 'Escape' && here === 'studio' && slot) actions.closeSlot(); else if (e.key === 'Delete' && here === 'plan' && plan.picked) actions.remove(); else return;
+  if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (look && here === 'studio' && studio) studio.turnBy(look[0] / studio.zoom, look[1] / studio.zoom); else if (e.key === 'Escape' && here === 'studio' && (slot || moving)) { if (slot) actions.closeSlot(); else moveFurniture(); } else if (e.key === 'Delete' && here === 'plan' && plan.picked) actions.remove(); else return;
   e.preventDefault();
 });
 
@@ -751,7 +750,7 @@ const actions = {
   sample: async () => open(await sampleRoom(), true),
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave, undo: () => { const p = past.pop(); if (p) { Object.assign(room, JSON.parse(p)); changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); },
-  moveIt, shut: () => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') { if (on) o.shut = true; else delete o.shut; } show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }, stand: () => studio.next(), bringBack: () => { if (moving) moveIt(); else bringBack(); }, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
+  moveFurniture, shut: () => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') { if (on) o.shut = true; else delete o.shut; } show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }, stand: () => studio.next(), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
   surprise: surpriseMe,
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend,
   restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) change(() => Object.assign(room, structuredClone(room.base))); },

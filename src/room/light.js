@@ -160,6 +160,8 @@ const UP = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uAmount; out 
 void main() { vec2 t = 1. / vec2(textureSize(uA, 0)); vec3 s = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texture(uA, uv + vec2(x, y) * t).rgb * float((2 - abs(x)) * (2 - abs(y))); c = vec4(s / 16. * uAmount, 1.); }`;
 // AgX: bright lamps fade to white the way they do in a photo. After Troy Sobotka; fit by Benjamin Wrensch.
 const FINISH = `${HEAD}in vec2 uv; uniform sampler2D uA, uB, uOld; uniform float uExposure, uFade, uTime; uniform vec3 uWhite; out vec4 c;
+uniform sampler2D uMarks; uniform vec4 uMark; // what is where, and how strong and wide the outline of movable pieces is, in shares of the picture
+int piece(vec2 p) { vec4 k = texture(uMarks, p) * 255.; int o = int(k.r + .5), g = int(k.b + .5); return o == 5 || o == 8 || g > 199 ? 0 : g; } // rugs and pictures come along, but nobody drags by them
 vec3 agx(vec3 v) {
   v = mat3(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104) * v;
   v = clamp((log2(max(v, 1e-10)) + 12.47393) / 16.5, 0., 1.); vec3 x2 = v * v, x4 = x2 * x2;
@@ -172,6 +174,12 @@ void main() {
   vec2 q = uv - .5; s *= 1. - dot(q, q) * .38;
   vec3 o = agx(s);
   float g = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + uTime) * 43758.5453); o += (g - .5) / 170.;
+  if (uMark.x > 0.) {
+    int me = piece(uv); float other = 0., dark = 0.;
+    for (int i = 0; i < 10; i++) { float a = float(i) * .6283; vec2 r = vec2(cos(a), sin(a)) * uMark.yz; if (piece(uv + r * .5) != me) other += .05; if (piece(uv + r) != me) other += .05; if (piece(uv + r * 2.2) != me) dark += .1; }
+    if (other > .9) other = dark = 0.; // a pinhole between two shapes, not an outline
+    o = mix(o, o * .6, uMark.x * smoothstep(0., .5, dark) * .5); o = mix(o, vec3(1., .82, .5), uMark.x * smoothstep(.05, .4, other));
+  }
   c = vec4(o, 1.);
 }`;
 const CROSS = `${HEAD}in vec2 uv; uniform sampler2D uA; uniform float uAmount; out vec4 c; void main() { c = vec4(texture(uA, uv).rgb, uAmount); }`;
@@ -440,11 +448,19 @@ export class Painter {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.probe); gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
   }
 
+  /** Every point's object, material and group, as the view shows them. */
+  tag(to, cam, view) {
+    const gl = this.gl, s = this.scene;
+    this.onto(to); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
+    this.use('pick', VERT, PICK, { ...this.shifted, uView: view, uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uPaper: this.paper, uArt: this.art, uClip: cam.clip ?? [0, 0, 0, 1], uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
+    gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, 0);
+  }
+
   sized(w, h) {
     if (this.out?.w === w && this.out.h === h) return;
     const gl = this.gl;
-    for (const t of [this.out, this.reflection, this.all, this.one, this.floor, this.deep, ...(this.glow ?? [])]) this.drop(t);
-    this.deep = this.all = this.one = this.floor = null; this.stills = 0;
+    for (const t of [this.out, this.reflection, this.all, this.one, this.floor, this.deep, this.marks, ...(this.glow ?? [])]) this.drop(t);
+    this.deep = this.all = this.one = this.floor = this.marks = null; this.stills = 0;
     if (this.many) { gl.deleteFramebuffer(this.many.fb); this.many.rb.forEach((r) => gl.deleteRenderbuffer(r)); }
     this.out = this.target(w, h); this.reflection = this.target(w >> 1, h >> 1, 1, gl.RGBA16F, true);
     this.glow = []; for (let i = 0, a = w >> 1, b = h >> 1; i < 5 && Math.min(a, b) > 8; i++, a >>= 1, b >>= 1) this.glow.push(this.target(a, b));
@@ -455,15 +471,19 @@ export class Painter {
     this.many = { fb, rb, w, h };
   }
 
-  /** Draws the room as seen by `cam`: { eye, dir, up, fov (of the longer side's opposite, vertical), aspect }. */
-  render(cam, { pick = -1, picked = 0, exposure = 1 } = {}) {
+  /** Draws the room as seen by `cam`: { eye, dir, up, fov (of the longer side's opposite, vertical), aspect }. `outline`: how wide a line goes round what can be moved, in dots. */
+  render(cam, { pick = -1, picked = 0, exposure = 1, outline = 0 } = {}) {
     const gl = this.gl, s = this.scene; if (!s || this.lost || !this.rounds) return false;
     const w = this.canvas.width, h = this.canvas.height; this.sized(w, h);
     const view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift);
     const mirror = this.mirrored(view, cam);
     this.onto(this.many); this.paint(view, cam.eye, { screen: [w, h], mirror, pick, picked, clip: cam.clip, open: cam.open, hide: cam.hide });
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.many.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.out.fb); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    this.stills = 0; this.finish(exposure);
+    if (outline) {
+      if (!this.marks) { this.marks = this.target(w, h, 1, gl.RGBA8, true); gl.bindTexture(gl.TEXTURE_2D, this.marks.tex[0]); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); }
+      this.tag(this.marks, cam, view);
+    }
+    this.stills = 0; this.finish(exposure, outline);
     return true;
   }
   /** What the mirror on the wall shows. */
@@ -477,7 +497,7 @@ export class Painter {
    * One more picture for a view that has stopped moving, on top of the ones before: with smooth edges, true reflections in the floor,
    * and shade where things touch. Call after render() with the same `cam`.
    */
-  still(cam, { exposure = 1 } = {}) {
+  still(cam, { exposure = 1, outline = 0 } = {}) {
     const gl = this.gl, s = this.scene, w = this.canvas.width, h = this.canvas.height; if (!s || this.lost || !this.out) return;
     const view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift), rare = 0.35 / this.mean * (s.key ?? 0.22), lens = 0.5 / Math.tan(cam.fov * Math.PI / 360);
     if (!this.stills) {
@@ -496,17 +516,23 @@ export class Painter {
     this.onto(this.one); this.paint(now, cam.eye, { screen: [w, h], mirror, clip: cam.clip, open: cam.open, hide: cam.hide, still: n, lens });
     this.onto(this.all); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); this.use('gather', FULL, GATHER, { uA: this.one.tex[0], uAmount: 1 / (n + 2), uFirst: rare }); this.full(); gl.disable(gl.BLEND);
     this.onto(this.out); this.use('gathered', FULL, GATHERED, { uA: this.all.tex[0], uFirst: rare }); this.full();
-    this.finish(exposure);
+    this.finish(exposure, outline);
   }
   /** Adds the glow round lamps, and turns light into colours for the screen. */
-  finish(exposure) {
+  finish(exposure, outline = 0) {
     const gl = this.gl, s = this.scene;
     let from = this.out;
     this.glow.forEach((g, i) => { this.onto(g); this.use('down', FULL, DOWN, { uA: from.tex[0], uFirst: i ? 0 : 0.05 / this.mean }); this.full(); from = g; });
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = this.glow.length - 1; i > 0; i--) { this.onto(this.glow[i - 1]); this.use('up', FULL, UP, { uA: this.glow[i].tex[0], uAmount: 0.75 }); this.full(); }
     gl.disable(gl.BLEND);
-    this.onto(null); this.use('finish', FULL, FINISH, { uA: this.out.tex[0], uB: this.glow[0].tex[0], uExposure: (s.key ?? 0.22) * exposure / this.mean, uWhite: this.white, uTime: 0 }); this.full();
+    this.onto(null); this.use('finish', FULL, FINISH, { uA: this.out.tex[0], uB: this.glow[0].tex[0], uExposure: (s.key ?? 0.22) * exposure / this.mean, uWhite: this.white, uTime: 0, uMarks: (this.marks ?? this.pickTo).tex[0], uMark: [outline && this.marks ? 0.9 : 0, outline / this.canvas.width, outline / this.canvas.height, 0] }); this.full();
+  }
+
+  /** The same from the outlines last drawn, without drawing anything: quick enough to follow a mouse. */
+  marked(x, y) {
+    if (!this.marks) return { object: 0, group: 0 }; const gl = this.gl, { fb, w, h } = this.marks, d = new Uint8Array(4), on = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v * n)));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.readPixels(on(x, w), on(1 - y, h), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); return { object: d[0], group: d[2] };
   }
 
   /** What is at a point of the screen (0..1 from the top left): { object, material }. */
@@ -514,9 +540,7 @@ export class Painter {
     const gl = this.gl, s = this.scene; if (!s) return { object: 0, material: 0 };
     const w = this.canvas.width, h = this.canvas.height, view = camera(cam.eye, cam.dir, cam.up ?? [0, 0, 1], cam.fov, w / h, cam.near, cam.shift);
     const zoom = [w, 0, 0, 0, 0, h, 0, 0, 0, 0, 1, 0, -(x * 2 - 1) * w, -(1 - y * 2) * h, 0, 1];
-    this.onto(this.pickTo); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(s.vao);
-    this.use('pick', VERT, PICK, { ...this.shifted, uView: times(zoom, view), uMats: this.mats, uPatterns: this.patterns, uScans: this.scans, uPaper: this.paper, uArt: this.art, uClip: cam.clip ?? [0, 0, 0, 1], uFromEye: cam.eye, uSize: s.size, uOpen: cam.open ? 1 : 0, uHide: cam.hide ?? 0 });
-    gl.drawElements(gl.TRIANGLES, s.count, gl.UNSIGNED_INT, 0);
+    this.tag(this.pickTo, cam, times(zoom, view));
     const d = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, d);
     return { object: d[0], material: d[1], group: d[2] };
   }
