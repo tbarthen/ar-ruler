@@ -1,5 +1,5 @@
 // Room Ideas: the screens and what the buttons do.
-import { arrange, BEDS, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight, atExit, mainOf, spotOf, troubles, wayOut } from './plan.js';
+import { arrange, BEDS, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight, atExit, mainOf, spotOf, troubles, wayOut, trimOf } from './plan.js';
 import { ABOUT, askText, choice, dress, LIKED, LOOKS, readIdeas, SLOTS, surprise, COVERS, coverAs, coverColors } from './style.js';
 import { lookCard, planCard, swatch, wallCard, coverCard } from './swatch.js';
 import { apart, findLayouts, keepsPins, namesOf, pieces, wallNames } from './layouts.js';
@@ -14,6 +14,7 @@ import { THIS, tipsFor } from './tips.js';
 import { shopping } from './shopping.js';
 import { bringBack as putBack, buzz, cannot, carry, middle, setAside, turned } from './moving.js';
 import { canScan, scan } from './scan.js';
+import { bareWalls, inches, setBare, setTrim, sits, wallBehind } from './walls.js';
 
 const $ = (q, root = document) => root.querySelector(q);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -286,6 +287,30 @@ function useSize() {
   if (here === 'plan') { put(); redraw(); } else { change(() => { put(); repin(); }); picked = r.items.find((q) => q.id === i.id); drawPanel(); }
   toast({ stay: `The ${name} is now its real size`, slide: `Now its real size. I moved the ${name} ${got.moved}″ so it fits`, wall: `At its real size it didn’t fit there, so the ${name} is in a new spot`, all: `Now its real size. I moved a few things so it all fits`, tight: `Now its real size. ${got.trouble}. Tap Move furniture to put it somewhere else` }[got.how], got.how === 'stay' ? 3000 : 7000);
 }
+// ---- the bare wall beside a door and the trim round it: guesses until someone holds a tape to them ----
+let baring = null; // { wall, n, size, trim, item }
+const nextTo = (o) => (o ? `the ${o.kind === 'blocked' ? 'unused door' : o.kind}` : 'the corner');
+const bareName = ({ left: a, right: b }) => (a && b && a.kind === b.kind ? `between the two ${a.kind === 'blocked' ? 'unused door' : a.kind}s` : `between ${nextTo(a)} and ${nextTo(b)}`);
+/** `b`: a stretch of wall, or null for the trim alone. `item`: the piece that stands there. */
+function bareSheet(b, item) {
+  baring = { wall: b?.wall, n: b?.n ?? null, size: Math.round((b?.size ?? 0) * 2) / 2, trim: Math.round(trimOf(inRoom()) * 4) / 4, item: item?.id }; drawBare();
+}
+function drawBare() {
+  const r = inRoom(), { wall, n, size, trim } = baring, b = n === null ? null : bareWalls(r, wall)[n], i = r.items.find((q) => q.id === baring.item);
+  sheet(`<h2>${b ? `Wall ${bareName(b)}` : 'Trim'}</h2><p>${b ? 'Measure the bare wall, from trim to trim. Above the furniture is easiest. ' : ''}Trim is the flat board around a door or window.</p><div>${b ? counter('bare.size', 'Bare wall', inches(size), { wide: true }) : ''}${counter('bare.trim', 'Width of the trim', inches(trim), { wide: true })}</div>${b && i ? `<p class="sits">Your ${inches(i.w)} ${ITEMS[i.kind].name.toLowerCase()} ${sits(i.w, { ...b, size }, trim)}.</p>` : ''}<button class="primary" data-do="useBare">Use ${b ? 'these' : 'this'}</button>`);
+}
+function useBare() {
+  const r = inRoom(), { wall, n, size, trim } = baring, sized = setTrim(r, trim), next = n === null ? sized : setBare(sized, wall, n, size), was = [0, 1, 2, 3].map((k) => bareWalls(r, k)), now = [0, 1, 2, 3].map((k) => bareWalls(next, k));
+  const off = (n !== null && now[wall][n].size < size - 0.3) || was.some((l, k) => l.some((b, m) => b.sure && !(k === wall && m === n) && Math.abs(now[k][m].size - b.size) > 0.3)), t = tidy({ ...r, openings: next.openings, casing: next.casing }); closeSheet();
+  const put = () => { r.openings = next.openings; r.casing = next.casing; if (t) r.items = t.items; };
+  if (here === 'plan') { put(); redraw(); } else {
+    past.push(JSON.stringify({ ...JSON.parse(snapshot()), openings: room.openings, casing: room.casing ?? null })); put(); repin(); picked = room.items.find((q) => q.id === picked?.id) ?? picked; changed();
+  }
+  toast(off ? 'These sizes don’t add up along the wall. Check the door widths and the room’s size too' : t?.moved ? `The room now matches. I moved the ${t.moved} so everything fits` : 'The room now matches', off || t?.moved ? 7000 : 3000);
+}
+/** Beside a door a few inches show. While they are a guess, the panel of what stands there says so. */
+const bareLine = () => { const i = room.guest || slot === 'bedding' ? null : piece(), b = i && wallBehind(room, i); return b && !b.sure ? `<button class="tips" data-do="bare">The wall here is a guess: ${inches(b.size)}. Set the real size${icon('next')}</button>` : slot === 'trim' && !room.guest && room.openings.length ? `<button class="tips" data-do="trimSize">Trim width: ${inches(trimOf(room))}${room.casing ? '' : ', a guess'}${icon('next')}</button>` : ''; };
+
 const begin = (more = {}) => { draft = { step: 0, name: 'My bedroom', size: { w: 144, d: 144, h: 96 }, openings: [], bed: 'queen', things: ['nightstand', 'nightstand', 'low'], sizes: {}, now: { ...NOW }, keep: ['walls', 'floor', 'wood'], items: [], set: {}, ...more }; };
 function ask(name) { draft.step = ORDER.indexOf(name); drawAsk(); go('ask'); $('#askBody').scrollTop = 0; }
 function drawAsk() {
@@ -447,10 +472,10 @@ function drawPanel() {
   const p = $('#panel'), left = Object.fromEntries([...p.querySelectorAll('.strip')].map((e) => [e.dataset.of, [e.scrollLeft, e.scrollTop]]));
   if (slot === 'hang') p.innerHTML = hangPanel();
   else if (slot === 'piece') {
-    p.innerHTML = `<div class="head"><div><h3>${esc(ITEMS[picked.kind].name)}</h3></div><button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${tipLine()}${sizeBar()}`;
+    p.innerHTML = `<div class="head"><div><h3>${esc(ITEMS[picked.kind].name)}</h3></div><button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${bareLine()}${tipLine()}${sizeBar()}`;
   } else if (slot) {
     const s = SLOTS[slot], stay = room.keep.includes(slot);
-    p.innerHTML = `<div class="head"><div><h3>${slot === 'wood' && picked ? esc(ITEMS[picked.kind].name) : slot === 'curtains' ? 'Window wall' : s.name}</h3><small>${stay ? 'Stays like this in every idea' : esc(choice(slot, room.set[slot]).name)}</small></div>${switcher(slot, stay, slot === 'walls' ? 'Don’t repaint' : 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${slot === 'curtains' && !stay ? coverPanel(room.set.curtains) : `<div class="strip wrap" data-of="${slot}">${!room.guest && !stay && ABOUT[slot] ? `<button class="chip" data-inspire="${slot}"><i class="photo">${icon('photo')}</i>From a photo</button>` : ''}${chips(slot, room.set[slot])}</div>`}${onWallLine()}${tipLine()}${sizeBar()}`;
+    p.innerHTML = `<div class="head"><div><h3>${slot === 'wood' && picked ? esc(ITEMS[picked.kind].name) : slot === 'curtains' ? 'Window wall' : s.name}</h3><small>${stay ? 'Stays like this in every idea' : esc(choice(slot, room.set[slot]).name)}</small></div>${switcher(slot, stay, slot === 'walls' ? 'Don’t repaint' : 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${slot === 'curtains' && !stay ? coverPanel(room.set.curtains) : `<div class="strip wrap" data-of="${slot}">${!room.guest && !stay && ABOUT[slot] ? `<button class="chip" data-inspire="${slot}"><i class="photo">${icon('photo')}</i>From a photo</button>` : ''}${chips(slot, room.set[slot])}</div>`}${onWallLine()}${bareLine()}${tipLine()}${sizeBar()}`;
   } else {
     const both = !room.guest && room.items.length, plans = both && tab === 'layouts', tabs = `<div class="tabs" role="tablist">${[['layouts', 'Layouts'], ['colors', 'Colors for it']].map(([k, n]) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${n}</button>`).join('')}</div>`;
     p.innerHTML = `<div class="head">${both ? tabs : `<h3>${room.guest ? 'Pick what you love' : 'Try a look'}</h3>`}${plans ? '' : switcher('walls', room.keep.includes('walls'), both ? 'Don’t repaint' : 'Don’t repaint the room')}</div>${plans ? `<div class="strip" data-of="layouts">${layoutCards()}</div>${pinLine()}${tightLine()}` : `<div class="strip" data-of="looks">${sets().map((l) => `<button class="look${same(l.set, room.set) ? ' on' : ''}" data-look="${l.key}">${lookCard(l.set)}<span>${esc(l.name)}</span></button>`).join('')}</div>`}
@@ -568,7 +593,7 @@ function tools() {
   const r = plan.room, item = r.items.find((i) => i.id === plan.picked), o = r.openings.find((q) => q.id === plan.picked), off = r.aside?.find((i) => i.id === plan.picked), t = $('#tools');
   if (off) { t.innerHTML = `<div class="two"><button class="act" data-do="putBack">${icon('up')}Put it back</button><button class="act" data-do="bin">${icon('bin')}Delete</button></div>`; return; }
   if (item) t.innerHTML = `${item.kind === 'bed' ? `<div class="two">${Object.entries(BEDS).map(([k, b]) => `<button data-bedsize="${k}" class="${item.bed === k ? 'on' : ''}">${b.name}</button>`).join('')}</div>` : `<div class="two">${counter('item.w', 'Wide', `${Math.round(item.w)}″`)}${counter('item.d', 'Deep', `${Math.round(item.d)}″`)}</div>`}<div class="two">${scannable && item.kind !== 'tv' ? `<button data-measure="${item.kind}">Measure</button>` : ''}<button class="act" data-do="turn">${icon('turn')}Turn</button><button data-do="setAside">Set aside</button></div>`;
-  else if (o) t.innerHTML = `${['door', 'blocked'].includes(o.kind) ? useDoor(o, r) : ''}<div class="two">${Object.entries(OPENINGS).filter(([k]) => !['door', 'blocked'].includes(o.kind) || ['closet', 'window'].includes(k)).map(([k]) => `<button data-kind="${k}" class="${(o.shut ? 'blocked' : o.kind) === k ? 'on' : ''}">${{ door: 'Door', closet: 'Closet', window: 'Window', blocked: o.kind === 'window' ? 'Always covered' : 'Never used' }[k]}</button>`).join('')}</div><div class="two">${counter('open.width', 'Wide', `${Math.round(o.width)}″`)}<button class="act" data-do="remove">${icon('bin')}Remove</button></div>`;
+  else if (o) t.innerHTML = `${['door', 'blocked'].includes(o.kind) ? useDoor(o, r) : ''}<div class="two">${Object.entries(OPENINGS).filter(([k]) => !['door', 'blocked'].includes(o.kind) || ['closet', 'window'].includes(k)).map(([k]) => `<button data-kind="${k}" class="${(o.shut ? 'blocked' : o.kind) === k ? 'on' : ''}">${{ door: 'Door', closet: 'Closet', window: 'Window', blocked: o.kind === 'window' ? 'Always covered' : 'Never used' }[k]}</button>`).join('')}</div><div class="two">${counter('open.width', 'Wide', `${Math.round(o.width)}″`)}<button class="act" data-do="remove">${icon('bin')}Remove</button></div><div class="two">${bareWalls(r, o.wall).filter((b) => b.left === o || b.right === o).map((b) => { const q = b.left === o ? b.right : b.left; return `<button data-bare="${b.wall}.${b.n}">${b.sure ? '' : '≈ '}${inches(b.size)}<small>of wall to ${nextTo(q)}</small></button>`; }).join('')}</div>`;
   else t.innerHTML = `<div class="two">${r.items.length ? `<button class="act" data-do="layout">${icon('dice')}Try another layout</button>` : ''}<button data-do="add">+ Add something</button></div>`;
 }
 const redraw = () => { plan.draw(); status(); tools(); };
@@ -576,7 +601,7 @@ function finishPlan() {
   const { done } = plan; plan.done = null; plan.picked = null; done?.();
 }
 function moveThings() {
-  const before = snapshot(), all = () => JSON.stringify([room.items, room.openings, room.size, room.aside ?? []]), start = all();
+  const before = snapshot(), all = () => JSON.stringify([room.items, room.openings, room.size, room.casing ?? null, room.aside ?? []]), start = all();
   planScreen({ title: 'Rearrange', text: 'Drag anything. What stays in the strip is left out of the room. ≈ is a guess.', room, aside: true, button: 'Done', done: () => {
     if (start !== all()) { past.push(before); room.edited = Date.now(); const t = tidy(room); if (t) { room.items = t.items; if (t.moved) toastSoon = `I moved the ${t.moved} so everything fits`; } }
     repin(); go('studio', true); slot = null; show(start === all()); drawPanel(); keep.saveRoom(room).catch(() => {}); if (toastSoon) toast(toastSoon, 7000); toastSoon = '';
@@ -615,6 +640,7 @@ function step(key, by) {
   const [group, k, side] = key.split('.');
   if (group === 'piece') { const z = draft.sizes[k] ??= { w: ITEMS[k].w, d: ITEMS[k].d, h: ITEMS[k].h }; z[side] = Math.max(side === 'd' ? 2 : side === 'h' ? 4 : 6, Math.min(96, z[side] + by)); z.real = true; return drawAsk(); }
   if (group === 'real') { const [lo, hi] = LIMITS[k]; sizing.z[k] = Math.max(lo, Math.min(hi, sizing.z[k] + by)); return realSheet(); }
+  if (group === 'bare') { baring[k] = k === 'trim' ? Math.max(0.5, Math.min(8, baring.trim + by / 4)) : Math.max(0, Math.min(240, baring.size + by / 2)); return drawBare(); }
   if (group === 'thing') { if (by > 0) { if (draft.things.filter((t) => t === k).length < 4) draft.things.push(k); } else { const i = draft.things.lastIndexOf(k); if (i >= 0) draft.things.splice(i, 1); } return drawAsk(); }
   if (group === 'size' || group === 'room') { const s = (group === 'size' ? draft : plan.room).size, [lo, hi] = k === 'h' ? [80, 168] : STEP.size; s[k] = Math.max(lo, Math.min(hi, Math.round(s[k] + by))); if (group === 'size') { draft.openings.forEach(() => {}); resize(draft); return drawAsk(); } resize(plan.room); redraw(); return sizeSheet(); }
   const r = plan.room, thing = group === 'item' ? r.items.find((i) => i.id === plan.picked) : r.openings.find((o) => o.id === plan.picked); if (!thing) return;
@@ -857,6 +883,7 @@ const actions = {
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend, askHere, answer: answerSheet, keySheet: () => keySheet(), newKey: () => { keySheet(' '); $('#sheet .oops').remove(); }, saveKey, removeKey: () => { claude.removeKey(); drawPanel(); closeSheet(); toast('Key removed from this browser'); },
   pin: pinSheet, unpin: () => change(() => { room.pins = []; }), allPlans: () => { spotSeen = null; drawPanel(); }, restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) change(() => { Object.assign(room, structuredClone(room.base)); loosen(); }); },
   hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
+  bare: () => { const i = piece(); bareSheet(wallBehind(room, i), i); }, trimSize: () => bareSheet(null), useBare,
   tips: tipSheet, realSize, again, useSize, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, remove: () => { const r = plan.room; if (r.items.some((i) => i.id === plan.picked)) return actions.setAside(); if (r.aside?.some((i) => i.id === plan.picked)) return actions.bin(); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
   setAside: () => place(setAside(plan.room, plan.picked)), putBack: () => { const next = putBack(plan.room, plan.picked); if (next) place(next); else toast('There’s no free spot for it. Move something first'); }, bin: () => place({ aside: plan.room.aside.filter((i) => i.id !== plan.picked) }),
@@ -874,6 +901,7 @@ document.addEventListener('click', async (e) => {
     else if (d.place) { const [kind, who] = d.place.split('|'); Object.assign(spotFor, { kind, who, always: isMain({ kind, who }) || !main() }); drawPlace(); } else if (d.gone) await goneGo(d.gone); else if (d.compare) await compareSheet(d.compare); else if (d.pick) { const p = picking.rooms[d.pick], at = $('#sheet').scrollTop; p.on = !p.on; drawPicking(); $('#sheet').scrollTop = at; $(`[data-pick="${d.pick}"]`).focus({ preventScroll: true }); } else if (d.rename) renameSheet((await keep.listRooms()).find((r) => r.id === d.rename)); else if (d.delete) { const id = esc(d.delete), all = await spaces(), r = all.find((q) => q.id === d.delete), twin = r && all.some((q) => q !== r && sameName(q, r)); sheet(`<h2>Delete this room?</h2><p>${twin ? `${esc(r.name)}, ${feet(r.size.w)} × ${feet(r.size.d)}. ` : ''}${twin && r.saved.length ? `Its ${some(r.saved.length, 'saved version')} ${r.saved.length === 1 ? 'goes' : 'go'} too.` : 'Its saved ideas go too.'}${twin ? ` Your other ${esc(r.name)} stays.` : ''}</p>${main()?.kind === 'drive' && drive.has(main().who, d.delete) ? `<button class="primary" data-really="${id}">Only from this device</button><button class="outline" data-really="${id}" data-everywhere="1">Here and in Google Drive</button>` : `<button class="primary" data-really="${id}">Delete it</button>`}`); } else if (d.really) { drive.removed(d.really, d.everywhere ? main()?.who : ''); delete newer[d.really]; gone.ids = gone.ids.filter((i) => i !== d.really); await keep.deleteRoom((await keep.listRooms()).find((r) => r.id === d.really)); closeSheet(); await home(); }
     else if (d.hang) hang(d.hang); else if (d.scheme) hang(hungAt(room, placeAt(room, spot.wall, spot.along)).idea.id, d.scheme); else if (d.pin) pin(d.pin); else if (d.layout) { const back = here === 'layouts'; enter(); if (d.plan !== undefined) spotSeen = +d.plan; if (back && d.layout === room.layout) { show(); drawPanel(); } else if (d.layout === room.layout) drawPanel(); else useLayout(d.layout); } else if (d.tab) { tab = d.tab; drawPanel(); } else if (d.look) tryLook(sets().find((q) => q.key === d.look)); else if (d.cover) choose('curtains', coverAs(room.set.curtains, d.cover)); else if (d.choice) choose(d.slot, d.choice); else if (d.keep) toggleKeep(d.keep);
     else if (d.less) step(d.less, -1); else if (d.more) step(d.more, 1); else if (d.name) nameIt(d.name); else if (d.bed) { draft.bed = d.bed === 'none' ? null : d.bed; drawAsk(); } else if (d.measure) await measurePiece(d.measure); else if (d.type) { draft.typing = draft.typing === d.type ? null : d.type; if (draft.typing) draft.sizes[d.type] ??= { w: ITEMS[d.type].w, d: ITEMS[d.type].d, h: ITEMS[d.type].h }; drawAsk(); } else if (d.bedsize) { const i = plan.room.items.find((q) => q.id === plan.picked); Object.assign(i, { bed: d.bedsize, w: BEDS[d.bedsize].w + 6, d: BEDS[d.bedsize].l + 6 }); place(carry(plan.room, i.id, middle(i))); }
+    else if (d.bare) { const [w, n] = d.bare.split('.').map(Number), b = bareWalls(plan.room, w)[n], i = plan.room.items.find((q) => { const s = wallBehind(plan.room, q); return s?.wall === w && s.n === n; }); bareSheet(b, i); }
     else if (d.kind) { const o = plan.room.openings.find((q) => q.id === plan.picked); delete o.shut; if (o.kind === 'window' && d.kind === 'blocked') { o.shut = true; return redraw(); } // still a window, just always covered
       o.kind = d.kind; if (d.kind === 'window' && !o.bottom) o.bottom = 36; if (d.kind !== 'window') { o.bottom = 0; o.top = Math.max(o.top, 78); } redraw(); }
     else if (d.add) addItem(d.add); else if (d.hole) addHole(d.hole); else if (d.word) { const w = $('#wish'); w.value = w.value.trim() ? `${w.value.trim()}, ${d.word.toLowerCase()}` : d.word; }

@@ -1,7 +1,7 @@
 // What to hang on a stretch of wall: which kinds of thing suit it, how large, how high and in which colors.
 // All of it is worked out from the room each time. The room only remembers what was picked and about where,
 // so what hangs there follows when furniture moves or the colors change.
-import { curtainOn, curtains, feet, footprint, horizontal, ITEMS, wallLength } from './plan.js';
+import { curtainOn, curtains, feet, footprint, horizontal, ITEMS, trimOf, wallLength } from './plan.js';
 import { apart, chroma, colorName, fromLab, toLab } from './colors.js';
 import { choice } from './style.js';
 
@@ -14,7 +14,7 @@ const along = (f, wall) => (horizontal(wall) ? [f.x0, f.x1] : [f.y0, f.y1]), off
 /** Parts of a wall with nothing in the way from floor to ceiling: [from, to]. */
 function stretches(room, wall, high = 50) { // `high`: how tall a thing may be and still have something hang over it
   const L = wallLength(room, wall), c = curtainOn(room, wall), own = (f) => along(f, wall), off = (f) => offWall(room, f, wall);
-  const cut = [[-9, 2], [L - 2, L + 9], ...(c ? [[c.from, c.to]] : []), ...room.openings.filter((o) => o.wall === wall).map((o) => [o.at - 4, o.at + o.width + 4]),
+  const cut = [[-9, 2], [L - 2, L + 9], ...(c ? [[c.from, c.to]] : []), ...room.openings.filter((o) => o.wall === wall).map((o) => [o.at - trimOf(room) - 1.4, o.at + o.width + trimOf(room) + 1.4]),
     ...curtains(room).filter((q) => q.wall !== wall && off(q) < 4).map(own),
     ...room.items.filter((i) => (i.kind === 'tv' && i.turn === wall) || (i.kind !== 'tv' && i.h > (['lamp', 'plant'].includes(i.kind) ? Math.min(50, high) : high) && off(footprint(i)) < 14)).map((i) => own(footprint(i))).map(([a, b]) => [a - 2, b + 2])];
   let free = [[0, L]]; for (const [a, b] of cut) free = free.flatMap(([p, q]) => (b <= p || a >= q ? [[p, q]] : [[p, a], [b, q]])).filter(([p, q]) => q - p >= 14);

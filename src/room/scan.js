@@ -11,7 +11,7 @@ const STEPS = {
   corners: ['Now the four corners', 'Stand near the middle of the room. Mark each corner up at the ceiling, turning to the right.', pic(`${ROOM}${ring(70, 32)}${ring(130, 32)}<path d="M82 60q18 10 36 0m-9-3 9 3-5 8" stroke="#ffc46b"/>`)],
   piece: ['', 'Stand back so you can see all of it. Mark four corners, one at a time, as it asks.', pic(`<path d="M50 40 90 22h70l-34 18zM50 40v66h76V40M126 106l34-20V22M50 62h76M50 84h76" opacity=".7"/>${ring(50, 106)}${ring(126, 106)}${ring(126, 40)}${ring(160, 22)}`)],
   bed: ['Now the bed', 'Stand at its foot. Mark two corners on the floor, the top of the bedding, then the headboard, one at a time as it asks.', pic(`<path d="M46 58 92 34h62l-28 24zM46 58v46h80V58M126 104l28-24V34M92 34V12h62v22" opacity=".7"/>${ring(46, 104)}${ring(126, 104)}${ring(126, 58)}${ring(154, 12)}`)],
-  things: ['Doors and windows', 'Pick what it is, then mark two of its corners. Skip any you don’t care about.', pic(`${ROOM}<rect x="84" y="50" width="22" height="44"/>${ring(84, 50)}${ring(106, 50)}`)],
+  things: ['Doors and windows', 'Pick what it is, then mark two of its corners, inside the trim. Skip any you don’t care about.', pic(`${ROOM}<rect x="84" y="50" width="22" height="44"/>${ring(84, 50)}${ring(106, 50)}`)],
 };
 
 export const canScan = async () => { try { return !!(await navigator.xr?.isSessionSupported('immersive-ar')); } catch { return false; } };
@@ -37,7 +37,7 @@ export function scan(root, piece) {
       if (stage === 'piece') return say(['Front left corner, at the floor', 'Front right corner, at the floor', 'Straight up, its top edge', high() ? 'Back right corner, at the floor' : 'Back right corner, on top'][marks.length]);
       if (stage === 'corners') return say(`Ceiling corner ${corners.length + 1} of 4`);
       if (picking) return say(openings.length ? `${openings.length} marked. Any more?` : 'What do you want to mark?');
-      return say(first ? (kind === 'window' ? 'Its bottom right corner' : 'Its top right corner') : 'Its top left corner');
+      return say(first ? (kind === 'window' ? 'Bottom right corner, inside the trim' : 'Top right corner, inside the trim') : 'Top left corner, inside the trim');
     };
 
     const high = () => marks.length > 2 && !overTop(rays.at(-1)?.from[1] ?? 0, floor, marks[2]);

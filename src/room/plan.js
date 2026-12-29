@@ -24,6 +24,8 @@ export const ITEMS = {
 };
 export const OPENINGS = { door: 'Door', closet: 'Closet', window: 'Window', blocked: 'Door never used' };
 export const WALK = 24; // inches a person needs to pass
+export const TRIM = 2.6; // the boards round doors and windows, until someone measures theirs
+export const trimOf = (room) => room.casing ?? TRIM;
 export const CURTAIN = 7; // how far curtains stand off the wall
 const PASS = 18, TV_LOW = 38; // the narrowest way a person gets through; how high a TV on the wall starts
 
@@ -77,7 +79,7 @@ export const daylight = (room) => room.openings.some((o) => o.kind === 'window' 
 export function curtainOn(room, wall) {
   const here = room.openings.filter((o) => o.wall === wall), windows = here.filter((o) => o.kind === 'window');
   if (!windows.length) return null;
-  const stops = here.filter((o) => o.kind === 'door' || o.kind === 'closet').map((o) => [o.at - 3, o.at + o.width + 3]);
+  const stops = here.filter((o) => o.kind === 'door' || o.kind === 'closet').map((o) => [o.at - trimOf(room) - 0.4, o.at + o.width + trimOf(room) + 0.4]);
   let from = 1, to = wallLength(room, wall) - 1; const at = windows[0].at + windows[0].width / 2;
   for (const [a, b] of stops) { if (b <= at) from = Math.max(from, b); else if (a >= at) to = Math.min(to, a); }
   return { from, to };
@@ -517,8 +519,9 @@ export function checkRoom(r) {
   const room = { v: 1, id: text(r.id, newId()), name: text(r.name, 'My room'), size, set: {}, day: !!r.day, saved: [], edited: n(r.edited, 0, 1e14, 0), ...(r.touched > 0 ? { touched: n(r.touched, 0, 1e14, 0) } : {}), checked: n(r.checked, 0, 99, 0), decor: n(r.decor, 0, 99, 0) };
   room.openings = list(r.openings).slice(0, 20).filter((o) => OPENINGS[o?.kind] && [0, 1, 2, 3].includes(o.wall)).map((o) => {
     const L = [2, 0].includes(o.wall) ? size.w : size.d, width = n(o.width, 10, L - 2, 32);
-    return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}) };
+    return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}), ...Object.fromEntries(['before', 'after'].filter((k) => Number.isFinite(o[k])).map((k) => [k, n(o[k], 0, L, 0)])) };
   });
+  if (Number.isFinite(r.casing)) room.casing = n(r.casing, 0.5, 8, TRIM);
   const pieces = (l) => list(l).slice(0, 40).filter((i) => ITEMS[i?.kind]).map((i) => ({
     id: text(i.id, newId()), kind: i.kind, w: n(i.w, 6, 120, ITEMS[i.kind].w), d: n(i.d, 2, 120, ITEMS[i.kind].d), h: n(i.h, 4, 96, ITEMS[i.kind].h),
     x: n(i.x, 0, size.w, size.w / 2), y: n(i.y, 0, size.d, size.d / 2), turn: [0, 1, 2, 3].includes(i.turn) ? i.turn : 0, ...(i.kind === 'bed' ? { bed: BEDS[i.bed] ? i.bed : 'queen', ...(Number.isFinite(i.top) ? { top: n(i.top, 14, 42, 25) } : {}) } : {}), ...(i.real ? { real: true } : {}),

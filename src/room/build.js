@@ -4,7 +4,7 @@ import { FLAG } from './light.js';
 import { ARTS, choice, rgb, SLOTS, PAINTS } from './style.js';
 import { hanging, lookArt } from './wallart.js';
 import { inksFrom } from './colors.js';
-import { onWall, wallLength, curtainOn, daylight, horizontal, mainOf, rugPlace } from './plan.js';
+import { onWall, trimOf, wallLength, curtainOn, daylight, horizontal, mainOf, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
 
 const O = Object.fromEntries(Object.entries(SLOTS).map(([k, v]) => [k, v.object]));
@@ -115,7 +115,7 @@ export function build(room) {
     s.as({ object: O.floor }, () => s.quad([0, 0, 0], [W, 0, 0], [0, D, 0], ground, { detail: 1.3 }));
     s.as({ object: O.trim }, () => s.quad([0, 0, H], [0, D, 0], [W, 0, 0], ceiling, { detail: 0.8 }));
   });
-  const feature = pick.feature;
+  const feature = pick.feature, trimW = trimOf(room);
   const front = (wall) => (feature.kind === 'slats' && bed && wall === headWall ? 1.2 : 0); // how far out from a wall pictures hang
   let paper = null;
   const featureMat = () => {
@@ -132,7 +132,7 @@ export function build(room) {
     const from = flip > 0 ? b : a, to = flip > 0 ? a : b;
     s.as({ casts: false, object: head ? O.feature : O.walls }, () => s.quad([...from, 0], [to[0] - from[0], to[1] - from[1], 0], [0, 0, H], behind, { detail: 0.9 }));
     if (!head) continue;
-    const holes = room.openings.filter((o) => o.wall === k).map((o) => [o.at - 3, o.at + o.width + 3, o.bottom ? o.bottom - 3 : 0, o.top + 3]);
+    const holes = room.openings.filter((o) => o.wall === k).map((o) => [o.at - trimW - 0.4, o.at + o.width + trimW + 0.4, o.bottom ? o.bottom - trimW - 0.4 : 0, o.top + trimW + 0.4]);
     s.as({ object: O.feature }, () => {
       if (feature.kind === 'slats') {
         for (let x = 0.4; x < L - 1.6; x += 2.3) {
@@ -154,7 +154,7 @@ export function build(room) {
       const L = wallLength(room, k), at = (u) => onWall(room, k, u * L), n = [[0, 1], [-1, 0], [0, -1], [1, 0]][k];
       const profile = [[0, -4.3], [0.5, -4.2], [0.55, -3.6], [1.0, -3.2], [1.9, -2.5], [2.9, -1.4], [3.3, -0.8], [3.9, -0.7], [4, 0]];
       s.as({ casts: false }, () => s.grid(1, profile.length - 1, (u, v, i, j) => { const [x, y] = at(u); return { p: [x + n[0] * profile[j][0], y + n[1] * profile[j][0], H + profile[j][1]] }; }, trim, { side: k === 0 || k === 1 ? -1 : 1, detail: 0.8 }));
-      const gaps = room.openings.filter((o) => o.wall === k && !o.bottom).map((o) => [o.at - 3, o.at + o.width + 3]).sort((p, q) => p[0] - q[0]); let x = 0;
+      const gaps = room.openings.filter((o) => o.wall === k && !o.bottom).map((o) => [o.at - trimW - 0.4, o.at + o.width + trimW + 0.4]).sort((p, q) => p[0] - q[0]); let x = 0;
       for (const [p, q] of [...gaps, [L, L]]) { if (p > x + 1) wallBox(k, x, p, 0, 0.6, 0, 3.6, trim, { skip: '-z', detail: 0.8 }); x = Math.max(x, q); }
     }
   });
@@ -164,7 +164,7 @@ export function build(room) {
   for (const o of room.openings) {
     const { wall: k, at: a, width: w, top, bottom } = o, b = a + w, sunny = day && !o.shut;
     s.as({ object: o.kind === 'window' ? O.curtains : O.trim }, () => {
-      const c = 2.6; // casing
+      const c = trimW;
       wallBox(k, a - c, a, 0, 1, bottom ? bottom - c : 0, top + c, trim, { r: 0.25 }); wallBox(k, b, b + c, 0, 1, bottom ? bottom - c : 0, top + c, trim, { r: 0.25 }); wallBox(k, a, b, 0, 1, top, top + c, trim, { r: 0.25 });
       if (o.kind === 'window') {
         wallBox(k, a - c - 0.6, b + c + 0.6, 0, sunny ? 2.4 : 1, bottom - 1.4, bottom, trim, { r: 0.3 });
