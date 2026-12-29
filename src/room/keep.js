@@ -16,7 +16,20 @@ async function run(store, mode, action) {
 export const listRooms = async () => (await run('rooms', 'readonly', (s) => s.getAll())).sort((a, b) => b.changed - a.changed);
 /** `watch.saved` is called after every save. */
 export const watch = { saved: null };
-export const saveRoom = async (room) => { const r = await run('rooms', 'readwrite', (s) => s.put({ ...structuredClone(room), changed: Date.now() })); watch.saved?.(); return r; };
+export async function saveRoom(room, loaded) {
+  const next = structuredClone(room), tx = (await open()).transaction('rooms', 'readwrite'), s = tx.objectStore('rooms'), now = Date.now();
+  await new Promise((resolve, reject) => {
+    tx.oncomplete = resolve; tx.onerror = tx.onabort = () => reject(tx.error);
+    s.get(room.id).onsuccess = (e) => { const old = e.target.result; if (!loaded && old) { const t = worth(old) === worth(next) ? Math.max(old.touched ?? 0, next.touched ?? 0) : now; if (t) next.touched = t; } s.put({ ...next, changed: now }); };
+  });
+  if (next.touched) room.touched = next.touched; watch.saved?.();
+}
+const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, sorted(v[k])])) : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
+const things = (r) => [...r.items, ...(r.aside ?? [])].map((i) => [i.id, i.kind, ...(i.real ? [i.w, i.d, i.h, i.top ?? 0] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+/** What a person did to a room and would miss. `touched` is when this last changed: not by opening it, trying a layout or color, or an update of the app. Rooms from before that was kept have no `touched`, and nothing is claimed about them. */
+const worth = (r) => JSON.stringify(sorted([r.name, r.size, (r.openings ?? []).map(({ shut, ...o }) => o), [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved ?? [], things(r)]));
+/** All that is worth saving again elsewhere. A room always opens with its starting design, so what is only being tried does not count. */
+export const stamp = (r) => JSON.stringify(sorted([r.name, r.size, r.openings, [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved, r.base ?? null, things(r)]));
 /** The same room again as a room of its own, with its pictures. */
 export async function copyRoom(room, name) {
   const r = { ...structuredClone(room), id: newId(), name }, pic = async (from, to) => { const p = await getPicture(from); if (p) await savePicture(to, p); };
@@ -36,8 +49,8 @@ export const deletePicture = (id) => run('pictures', 'readwrite', (s) => s.delet
 const squeeze = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 const round = (k, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 export async function toLink(room, kind = 'room') {
-  const { v, id, name, size, openings, items, set, now, keep, day, saved, edited, checked, decor, hung, base, aka, aside } = room;
-  const text = JSON.stringify({ v, id, name, size, openings, items, set, now, keep, day, edited, checked, decor, hung, base, aka, ...(aside?.length ? { aside } : {}), saved: kind === 'pick' ? saved : saved.slice(0, 12) }, round);
+  const { v, id, name, size, openings, items, set, now, keep, day, saved, edited, checked, decor, hung, base, aka, aside, touched } = room;
+  const text = JSON.stringify({ v, id, name, size, openings, items, set, now, keep, day, edited, touched, checked, decor, hung, base, aka, ...(aside?.length ? { aside } : {}), saved: kind === 'pick' ? saved : saved.slice(0, 12) }, round);
   const data = await squeeze(new TextEncoder().encode(text), new CompressionStream('deflate-raw'));
   return `#${kind}=${btoa(String.fromCharCode(...data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 }
@@ -112,7 +125,7 @@ async function contents(file) {
   if (file.size > 2e8) throw new Error('That file isn’t a Room Ideas backup.');
   let data; try { data = JSON.parse(await file.text()); } catch { /* reported below */ }
   if (data?.app !== 'Room Ideas' || !Array.isArray(data.rooms)) throw new Error('That file isn’t a Room Ideas backup.');
-  const made = Date.parse(data.made) || 0; return { rooms: data.rooms.map((r) => { const room = checkRoom(r); room.edited ||= made; return room; }), photos: data.photos };
+  return { rooms: data.rooms.map(checkRoom), photos: data.photos };
 }
 /** The rooms in a backup, without keeping them. */
 export const peek = async (file) => (await contents(file)).rooms;
@@ -123,7 +136,7 @@ export async function restore(file, ids) {
   const { rooms: all, photos } = await contents(file), rooms = all.filter((r) => !ids || ids.includes(r.id)); for (const r of rooms) {
     for (const id of [r.id, ...r.saved.map((i) => i.id), ...r.inspo.map((i) => i.id)]) { const p = photos?.[id]; if (typeof p === 'string' && p.startsWith('data:image/jpeg;base64,')) await savePicture(id, await (await fetch(p)).blob()); }
     for (const i of r.inspo) if (i.photo && !await getPicture(i.id)) i.photo = false;
-    await saveRoom(r);
+    await saveRoom(r, true);
   }
   return rooms.length;
 }

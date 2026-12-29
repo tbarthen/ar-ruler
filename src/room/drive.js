@@ -4,6 +4,8 @@
 // Every file and folder is known by its marks (appProperties), never by its name, so all of them can be renamed or moved in Drive.
 // Rooms still live on the device. Nothing here replaces one without being asked: `check` saves what changed here and tells what is newer there.
 import * as keep from './keep.js';
+import { stamp } from './keep.js';
+export { stamp };
 
 /** The app's own sign-in ID with Google. It is not a secret. It was made once, by whoever runs the app; nobody who uses it needs one. Google takes it only from the app's own address, so anywhere else Google Drive isn't offered. */
 const ID = globalThis.location?.href.startsWith('https://tbarthen.github.io/ar-ruler/') ? '177601123905-8r33r94mk2ip2gfacbh4i7gg7v7njgpg.apps.googleusercontent.com' : '';
@@ -104,19 +106,13 @@ async function extras(room, there, listFor) {
 }
 const read = async (f) => new File([await (await ask(`${API}/${f.id}?alt=media`)).blob()], f.name);
 
-/** What a person would miss if it were lost. A room always opens with its starting design, so what is only being tried does not count. */
-export function stamp(r) {
-  const things = [...r.items, ...(r.aside ?? [])].map((i) => [i.id, i.kind, ...(i.real ? [i.w, i.d, i.h, i.top ?? 0] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, sorted(v[k])])) : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
-  return JSON.stringify(sorted([r.name, r.size, r.openings, [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved, r.base ?? null, things]));
-}
-
 /** One after the other, so that two saves, or two accounts, never cross. */
 const inTurn = (w, job) => { const go = () => { who = w; return job(); }, done = turn.then(go, go); turn = done.catch(() => {}); return done; };
 /** Saves what changed here, brings in rooms this device has not seen, and returns the rooms that are newer in Drive: { id: { who, file, both } }. `both`: it changed here too.
-    `only`: 'save' brings nothing in, as somebody just asked to save. A room that is called the same as another one here is not brought in: `twins` has its name, and they can pick (`look`). */
+    `only`: 'save' brings nothing in, as somebody just asked to save. A room that is called the same as another one here is not brought in: `twins` has its name, and they can pick (`look`).
+    A room that was in Drive and no longer is was deleted on another device, or in Drive itself: `gone` has its id. It is neither sent again nor deleted here without being asked. */
 export const check = (w, listRooms, listFor, only) => inTurn(w, async () => {
-  const there = await everything(), newer = {}, seen = new Set(), twins = []; let added = 0, renamed = false;
+  const there = await everything(), newer = {}, seen = new Set(), twins = [], gone = []; let added = 0, renamed = false;
   const rooms = await listRooms();
   for (const f of there.filter((q) => q.appProperties?.kind === 'room')) {
     const id = f.appProperties.room; if (!id || seen.has(id)) continue; seen.add(id);
@@ -136,10 +132,10 @@ export const check = (w, listRooms, listFor, only) => inTurn(w, async () => {
       if (same) know(id, { file: f.id, md5: f.md5Checksum, stamp: stamp(own), name: own.name, called: box?.name, extra: true, off: undefined }); else newer[id] = { who, file: f, box, both: true };
     }
   }
-  for (const r of rooms) if (!seen.has(r.id)) { const k = mine().rooms[r.id]; if (only || !k?.file || k.stamp !== stamp(r)) await send(r, there); }
-  for (const r of rooms) { const k = mine().rooms[r.id]; if (k?.extra === false && !newer[r.id]) await extras(r, there, listFor); }
+  for (const r of rooms) if (!seen.has(r.id)) { const k = mine().rooms[r.id]; if (k?.file && !k.off) gone.push(r.id); else if (only || !k?.file || k.stamp !== stamp(r)) await send(r, there); }
+  for (const r of rooms) { const k = mine().rooms[r.id]; if (k?.extra === false && !newer[r.id] && !gone.includes(r.id)) await extras(r, there, listFor); }
   for (const [id, k] of Object.entries(mine().rooms)) if (k.trash && !seen.has(id)) know(id);
-  return { newer, added, renamed, twins };
+  return { newer, added, renamed, twins, gone };
 });
 /** Every room in that account, to pick from: [{ room, photo, data, file, box }]. Nothing is changed here or there. */
 export const look = (w) => inTurn(w, async () => {
@@ -151,6 +147,8 @@ export const take = (w, picked, left, listRooms) => inTurn(w, async () => {
   for (const p of picked) await bring(p.file, listRooms, p.box, p.data);
   const own = await listRooms(); for (const p of left) if (!own.some((r) => r.id === p.room.id)) know(p.room.id, { off: true });
 });
+/** Forgets that this room was ever in that account, so that it can be deleted here, or saved there anew. */
+export const unlink = (w, id) => inTurn(w, async () => know(id));
 /** Whether this room is just as it was last saved in, or loaded from, that account. */
 export const untouched = (w, room) => mine(w).rooms[room.id]?.stamp === stamp(room);
 async function bring(f, listRooms, box, data) {

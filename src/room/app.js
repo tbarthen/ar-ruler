@@ -59,9 +59,10 @@ async function home() {
   const rooms = await spaces().catch(() => []), html = [];
   for (const r of rooms) {
     const p = await keep.getPicture(r.id).catch(() => null);
-    html.push(`<div class="room"><button data-room="${esc(r.id)}">${p ? `<img alt="" src="${URL.createObjectURL(p)}">` : lookCard(r.set)}<b>${esc(r.name)}</b><small>${feet(r.size.w)} × ${feet(r.size.d)}</small>${rooms.some((q) => q !== r && sameName(q, r)) ? `<small>Changed ${date(when(r))}${rooms.some((q) => q !== r && sameName(q, r) && when(q) >= when(r)) ? '' : '<em>Newest</em>'}</small>` : ''}<small class="newer" data-newer="${esc(r.id)}" hidden>Newer in Google Drive</small></button><button class="round pen" data-rename="${esc(r.id)}" aria-label="Rename ${esc(r.name)}">${icon('pen')}</button><button class="round bin" data-delete="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">${icon('bin')}</button></div>`);
+    html.push(`<div class="room"><button data-room="${esc(r.id)}">${p ? `<img alt="" src="${URL.createObjectURL(p)}">` : lookCard(r.set)}<b>${esc(r.name)}</b><small>${feet(r.size.w)} × ${feet(r.size.d)}</small><small class="newer" data-newer="${esc(r.id)}" hidden>Newer in Google Drive</small></button><button class="round pen" data-rename="${esc(r.id)}" aria-label="Rename ${esc(r.name)}">${icon('pen')}</button><button class="round bin" data-delete="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">${icon('bin')}</button></div>`);
   }
-  $('#rooms').innerHTML = html.join('');
+  $('#rooms').innerHTML = html.join(''); const pair = rooms.find((r) => rooms.some((q) => q !== r && sameName(q, r)));
+  $('#twins').innerHTML = pair ? `<button class="pill tap" data-compare="${esc(pair.id)}">${icon('eye')}<span>${rooms.filter((q) => sameName(q, pair)).length} rooms are called ${esc(pair.name)}<small>See how they differ</small></span></button>` : '';
   drawCloud(); if (!coming) syncNow();
   const begin = scannable ? '<button class="NEW" data-do="scan">Scan my room</button><button class="outline" data-do="type">Type the size instead</button>' : '<button class="NEW" data-do="type">Start with my room</button>';
   $('#start').innerHTML = rooms.length ? begin.replace('NEW', 'outline').replace('Scan my room', 'Scan another room').replace('Start with my room', 'Add another room') : `<img class="hero" src="assets/hero.jpg" alt="A cozy bedroom made with this app">${begin.replace('NEW', 'primary')}<button class="outline" data-do="loadRooms">Load my saved rooms</button><button class="plain" data-do="sample">Look around a sample room</button>`;
@@ -71,8 +72,8 @@ async function home() {
 // ---- saving and loading: one dialog for both. The main place is picked beforehand, and rooms save there by themselves. ----
 const main = () => { try { return JSON.parse(localStorage.getItem('room-ideas-main')); } catch { return null; } }, setMain = (m) => localStorage.setItem('room-ideas-main', JSON.stringify(m)), isMain = (p) => { const m = main(); return !!m && m.kind === p.kind && (m.who ?? '') === (p.who ?? ''); };
 const DEVICE = keep.onPhone() ? 'This phone' : 'This computer', count = (n) => `${n} room${n === 1 ? '' : 's'}`;
-const sameName = (a, b) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase(), when = (r) => r.edited || r.changed || 0, date = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() === new Date().getFullYear() ? { hour: 'numeric', minute: '2-digit' } : { year: 'numeric' }) });
-let newer = {}, twins = [], cloud = '', coming = false, soon, spotFor = null; // newer: { room id: { who, file, both } }; spotFor: what is chosen in the dialog
+const sameName = (a, b) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase(), when = (r) => r.touched || 0, date = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() === new Date().getFullYear() ? { hour: 'numeric', minute: '2-digit' } : { year: 'numeric' }) });
+let newer = {}, twins = [], gone = { who: '', ids: [] }, cloud = '', coming = false, soon, spotFor = null; // newer: { room id: { who, file, both } }; spotFor: what is chosen in the dialog
 async function placeSheet(mode) {
   const all = drive.accounts(), was = main(), first = was && (was.kind === 'here' || drive.signInId()) ? was : drive.signInId() ? { kind: 'drive', who: all[0] ?? '' } : { kind: 'here' };
   spotFor = { mode, kind: first.kind, who: first.who ?? '', always: isMain(first) || !main(), folder: !!await keep.knownFolder().catch(() => null) }; drawPlace();
@@ -100,9 +101,19 @@ const mark = (chosen, always) => { if (always) setMain(chosen); else if (isMain(
 async function saveToDrive(who) {
   toast('Saving…', 60000); let got;
   try { got = await drive.check(who, spaces, listText, 'save'); } catch (e) { if (e.why === 'signin') return drive.connect(who, { todo: 'save', main: isMain({ kind: 'drive', who }) }); throw e; }
-  newer = got.newer; cloud = ''; await homeOnly();
+  newer = got.newer; gone = { who, ids: got.gone }; cloud = ''; await homeOnly();
   const open = Object.keys(newer), room = open.length && (await spaces()).find((r) => r.id === open[0]); $('#toast').hidden = true;
-  if (room) newerSheet(room); else toast('Saved to Google Drive', 5000);
+  if (room) newerSheet(room); else if (gone.ids.length) await goneSheet(); else toast('Saved to Google Drive', 5000);
+}
+/** A room that was deleted elsewhere is still here. They say what happens to it. */
+async function goneSheet() {
+  const r = (await keep.listRooms()).find((q) => q.id === gone.ids[0]); if (!r) { gone.ids.shift(); return gone.ids.length ? goneSheet() : drawCloud(); }
+  const pic = await keep.getPicture(r.id).catch(() => null), twin = (await spaces()).some((q) => q.id !== r.id && sameName(q, r));
+  sheet(`<h2>${esc(r.name)} was deleted</h2><p>It’s no longer in Google Drive, but it’s still on ${DEVICE.toLowerCase()}. Delete it here too?${twin ? ` Your other ${esc(r.name)} stays.` : ''}</p><div class="versus">${versus(pic && URL.createObjectURL(pic), r, '', [`${feet(r.size.w)} × ${feet(r.size.d)}`, `Window wall: ${coverOf(r.set.curtains).name}`])}</div><button class="primary" data-gone="delete">Delete it here too</button><button class="outline" data-gone="keep">Keep it, and save it to Google Drive again</button>`);
+}
+async function goneGo(how) {
+  const id = gone.ids.shift(), { who } = gone, r = (await keep.listRooms()).find((q) => q.id === id); closeSheet(); await drive.unlink(who, id);
+  if (how === 'keep') return saveToDrive(who); if (r) await keep.deleteRoom(r); await homeOnly(); toast('Deleted');
 }
 /** The first screen again, without a look in Google Drive. */
 const homeOnly = async () => { coming = true; try { await home(); } finally { coming = false; } };
@@ -120,18 +131,20 @@ async function takeFile(file, { always, list } = {}) {
   const rooms = await keep.look(file); if (!rooms.length) return toast('There are no rooms in that file');
   await startPicking({ rooms, file, always }, !list && rooms.length === 1);
 }
-const pickedAt = (p) => p.room.edited || Date.parse(p.file?.modifiedTime) || 0;
+const pickedAt = (p) => when(p.room), savedAt = (p) => Date.parse(p.file?.modifiedTime) || 0;
+/** Below 0: the one here is older, above 0: it is newer, 0: not known. */
+const order = (here, there) => (here && there ? here - there : 0);
 /** The room here that a loaded one would be mistaken for: the same one, or else the latest that is called the same. */
 const matchOf = (p, own, used) => own.find((r) => r.id === p.room.id) ?? own.filter((r) => sameName(r, p.room) && !used?.has(r.id)).sort((a, b) => when(b) - when(a))[0];
 async function startPicking(what, straight) {
   const own = await spaces(); picking = { ...what, answers: new Map() };
-  for (const p of picking.rooms) { p.match = matchOf(p, own); p.same = p.match?.id === p.room.id && drive.stamp(p.match) === drive.stamp(p.room); p.on = straight || (!p.same && !(p.match && when(p.match) > pickedAt(p))); }
+  for (const p of picking.rooms) { p.match = matchOf(p, own); p.same = p.match?.id === p.room.id && drive.stamp(p.match) === drive.stamp(p.room); p.on = straight || (!p.same && !(p.match && order(when(p.match), pickedAt(p)) > 0)); }
   if (straight) await pickGo(); else drawPicking();
 }
-const compared = (p) => { const a = pickedAt(p), b = when(p.match); return a > b ? 'Newer than the one here' : a < b ? 'Older than the one here' : 'Different from the one here'; };
+const compared = (p) => { const o = order(when(p.match), pickedAt(p)); return o < 0 ? 'Newer than the one here' : o > 0 ? 'Older than the one here' : 'Different from the one here'; };
 function drawPicking() {
   const { rooms, who } = picking, open = rooms.filter((p) => !p.same), n = open.filter((p) => p.on).length;
-  sheet(`<h2>${open.length ? 'Which rooms do you want?' : 'You already have the latest'}</h2><p>${who ? `In Google Drive, ${esc(who)}` : `Saved on ${DEVICE.toLowerCase()}`}</p>${rooms.map((p, i) => `<button class="row from pick${p.on && !p.same ? ' on' : ''}" role="checkbox" aria-checked="${p.on && !p.same}" data-pick="${i}"${p.same ? ' disabled' : ''}>${shotOf(p.photo, p.room)}<span><b>${esc(p.room.name)}</b><small>${feet(p.room.size.w)} × ${feet(p.room.size.d)}${pickedAt(p) ? `, changed ${date(pickedAt(p))}` : ''}</small>${p.same ? '<small>Already on this device</small>' : p.match ? `<small class="how">${compared(p)}</small>` : ''}</span><i>${icon('check')}</i></button>`).join('')}
+  sheet(`<h2>${open.length ? 'Which rooms do you want?' : 'You already have the latest'}</h2><p>${who ? `In Google Drive, ${esc(who)}` : `Saved on ${DEVICE.toLowerCase()}`}</p>${rooms.map((p, i) => `<button class="row from pick${p.on && !p.same ? ' on' : ''}" role="checkbox" aria-checked="${p.on && !p.same}" data-pick="${i}"${p.same ? ' disabled' : ''}>${shotOf(p.photo, p.room)}<span><b>${esc(p.room.name)}</b><small>${feet(p.room.size.w)} × ${feet(p.room.size.d)}${pickedAt(p) ? `, changed ${date(pickedAt(p))}` : savedAt(p) ? `, saved ${date(savedAt(p))}` : ''}</small>${p.same ? '<small>Already on this device</small>' : p.match ? `<small class="how">${compared(p)}</small>` : ''}</span><i>${icon('check')}</i></button>`).join('')}
     ${open.length ? `<button class="primary" data-do="pickGo"${n || picking.leave ? '' : ' disabled'}>${n ? `Load ${count(n)}` : picking.leave ? 'Leave it in Google Drive' : 'Pick a room to load'}</button>` : ''}`, open.length ? 'Cancel' : 'Close');
 }
 const shotOf = (src, r) => (src ? `<img alt="" src="${esc(src)}">` : lookCard(r.set));
@@ -145,9 +158,25 @@ async function pickGo() {
   await loadPicked();
 }
 async function twinSheet(p, m) {
-  const a = pickedAt(p), b = when(m), pic = await keep.getPicture(m.id).catch(() => null), extra = m.saved.filter((i) => !p.room.saved.some((q) => q.id === i.id)).length;
-  const card = (src, r, where, t, best) => `<div>${shotOf(src, r)}<b>${where}</b><small>${feet(r.size.w)} × ${feet(r.size.d)}</small><small>${t ? `Changed ${date(t)}` : ''}</small>${best ? '<em>Newer</em>' : ''}</div>`, over = (kind) => `<button class="${kind}" data-do="pickOver">Replace the one here</button>`, both = (kind) => `<button class="${kind}" data-do="pickBoth">Keep both</button>`;
-  sheet(`<h2>You already have a room called ${esc(m.name)}</h2><div class="versus">${card(pic && URL.createObjectURL(pic), m, DEVICE, b, b > a)}${card(p.photo, p.room, picking.who ? 'Google Drive' : 'The file', a, a > b)}</div><p>Replacing removes the one on ${DEVICE.toLowerCase()}${extra ? `, with ${extra} saved version${extra === 1 ? '' : 's'} only it has` : ''}. ${picking.who ? 'Google Drive keeps what it has.' : 'The file stays as it is.'}</p>${a > b ? over('primary') + both('outline') : both('primary') + over('outline')}`, 'Cancel');
+  const o = order(when(m), pickedAt(p)), pic = await keep.getPicture(m.id).catch(() => null), extra = m.saved.filter((i) => !p.room.saved.some((q) => q.id === i.id)).length, [mine, theirs] = differ([m, p.room]);
+  const over = (kind) => `<button class="${kind}" data-do="pickOver">Replace the one here</button>`, both = (kind) => `<button class="${kind}" data-do="pickBoth">Keep both</button>`;
+  sheet(`<h2>You already have a room called ${esc(m.name)}</h2><div class="versus">${versus(pic && URL.createObjectURL(pic), m, DEVICE, mine, o > 0 && 'Newer')}${versus(p.photo, p.room, picking.who ? 'Google Drive' : 'The file', theirs, o < 0 && 'Newer')}</div><p>Replacing removes the one on ${DEVICE.toLowerCase()}${extra ? `, with ${extra} saved version${extra === 1 ? '' : 's'} only it has` : ''}. ${picking.who ? 'Google Drive keeps what it has.' : 'The file stays as it is.'}</p>${o < 0 ? over('primary') + both('outline') : both('primary') + over('outline')}`, 'Cancel');
+}
+
+// ---- telling rooms of one name apart, by what is in them ----
+const versus = (src, r, title, lines, tag, more = '') => `<div>${shotOf(src, r)}${title ? `<b>${title}</b>` : ''}${lines.map((l) => `<small>${esc(l)}</small>`).join('')}${when(r) ? `<small>Changed ${date(when(r))}</small>` : ''}${tag ? `<em>${tag}</em>` : ''}${more}</div>`;
+const some = (n, one, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : `No ${many}`);
+/** For each room its size, and what isn't the same in all of them. */
+function differ(rooms) {
+  const all = (r) => [...r.items, ...(r.aside ?? [])], kinds = [...new Set(rooms.flatMap((r) => all(r).map((i) => i.kind)))], size = (r, k) => all(r).filter((i) => i.kind === k).map((i) => `${Math.round(i.w)}″ × ${Math.round(i.d)}″`).sort().join(', ');
+  const look = [['Window wall', (r) => coverOf(r.set.curtains).name], ...['walls', 'bedding', 'rug'].map((k) => [SLOTS[k].name, (r) => choice(k, r.set[k]).name])];
+  const facts = [...look.map(([name, of]) => (r) => `${name}: ${of(r)}`), ...kinds.map((k) => (r) => { const z = size(r, k); return z ? `${ITEMS[k].name}: ${z}` : `No ${ITEMS[k].name.toLowerCase()}`; }), (r) => some(r.openings.filter((o) => o.kind !== 'window').length, 'door or closet', 'doors and closets'), (r) => some(r.openings.filter((o) => o.kind === 'window').length, 'window'), (r) => some(r.saved.length, 'saved version'), (r) => some((r.inspo ?? []).length, 'inspiration idea')];
+  const told = facts.map((f) => rooms.map(f)).filter((l) => new Set(l).size > 1); return rooms.map((r, i) => [`${feet(r.size.w)} × ${feet(r.size.d)}`, ...told.map((l) => l[i])]);
+}
+async function compareSheet(id) {
+  const own = await spaces(), one = own.find((r) => r.id === id), rooms = own.filter((r) => sameName(r, one)), lines = differ(rooms), synced = drive.accounts();
+  const cards = await Promise.all(rooms.map(async (r, i) => { const pic = await keep.getPicture(r.id).catch(() => null); if (synced.length) lines[i].push(synced.some((w) => drive.has(w, r.id)) ? 'Also in Google Drive' : 'Only on this device'); return versus(pic && URL.createObjectURL(pic), r, '', lines[i], '', `<span class="two"><button data-rename="${esc(r.id)}">Rename</button><button data-delete="${esc(r.id)}">Delete</button></span>`); }));
+  sheet(`<h2>${rooms.length} rooms called ${esc(one.name)}</h2><p>${lines.every((l) => l.join() === lines[0].join()) ? 'They have the same size, furniture and colors.' : 'This is how they differ.'} They are separate: what you do to one never changes the other.</p><div class="versus">${cards.join('')}</div>`);
 }
 const answer = (how) => { const { p, mine } = picking.asked; picking.answers.set(p, { how, mine }); return pickGo(); };
 async function loadPicked() {
@@ -163,14 +192,14 @@ function drawCloud() {
   const m = main(), box = $('#cloud'), pill = (kind, text, todo) => `<${todo ? `button data-do="${todo}"` : 'p'} class="pill ${kind}">${icon(m.kind === 'drive' ? 'cloud' : 'folder')}<span>${text}</span></${todo ? 'button' : 'p'}>`;
   document.querySelectorAll('[data-newer]').forEach((e) => { e.hidden = !newer[e.dataset.newer]; }); box.hidden = !m || (m.kind === 'here' && !keep.canUseFolders()); if (box.hidden) return;
   if (m.kind === 'here') { box.innerHTML = cloud === 'saved' ? pill('ok', `Saved on ${DEVICE.toLowerCase()}`) : cloud === 'tap' ? pill('tap', 'Save to my Room Ideas folder', 'folderAgain') : ''; return; }
-  box.innerHTML = !drive.ready(m.who) ? pill('tap', 'Get the latest from Google Drive', 'driveOn') : cloud === 'busy' ? pill('busy', 'Checking Google Drive…') : cloud ? pill('tap', `${esc(cloud)}<small>Your rooms are safe on this device. Tap to try again</small>`, 'syncNow') : twins.length ? pill('tap', `There’s another ${esc(twins[0])} in Google Drive<small>Tap to see it and choose</small>`, 'seeTwins') : Object.keys(newer).length ? '' : pill('ok', 'Saved in Google Drive');
+  box.innerHTML = !drive.ready(m.who) ? pill('tap', 'Get the latest from Google Drive', 'driveOn') : cloud === 'busy' ? pill('busy', 'Checking Google Drive…') : cloud ? pill('tap', `${esc(cloud)}<small>Your rooms are safe on this device. Tap to try again</small>`, 'syncNow') : gone.ids.length && gone.who === m.who ? pill('tap', 'A room was deleted on another device<small>Tap to see which one</small>', 'seeGone') : twins.length ? pill('tap', `There’s another ${esc(twins[0])} in Google Drive<small>Tap to see it and choose</small>`, 'seeTwins') : Object.keys(newer).length ? '' : pill('ok', 'Saved in Google Drive');
 }
 /** Keeps the main place up to date: saves what changed here and looks for what is newer there. Never in the way: it says how it went on the first screen. */
 async function syncNow() {
   clearTimeout(soon); const m = main();
   if (m?.kind === 'here' && keep.canUseFolders()) { const rooms = await spaces(); try { cloud = !rooms.length ? '' : await keep.saveFolders(rooms, listText, { quiet: true }) ? 'saved' : 'tap'; } catch (e) { console.warn(e); cloud = 'tap'; } return drawCloud(); }
   if (m?.kind !== 'drive' || !drive.ready(m.who) || cloud === 'busy') return drawCloud(); cloud = 'busy'; drawCloud(); let added = 0, renamed = false;
-  try { const got = await drive.check(m.who, spaces, listText); newer = got.newer; twins = got.twins; added = got.added; renamed = got.renamed; cloud = ''; } catch (e) { console.warn(e); cloud = e.why === 'signin' ? '' : e.why ? e.message : 'Google Drive had a problem'; }
+  try { const got = await drive.check(m.who, spaces, listText); newer = got.newer; twins = got.twins; gone = { who: m.who, ids: got.gone }; added = got.added; renamed = got.renamed; cloud = ''; } catch (e) { console.warn(e); cloud = e.why === 'signin' ? '' : e.why ? e.message : 'Google Drive had a problem'; }
   if (here === 'home' && (added || renamed)) { await homeOnly(); if (added) toast(`${count(added)} from Google Drive`); } drawCloud();
 }
 keep.watch.saved = () => { if (!main()) return; clearTimeout(soon); soon = setTimeout(syncNow, 6000); };
@@ -261,7 +290,7 @@ async function finishAsking() {
   const made = makeRoom({ name, size, openings, bed, things, sizes, set: { ...NOW }, now, keep: stay });
   made.set = dress(made, { ...NOW, ...LOOKS[0].set }); if (made.set.floor === undefined) made.set.floor = now.floor;
   for (const k of ['floor', 'wood']) made.set[k] = now[k];
-  draft = null; await open(made, true);
+  draft = null; made.touched = Date.now(); await open(made, true);
   const left = things.length + 1 - made.items.length; if (left > 0) toast(`${left} thing${left > 1 ? 's don’t' : ' doesn’t'} fit well. ${left > 1 ? 'They’re' : 'It’s'} set aside under Rearrange`, 6000);
 }
 async function startScan() {
@@ -288,7 +317,6 @@ function startOver(fresh) {
 }
 const starting = () => room.base && asIs(room) === asIs(room.base);
 async function open(r, fresh) {
-  r.edited ||= r.changed || Date.now(); // when it was last worked on, as only opening it doesn't count
   if (!fresh) keep.saveRoom(r).catch(() => {}); // the last one worked on comes first
   room = r; room.keep ??= []; room.now ??= {}; past = []; slot = null; ways = null; tab = r.fresh ? 'colors' : 'layouts'; settle();
   if ((room.checked ?? 0) < CHECKED) {
@@ -550,7 +578,7 @@ async function saveIdea() {
   if (!room.guest && starting()) return toast('This is the starting design. Change something first');
   const already = room.saved.find((i) => same(i.set, room.set) && JSON.stringify([i.items ?? room.items, i.hung ?? []]) === JSON.stringify([room.items, room.hung ?? []])); if (already) { closeSheet(); return toast('Already saved'); }
   const match = sets().find((l) => same(l.set, room.set)), base = match?.name ?? 'My version', n = room.saved.filter((i) => i.name.startsWith(base)).length, idea = { id: newId(), name: n ? `${base} ${n + 1}` : base, set: { ...room.set }, items: structuredClone(room.items), aside: structuredClone(room.aside ?? []), hung: structuredClone(room.hung ?? []) };
-  await keep.savePicture(idea.id, await studio.small()).catch(() => {}); room.saved.unshift(idea); room.edited = Date.now(); await keep.saveRoom(room).catch(() => {}); closeSheet(); drawPanel(); toast('Saved under My versions');
+  await keep.savePicture(idea.id, await studio.small()).catch(() => {}); room.saved.unshift(idea); await keep.saveRoom(room).catch(() => {}); closeSheet(); drawPanel(); toast('Saved under My versions');
 }
 // ---- inspiration: photos, links and palettes, for the room or for one thing in it, by color, by look and feel, or both ----
 let adding = null, waiting = null; // what is being added; and what was shared before there was a room to put it in
@@ -733,16 +761,16 @@ const actions = {
   setAside: () => place(setAside(plan.room, plan.picked)), putBack: () => { const next = putBack(plan.room, plan.picked); if (next) place(next); else toast('There’s no free spot for it. Move something first'); }, bin: () => place({ aside: plan.room.aside.filter((i) => i.id !== plan.picked) }),
   turn: () => { const next = turned(plan.room, plan.picked); if (next) place(next); else toast('There’s no room to turn it here'); },
   saveRooms: () => placeSheet('save'), loadRooms: () => placeSheet('load'), always: () => { spotFor.always = !spotFor.always; drawPlace(); }, placeGo: () => placeGo(), placeOther: () => placeGo(true), syncNow, driveOn: () => drive.connect(main().who, { todo: 'sync' }), folderAgain: async () => { await keep.saveFolders(await spaces(), listText); await syncNow(); },
-  forget: async () => { const { mode, who } = spotFor; if (isMain({ kind: 'drive', who })) setMain(null); drive.forget(who); newer = {}; twins = []; cloud = ''; drawCloud(); await placeSheet(mode); toast('Signed out. Your rooms are still here and in that Google Drive', 5000); }, pickGo, pickOver: () => answer('over'), pickBoth: () => answer('both'), seeTwins: () => lookInDrive(main().who, true, true),
+  forget: async () => { const { mode, who } = spotFor; if (isMain({ kind: 'drive', who })) setMain(null); drive.forget(who); newer = {}; twins = []; gone.ids = []; cloud = ''; drawCloud(); await placeSheet(mode); toast('Signed out. Your rooms are still here and in that Google Drive', 5000); }, seeGone: goneSheet, pickGo, pickOver: () => answer('over'), pickBoth: () => answer('both'), seeTwins: () => lookInDrive(main().who, true, true),
   sendPicture, sendNow: async () => { const how = await keep.send({ title: 'My room', file: sendPicture.file }); if (how) { closeSheet(); if (how === 'saved') toast('Picture saved'); } }, sendRoom, sendMine, shop, closer: () => zoom(1.35), farther: () => zoom(1 / 1.35), sendList: async () => { if (await keep.send({ title: 'Shopping list', text: shop.text }) === 'copied') toast('List copied'); },
-  rename: () => renameSheet(room), named: async () => { const r = renameSheet.room; r.name = $('#newName').value.trim().slice(0, 40) || r.name; r.edited = Date.now(); await keep.saveRoom(r); closeSheet(); if (here === 'home') await home(); },
+  rename: () => renameSheet(room), named: async () => { const r = renameSheet.room; r.name = $('#newName').value.trim().slice(0, 40) || r.name; await keep.saveRoom(r); closeSheet(); if (here === 'home') await home(); },
 };
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b || b.closest('#scan')) return; const d = b.dataset;
   try {
     if (d.do) await actions[d.do]?.(); else if (d.room || d.stay) { const r = (await keep.listRooms()).find((q) => q.id === (d.room ?? d.stay)); if (d.stay) closeSheet(); if (d.room && newer[r.id]) newerSheet(r); else await open(r); }
     else if (d.settle) { const r = (await keep.listRooms()).find((q) => q.id === d.of), n = newer[r.id]; closeSheet(); toast('One moment…', 20000); await drive.settle(r, n, d.settle, spaces); delete newer[r.id]; await home(); toast(d.settle === 'mine' ? 'Kept this one' : d.settle === 'both' ? 'You have both now' : 'You have the newest one'); }
-    else if (d.place) { const [kind, who] = d.place.split('|'); Object.assign(spotFor, { kind, who, always: isMain({ kind, who }) || !main() }); drawPlace(); } else if (d.pick) { const p = picking.rooms[d.pick], at = $('#sheet').scrollTop; p.on = !p.on; drawPicking(); $('#sheet').scrollTop = at; $(`[data-pick="${d.pick}"]`).focus({ preventScroll: true }); } else if (d.rename) renameSheet((await keep.listRooms()).find((r) => r.id === d.rename)); else if (d.delete) { const id = esc(d.delete), all = await spaces(), r = all.find((q) => q.id === d.delete), twin = r && all.some((q) => q !== r && sameName(q, r)); sheet(`<h2>Delete this room?</h2><p>${twin ? `${esc(r.name)}, ${feet(r.size.w)} × ${feet(r.size.d)}, changed ${date(when(r))}. ` : ''}Its saved ideas go too.${twin ? ` Your other ${esc(r.name)} stays.` : ''}</p>${main()?.kind === 'drive' && drive.has(main().who, d.delete) ? `<button class="primary" data-really="${id}">Only from this device</button><button class="outline" data-really="${id}" data-everywhere="1">Here and in Google Drive</button>` : `<button class="primary" data-really="${id}">Delete it</button>`}`); } else if (d.really) { drive.removed(d.really, d.everywhere ? main()?.who : ''); delete newer[d.really]; await keep.deleteRoom((await keep.listRooms()).find((r) => r.id === d.really)); closeSheet(); await home(); }
+    else if (d.place) { const [kind, who] = d.place.split('|'); Object.assign(spotFor, { kind, who, always: isMain({ kind, who }) || !main() }); drawPlace(); } else if (d.gone) await goneGo(d.gone); else if (d.compare) await compareSheet(d.compare); else if (d.pick) { const p = picking.rooms[d.pick], at = $('#sheet').scrollTop; p.on = !p.on; drawPicking(); $('#sheet').scrollTop = at; $(`[data-pick="${d.pick}"]`).focus({ preventScroll: true }); } else if (d.rename) renameSheet((await keep.listRooms()).find((r) => r.id === d.rename)); else if (d.delete) { const id = esc(d.delete), all = await spaces(), r = all.find((q) => q.id === d.delete), twin = r && all.some((q) => q !== r && sameName(q, r)); sheet(`<h2>Delete this room?</h2><p>${twin ? `${esc(r.name)}, ${feet(r.size.w)} × ${feet(r.size.d)}. ` : ''}${twin && r.saved.length ? `Its ${some(r.saved.length, 'saved version')} ${r.saved.length === 1 ? 'goes' : 'go'} too.` : 'Its saved ideas go too.'}${twin ? ` Your other ${esc(r.name)} stays.` : ''}</p>${main()?.kind === 'drive' && drive.has(main().who, d.delete) ? `<button class="primary" data-really="${id}">Only from this device</button><button class="outline" data-really="${id}" data-everywhere="1">Here and in Google Drive</button>` : `<button class="primary" data-really="${id}">Delete it</button>`}`); } else if (d.really) { drive.removed(d.really, d.everywhere ? main()?.who : ''); delete newer[d.really]; gone.ids = gone.ids.filter((i) => i !== d.really); await keep.deleteRoom((await keep.listRooms()).find((r) => r.id === d.really)); closeSheet(); await home(); }
     else if (d.hang) hang(d.hang); else if (d.scheme) hang(hungAt(room, placeAt(room, spot.wall, spot.along)).idea.id, d.scheme); else if (d.layout) { const back = here === 'layouts'; enter(); if (back && d.layout === room.layout) { show(); drawPanel(); } else useLayout(d.layout); } else if (d.tab) { tab = d.tab; drawPanel(); } else if (d.look) { const l = sets().find((q) => q.key === d.look); change(() => { room.set = l.set; }); } else if (d.cover) choose('curtains', coverAs(room.set.curtains, d.cover)); else if (d.choice) choose(d.slot, d.choice); else if (d.keep) toggleKeep(d.keep);
     else if (d.less) step(d.less, -1); else if (d.more) step(d.more, 1); else if (d.name) { draft.name = d.name; drawAsk(); } else if (d.bed) { draft.bed = d.bed; drawAsk(); } else if (d.measure) await measurePiece(d.measure); else if (d.type) { draft.typing = draft.typing === d.type ? null : d.type; if (draft.typing) draft.sizes[d.type] ??= { w: ITEMS[d.type].w, d: ITEMS[d.type].d, h: ITEMS[d.type].h }; drawAsk(); } else if (d.bedsize) { const i = plan.room.items.find((q) => q.id === plan.picked); Object.assign(i, { bed: d.bedsize, w: BEDS[d.bedsize].w + 6, d: BEDS[d.bedsize].l + 6 }); place(carry(plan.room, i.id, middle(i))); }
     else if (d.kind) { const o = plan.room.openings.find((q) => q.id === plan.picked); delete o.shut; if (o.kind === 'window' && d.kind === 'blocked') { o.shut = true; return redraw(); } // still a window, just always covered

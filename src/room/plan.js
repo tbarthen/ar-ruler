@@ -421,7 +421,7 @@ export function checkRoom(r) {
   const n = (v, lo, hi, or) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : or), size = { w: n(r?.size?.w, 60, 480, 0), d: n(r?.size?.d, 60, 480, 0), h: n(r?.size?.h, 78, 168, 96) };
   if (!size.w || !size.d) throw new Error('That isn’t a room.');
   const list = (v) => (Array.isArray(v) ? v : []), text = (v, or) => (typeof v === 'string' ? v.slice(0, 60) : or);
-  const room = { v: 1, id: text(r.id, newId()), name: text(r.name, 'My room'), size, set: {}, day: !!r.day, saved: [], edited: n(r.edited, 0, 1e14, 0), checked: n(r.checked, 0, 99, 0), decor: n(r.decor, 0, 99, 0) };
+  const room = { v: 1, id: text(r.id, newId()), name: text(r.name, 'My room'), size, set: {}, day: !!r.day, saved: [], edited: n(r.edited, 0, 1e14, 0), ...(r.touched > 0 ? { touched: n(r.touched, 0, 1e14, 0) } : {}), checked: n(r.checked, 0, 99, 0), decor: n(r.decor, 0, 99, 0) };
   room.openings = list(r.openings).slice(0, 20).filter((o) => OPENINGS[o?.kind] && [0, 1, 2, 3].includes(o.wall)).map((o) => {
     const L = [2, 0].includes(o.wall) ? size.w : size.d, width = n(o.width, 10, L - 2, 32);
     return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}) };
