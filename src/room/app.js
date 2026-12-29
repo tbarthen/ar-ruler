@@ -4,6 +4,8 @@ import { ABOUT, askText, choice, dress, LIKED, LOOKS, readIdeas, SLOTS, surprise
 import { lookCard, planCard, swatch, wallCard, coverCard } from './swatch.js';
 import { apart, findLayouts, keepsPins, namesOf, pieces, wallNames } from './layouts.js';
 import { bareWhy, hangIdeas, hangUp, dressed, hungAt, inShort, named, placeAt, schemes, startWith, whereTo } from './wallart.js';
+import { measureInPhoto } from '../photo.js';
+import { INCH } from '../units.js';
 import * as keep from './keep.js';
 import * as drive from './drive.js';
 import * as claude from './claude.js';
@@ -15,7 +17,7 @@ import { shopping } from './shopping.js';
 import { bringBack as putBack, buzz, cannot, carry, middle, setAside, turned } from './moving.js';
 import { canScan, scan } from './scan.js';
 import { Sizes, sizesOf } from './sizes.js';
-import { bareWalls, inches, setBare, setTrim, sits, wallBehind } from './walls.js';
+import { bareWalls, inches, notePhoto, setBare, setTrim, sits, trimGuessed, wallBehind } from './walls.js';
 
 const $ = (q, root = document) => root.querySelector(q);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -289,7 +291,7 @@ function useSize() {
   toast({ stay: `The ${name} is now its real size`, slide: `Now its real size. I moved the ${name} ${got.moved}″ so it fits`, wall: `At its real size it didn’t fit there, so the ${name} is in a new spot`, all: `Now its real size. I moved a few things so it all fits`, tight: `Now its real size. ${got.trouble}. Tap Move furniture to put it somewhere else` }[got.how], got.how === 'stay' ? 3000 : 7000);
 }
 // ---- the bare wall beside a door and the trim round it: guesses until someone holds a tape to them ----
-let baring = null; // { wall, n, size, trim, item, sized, trimmed }: the last two once that number was set by hand
+let baring = null; // { wall, n, size, trim, item, sized, trimmed }: the last two once that number was set, 'photo' if it came out of one
 const nextTo = (o) => (o ? `the ${o.kind === 'blocked' ? 'unused door' : o.kind}` : 'the corner');
 const bareName = ({ left: a, right: b }) => (a && b && a.kind === b.kind ? `between the two ${a.kind === 'blocked' ? 'unused door' : a.kind}s` : `between ${nextTo(a)} and ${nextTo(b)}`);
 /** `b`: a stretch of wall, or null for the trim alone. `item`: the piece that stands there. */
@@ -300,10 +302,18 @@ function drawBare() {
   const r = inRoom(), { wall, n, trim, trimmed, sized } = baring, b = n === null ? null : bareWalls(r, wall)[n], only = b && trimmed && !sized && !b.sure;
   if (only) baring.size = Math.round(bareWalls(setTrim(r, trim), wall)[n].size * 2) / 2; // wider trim leaves less wall: still a guess
   const { size } = baring, i = r.items.find((q) => q.id === baring.item);
-  sheet(`<h2>${b ? `Wall ${bareName(b)}` : 'Trim'}</h2><p>${b ? 'Measure the bare wall, from trim to trim. Above the furniture is easiest. ' : ''}Trim is the flat board around a door or window.</p><div>${b ? counter('bare.size', 'Bare wall', inches(size), { wide: true }) : ''}${counter('bare.trim', 'Width of the trim', inches(trim), { wide: true })}</div>${b && i ? `<p class="sits">Your ${inches(i.w)} ${ITEMS[i.kind].name.toLowerCase()} ${sits(i.w, { ...b, size }, trim)}.</p>` : ''}<button class="primary" data-do="useBare">${only ? 'Use this trim width' : `Use ${b ? 'these' : 'this'}`}</button>${only ? '<p class="tipline">The bare wall stays a guess until you set it too.</p>' : ''}`);
+  sheet(`<h2>${b ? `Wall ${bareName(b)}` : 'Trim'}</h2><p>${b ? 'Measure the bare wall, from trim to trim. Above the furniture is easiest. ' : ''}Trim is the flat board around a door or window.</p><div>${b ? counter('bare.size', 'Bare wall', `${sized === 'photo' ? '~' : ''}${inches(size)}`, { wide: true }) : ''}${counter('bare.trim', 'Width of the trim', `${trimmed === 'photo' ? '~' : ''}${inches(trim)}`, { wide: true })}</div><p class="inphoto">Or measure it in a photo you’ve taken:</p><div class="two">${b ? '<button class="outline" data-do="barePhoto"><svg aria-hidden="true"><use href="#i-photo"/></svg>Bare wall</button>' : ''}<button class="outline" data-do="trimPhoto"><svg aria-hidden="true"><use href="#i-photo"/></svg>Trim</button></div>${b && i ? `<p class="sits">Your ${inches(i.w)} ${ITEMS[i.kind].name.toLowerCase()} ${sits(i.w, { ...b, size }, trim)}.</p>` : ''}<button class="primary" data-do="useBare">${only ? 'Use this trim width' : `Use ${b ? 'these' : 'this'}`}</button>${only ? '<p class="tipline">The bare wall stays a guess until you set it too.</p>' : ''}`);
+}
+/** Measures the stretch or the trim in a photo; the counters show what came out, and nothing changes until it is used. */
+async function bareInPhoto(which) {
+  const { wall, n } = baring, b = n === null ? null : bareWalls(inRoom(), wall)[n], near = [b?.left, b?.right].filter((o) => o && o.kind !== 'window'), real = (o) => o.taped === o.width, beside = near.find(real) ?? near[0];
+  const got = await measureInPhoto({ what: which === 'trim' ? 'the trim' : 'the bare wall', use: 'Use this', door: beside && { name: beside.kind === 'closet' ? 'The closet' : 'The door', w: beside.width, h: beside.top - (beside.bottom ?? 0), real: real(beside) } });
+  if (!got || !$('#sheet').open) return; const size = got.length / INCH;
+  baring[which] = which === 'trim' ? Math.max(0.5, Math.min(8, Math.round(size * 4) / 4)) : Math.max(0, Math.min(240, Math.round(size * 2) / 2)); baring[which === 'trim' ? 'trimmed' : 'sized'] = 'photo'; drawBare();
 }
 function useBare() {
   const r = inRoom(), { wall, size, trim } = baring, n = baring.n !== null && baring.trimmed && !baring.sized && !bareWalls(r, baring.wall)[baring.n].sure ? null : baring.n, sized = setTrim(r, trim), next = n === null ? sized : setBare(sized, wall, n, size), was = [0, 1, 2, 3].map((k) => bareWalls(r, k)), now = [0, 1, 2, 3].map((k) => bareWalls(next, k));
+  notePhoto(next, wall, n, baring.sized, baring.trimmed);
   const over = n === null ? 0 : size - now[wall][n].size, off = over > 0.3 || was.some((l, k) => l.some((b, m) => b.sure && !(k === wall && m === n) && Math.abs(now[k][m].size - b.size) > 0.3)), t = tidy({ ...r, openings: next.openings, casing: next.casing }); closeSheet();
   const put = () => { r.openings = next.openings; r.casing = next.casing; if (t) r.items = t.items; };
   if (here === 'plan') { put(); redraw(); } else {
@@ -312,7 +322,7 @@ function useBare() {
   toast(over > 0.3 ? `That’s ${inches(Math.max(0.25, over))} more than fits on this wall. Tap Rearrange and check how wide ${[...new Set(next.openings.filter((o) => o.wall === wall).map(nextTo))].join(' and ')} should be` : off ? 'These sizes don’t add up along the wall. Check the door widths and the room’s size too' : t?.moved ? `The room now matches. I moved the ${t.moved} so everything fits` : 'The room now matches', off || t?.moved ? 7000 : 3000);
 }
 /** Beside a door a few inches show. While they are a guess, the panel of what stands there says so. */
-const bareLine = () => { const i = room.guest || slot === 'bedding' ? null : piece(), b = i && wallBehind(room, i); return b && !b.sure ? `<button class="tips" data-do="bare">The wall here is a guess: ~${inches(b.size)}. Set the real size${icon('next')}</button>` : slot === 'trim' && !room.guest && room.openings.length ? `<button class="tips" data-do="trimSize">Trim width: ${room.casing ? '' : '~'}${inches(trimOf(room))}${icon('next')}</button>` : ''; };
+const bareLine = () => { const i = room.guest || slot === 'bedding' ? null : piece(), b = i && wallBehind(room, i); return b && !b.sure ? `<button class="tips" data-do="bare">The wall here is a guess: ~${inches(b.size)}. Set the real size${icon('next')}</button>` : slot === 'trim' && !room.guest && room.openings.length ? `<button class="tips" data-do="trimSize">Trim width: ${trimGuessed(room) ? '~' : ''}${inches(trimOf(room))}${icon('next')}</button>` : ''; };
 
 const begin = (more = {}) => { draft = { step: 0, name: 'My bedroom', size: { w: 144, d: 144, h: 96 }, openings: [], bed: 'queen', things: ['nightstand', 'nightstand', 'low'], sizes: {}, now: { ...NOW }, keep: ['walls', 'floor', 'wood'], items: [], set: {}, ...more }; };
 function ask(name) { draft.step = ORDER.indexOf(name); drawAsk(); go('ask'); $('#askBody').scrollTop = 0; }
@@ -610,7 +620,7 @@ function tools() {
   const r = plan.room, item = r.items.find((i) => i.id === plan.picked), o = r.openings.find((q) => q.id === plan.picked), off = r.aside?.find((i) => i.id === plan.picked), t = $('#tools');
   if (off) { t.innerHTML = `<div class="two"><button class="act" data-do="putBack">${icon('up')}Put it back</button><button class="act" data-do="bin">${icon('bin')}Delete</button></div>`; return; }
   if (item) t.innerHTML = `${item.kind === 'bed' ? `<div class="two">${Object.entries(BEDS).map(([k, b]) => `<button data-bedsize="${k}" class="${item.bed === k ? 'on' : ''}">${b.name}</button>`).join('')}</div>` : `<div class="two">${counter('item.w', 'Wide', `${Math.round(item.w)}″`)}${counter('item.d', 'Deep', `${Math.round(item.d)}″`)}</div>`}<div class="two">${scannable && item.kind !== 'tv' ? `<button data-measure="${item.kind}">Measure</button>` : ''}<button class="act" data-do="turn">${icon('turn')}Turn</button><button data-do="setAside">Set aside</button></div>`;
-  else if (o) t.innerHTML = `${['door', 'blocked'].includes(o.kind) ? useDoor(o, r) : ''}<div class="two">${Object.entries(OPENINGS).filter(([k]) => !['door', 'blocked'].includes(o.kind) || ['closet', 'window'].includes(k)).map(([k]) => `<button data-kind="${k}" class="${(o.shut ? 'blocked' : o.kind) === k ? 'on' : ''}">${{ door: 'Door', closet: 'Closet', window: 'Window', blocked: o.kind === 'window' ? 'Always covered' : 'Never used' }[k]}</button>`).join('')}</div><div class="two">${counter('open.width', 'Wide', `${o.taped === o.width ? '' : '~'}${inches(o.width)}`)}<button class="act" data-do="remove">${icon('bin')}Remove</button></div><div class="two">${bareWalls(r, o.wall).filter((b) => b.left === o || b.right === o).map((b) => { const q = b.left === o ? b.right : b.left; return `<button data-bare="${b.wall}.${b.n}">${b.sure ? '' : '~'}${inches(b.size)}<small>of wall to ${nextTo(q)}</small></button>`; }).join('')}</div>`;
+  else if (o) t.innerHTML = `${['door', 'blocked'].includes(o.kind) ? useDoor(o, r) : ''}<div class="two">${Object.entries(OPENINGS).filter(([k]) => !['door', 'blocked'].includes(o.kind) || ['closet', 'window'].includes(k)).map(([k]) => `<button data-kind="${k}" class="${(o.shut ? 'blocked' : o.kind) === k ? 'on' : ''}">${{ door: 'Door', closet: 'Closet', window: 'Window', blocked: o.kind === 'window' ? 'Always covered' : 'Never used' }[k]}</button>`).join('')}</div><div class="two">${counter('open.width', 'Wide', `${o.taped === o.width ? '' : '~'}${inches(o.width)}`)}<button class="act" data-do="remove">${icon('bin')}Remove</button></div><div class="two">${bareWalls(r, o.wall).filter((b) => b.left === o || b.right === o).map((b) => { const q = b.left === o ? b.right : b.left; return `<button data-bare="${b.wall}.${b.n}">${b.sure && !b.photo ? '' : '~'}${inches(b.size)}<small>of wall to ${nextTo(q)}</small></button>`; }).join('')}</div>`;
   else t.innerHTML = `<div class="two">${r.items.length ? `<button class="act" data-do="layout">${icon('dice')}Try another layout</button>` : ''}<button data-do="add">+ Add something</button></div>`;
 }
 const redraw = () => { plan.draw(); status(); tools(); };
@@ -901,7 +911,7 @@ const actions = {
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend, askHere, answer: answerSheet, keySheet: () => keySheet(), newKey: () => { keySheet(' '); $('#sheet .oops').remove(); }, saveKey, removeKey: () => { claude.removeKey(); drawPanel(); closeSheet(); toast('Key removed from this browser'); },
   pin: pinSheet, unpin: () => change(() => { room.pins = []; }), allPlans: () => { spotSeen = null; drawPanel(); }, restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) change(() => { Object.assign(room, structuredClone(room.base)); loosen(); }); },
   hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
-  bare: () => { const i = piece(); bareSheet(wallBehind(room, i), i); }, trimSize: () => bareSheet(null), useBare,
+  bare: () => { const i = piece(); bareSheet(wallBehind(room, i), i); }, trimSize: () => bareSheet(null), useBare, barePhoto: () => bareInPhoto('size'), trimPhoto: () => bareInPhoto('trim'),
   tips: tipSheet, realSize, again, useSize, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, taped: () => { plan.room.taped = ['w', 'd', 'h']; closeSheet(); toast('Got it. These are your own measurements'); }, remove: () => { const r = plan.room; if (r.items.some((i) => i.id === plan.picked)) return actions.setAside(); if (r.aside?.some((i) => i.id === plan.picked)) return actions.bin(); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
   setAside: () => place(setAside(plan.room, plan.picked)), putBack: () => { const next = putBack(plan.room, plan.picked); if (next) place(next); else toast('There’s no free spot for it. Move something first'); }, bin: () => place({ aside: plan.room.aside.filter((i) => i.id !== plan.picked) }),

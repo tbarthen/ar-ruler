@@ -175,3 +175,4 @@ dialog .oops { color: #9a3412; font-weight: 600; } .primary:disabled { opacity: 
 @media (min-width: 900px) { #panel .strip[data-of="layouts"] .look.all { width: auto; min-height: 90px; } #panel .strip[data-of="layouts"] .look.all svg { height: 26px; } }
 .strip + .where, .tips + .where { padding-bottom: 8px; } 
 #sheet .sits { margin-top: 14px; font-weight: 600; } #tools [data-bare] small { display: block; font-weight: 400; color: var(--soft); }
+#sheet .inphoto { margin-top: 16px; color: var(--soft); font-size: 15px; } #sheet .inphoto + .two .outline { display: flex; align-items: center; justify-content: center; gap: 8px; }

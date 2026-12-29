@@ -1,0 +1,34 @@
+/* Measuring in a photo (src/photo.js), over the ruler and over the rooms. */
+.in-photo { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: #12141a; color: #f2f2ee; font: 17px/1.35 system-ui, sans-serif; overscroll-behavior: none; }
+.in-photo[open] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+.in-photo p, .in-photo h3 { margin: 0; }
+.in-photo button { font: inherit; font-weight: 600; color: inherit; background: #2b2f3a; border: 0; border-radius: 16px; min-height: 48px; padding: 10px 14px; cursor: pointer; box-shadow: none; }
+.in-photo button.ip-go { background: #ffdb40; color: #17181c; font-weight: 700; font-size: 19px; min-height: 56px; width: 100%; }
+.in-photo button:disabled { opacity: .4; }
+.in-photo button:focus-visible, .in-photo input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.in-photo svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.in-photo .ip-head { display: flex; align-items: center; gap: 12px; padding: max(12px, env(safe-area-inset-top)) 16px 12px 12px; font-size: 18px; font-weight: 600; }
+.in-photo .ip-head button, .in-photo .ip-zoom button { width: 48px; height: 48px; padding: 12px; border-radius: 50%; flex: none; }
+.in-photo .ip-head svg, .in-photo .ip-zoom svg { display: block; width: 24px; height: 24px; }
+.in-photo .ip-area { position: relative; overflow: hidden; background: #000; touch-action: none; user-select: none; }
+.in-photo .ip-pic { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; }
+.in-photo .ip-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; color: #ffdb40; }
+.in-photo .ip-lines .ip-under { stroke: #000a; stroke-width: 5; } .in-photo .ip-lines .ip-thin { stroke: #fff; stroke-width: 1.5; stroke-dasharray: 2 5; }
+.in-photo .ip-area .ip-grip { position: absolute; width: 44px; height: 44px; min-height: 0; margin: -22px; padding: 0; border-radius: 50%; background: #ffdb4066; border: 3px solid #fff; box-shadow: 0 1px 8px #0008; touch-action: none; }
+.in-photo .ip-zoom { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 8px; z-index: 1; } .in-photo .ip-zoom button { background: #12141ad9; }
+.in-photo .ip-loupe { position: absolute; left: 12px; top: 12px; width: 132px; height: 132px; border-radius: 50%; border: 3px solid #fff; pointer-events: none; z-index: 2; } .in-photo .ip-loupe.ip-right { left: auto; right: 12px; }
+.in-photo .ip-foot { display: grid; gap: 10px; padding: 14px 16px max(16px, env(safe-area-inset-bottom)); width: 100%; max-width: 560px; margin: auto; }
+.in-photo .ip-length { text-align: center; } .in-photo .ip-length b { font-size: 32px; } .in-photo .ip-length small { opacity: .75; font-size: 17px; }
+.in-photo .ip-note { text-align: center; font-size: 15px; opacity: .85; } .in-photo[data-stage="ends"] .ip-note { display: grid; place-content: center; min-height: 2.7em; } .in-photo[data-stage="corners"] .ip-note:empty, .in-photo .ip-oops:empty { display: none; }
+.in-photo .ip-oops { color: #ffb4a8; }
+.in-photo .ip-kinds { display: grid; grid-template-columns: auto auto auto; gap: 8px; } .in-photo .ip-kinds button { padding: 8px 6px; font-size: 15px; } .in-photo .ip-kinds [aria-pressed="true"] { background: #f2f2ee; color: #17181c; }
+.in-photo .ip-size { display: flex; align-items: end; justify-content: center; gap: 10px; } .in-photo .ip-size label { font-size: 14px; } .in-photo .ip-size b, .in-photo .ip-size span { padding-bottom: 12px; }
+.in-photo .ip-size input { display: block; width: 92px; min-height: 48px; margin-top: 4px; padding: 8px 12px; border: 0; border-radius: 12px; background: #2b2f3a; color: inherit; font: inherit; font-size: 19px; }
+.in-photo .ip-choose { display: none; }
+.in-photo[data-stage="choose"] .ip-area, .in-photo[data-stage="choose"] .ip-foot { display: none; }
+.in-photo[data-stage="choose"] .ip-choose { display: grid; align-content: start; gap: 16px; overflow: auto; padding: 8px 16px 24px; width: 100%; max-width: 560px; margin: 0 auto; }
+.in-photo .ip-saved { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .in-photo .ip-saved:empty { display: none; } .in-photo .ip-saved h3 { grid-column: 1 / -1; font-size: 17px; }
+.in-photo .ip-saved button { padding: 0; overflow: hidden; } .in-photo .ip-saved img { display: block; width: 100%; aspect-ratio: 3/4; object-fit: cover; }
+@media (min-width: 800px) and (max-height: 900px), (orientation: landscape) and (max-height: 520px) {
+  .in-photo[open]:not([data-stage="choose"]) { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(360px, 42vw); } .in-photo[open]:not([data-stage="choose"]) .ip-area { grid-row: 1 / 3; }
+}

@@ -30,6 +30,11 @@ const { start, server, out, PHONE } = require('./phone.cjs');
       await page.evaluate(() => { view.room.items.find((i) => i.kind === 'wide').real = true; view.room.taped = ['w', 'd', 'h']; view.dirty = true; }); await wait(400);
       const now = await shown(); for (const s of now.filter((q) => q.id.startsWith('room'))) assert.doesNotMatch(s.text, /~/);
       console.log(name, 'ms to draw', await page.evaluate(() => { const t = took.sort((a, b) => a - b); return [t[t.length >> 1], t.at(-1)]; }));
+      // The room's own size, confirmed by the person under Rearrange, while the measurements are on.
+      if (name === 'computer') {
+        await page.evaluate(() => { delete view.room.taped; }); await page.click('[data-do=move]'); await page.click('[data-do=add]'); await page.click('[data-do=roomSize]'); assert.match(await page.textContent('#sheet'), /~14′ 4″/); await page.click('[data-do=taped]'); await page.click('[data-do=planDone]'); await wait(800);
+        const room = (await shown()).filter((q) => q.id.startsWith('room')); assert.ok(room.length && room.every((s) => !s.text.includes('~')), 'the room has no tilde now');
+      }
       await page.click('#measuring'); assert.ok(await page.isHidden('#sizes')); await wait(300); await shot('again off'); await page.close();
     }
     assert.deepEqual(errors, []); console.log('sizes: ok');

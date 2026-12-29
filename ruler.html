@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/photo.css">
 </head>
 <body>
 <main id="home">
@@ -15,6 +16,7 @@
   <div id="modes">
     <button id="start" class="primary" disabled>Measure<small>one thing</small></button>
     <button class="primary" onclick="location.href='./'">Room<small>measure and design it</small></button>
+    <button id="inPhoto" class="second">Measure in a photo<small>one you’ve already taken</small></button>
     <button id="startRoom" class="quiet" disabled>Take photos of every wall</button>
   </div>
   <p id="support" role="status"></p>
@@ -24,7 +26,7 @@
   <article class="room"><b></b><p>Send these to Claude to get a floor plan and design ideas.</p><section></section><div><button class="share primary">Share all</button><button class="download">Download all</button></div><button class="delete">Delete room</button></article>
 </template>
 <template id="photoCard">
-  <article><img alt="Photo with ruler"><div><button class="share">Share</button><button class="delete">Delete</button></div></article>
+  <article><img alt="Photo with ruler"><button class="measure">Measure something else in it</button><div><button class="share">Share</button><button class="delete">Delete</button></div></article>
 </template>
 
 <div id="overlay" data-mode="live">

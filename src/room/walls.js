@@ -4,15 +4,16 @@ import { curtainOn, footprint, horizontal, trimOf, wallLength } from './plan.js'
 
 const SAME = 0.6; // a measured stretch counts as long as nothing beside it has moved more than this
 /**
- * The bare stretches of a wall, from trim to trim, left to right as `at` goes: { wall, n, from, to, left, right, size, sure }.
+ * The bare stretches of a wall, from trim to trim, left to right as `at` goes: { wall, n, from, to, left, right, size, sure, photo }.
  * `left` and `right` are the openings beside it, or null for a corner. What was measured is kept with the openings, as
- * `before` and `after`, so that it stops counting by itself once one of them is moved or resized.
+ * `before` and `after`, so that it stops counting by itself once one of them is moved or resized. `photo` says that it
+ * was measured in a photo: settled, but still an estimate, so it is shown with a ~ like a guess.
  */
 export function bareWalls(room, wall) {
   const t = trimOf(room), L = wallLength(room, wall), on = room.openings.filter((o) => o.wall === wall).sort((a, b) => a.at - b.at);
   return [...on, null].map((right, n) => {
     const left = on[n - 1] ?? null, from = left ? left.at + left.width + t : 0, to = right ? right.at - t : L, size = Math.max(0, to - from), is = (v) => Number.isFinite(v) && Math.abs(v - size) < SAME;
-    return { wall, n, from, to, left, right, size, sure: is(left?.after) || is(right?.before) };
+    const a = is(left?.after), b = is(right?.before); return { wall, n, from, to, left, right, size, sure: a || b, photo: !!((a && left.afterPhoto) || (b && right.beforePhoto)) };
   }).filter((b) => b.left || b.right);
 }
 /**
@@ -37,6 +38,14 @@ export function setBare(room, wall, n, size, trim = room.casing) {
 }
 /** The trim made as wide as it is, on every wall. */
 export const setTrim = (room, trim) => [0, 1, 2, 3].reduce((r, k) => ({ ...r, openings: setBare({ ...r, casing: room.casing }, k, null, 0, trim).openings }), { ...room, casing: trim });
+
+/** Keeps with the openings which numbers came out of a photo. `sized` and `trimmed` are 'photo', true if set by hand, or nothing if left alone. */
+export function notePhoto(room, wall, n, sized, trimmed) {
+  const put = (o, k, how) => { if (!o || !how) return; if (how === 'photo') o[k] = true; else delete o[k]; }, b = n === null ? null : bareWalls(room, wall)[n];
+  put(b?.left, 'afterPhoto', sized); put(b?.right, 'beforePhoto', sized); for (const o of room.openings) put(o, 'trimPhoto', trimmed);
+}
+/** Whether the trim width is the app's own estimate, by default or from a photo. */
+export const trimGuessed = (room) => !room.casing || room.openings.some((o) => o.trimPhoto);
 
 /** The bare wall a piece stands at, if a door or closet is so near that a few inches show; else null. */
 export function wallBehind(room, item) {
