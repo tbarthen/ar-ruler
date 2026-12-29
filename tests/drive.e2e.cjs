@@ -45,7 +45,7 @@ const ID = '123-abc.apps.googleusercontent.com';
   await phone.click('[data-do=setupReuse]'); assert.match(await phone.text('#sheet'), /Step 1 of 3/); await phone.shot('reuse1'); await phone.click('[data-do=setupNext]'); await phone.shot('reuse2'); await phone.click('[data-do=setupNext]'); assert.match(await phone.text('#sheet'), /Step 3 of 3.*Get the ID/s); await phone.again(); await phone.click('[data-do=saveRooms]'); await phone.page.waitForSelector('dialog[open] .place'); await phone.click('[data-do=placeGo]'); await phone.page.waitForSelector('[data-do=setupCheck]'); await phone.shot('reuse3');
   for (let i = 0; i < 3; i++) await phone.click('[data-do=setupBack]'); assert.match(await phone.text('#sheet'), /Step 1 of 5/);
   for (let i = 2; i <= 5; i++) { await phone.click('[data-do=setupNext]'); assert.match(await phone.text('#sheet'), new RegExp(`Step ${i} of 5`)); }
-  await opens(); assert.equal(await clip(), base); await phone.shot('step5');
+  assert.ok((await phone.text('#sheet')).includes(`address: ${base} `)); await opens(); assert.equal(await clip(), base); await phone.shot('step5');
   await phone.again(); await phone.click('[data-do=saveRooms]'); await phone.page.waitForSelector('dialog[open] .place'); await phone.click('[data-do=placeGo]'); await phone.page.waitForSelector('[data-do=setupCheck]'); assert.match(await phone.text('#sheet'), /Step 5 of 5/); // it remembers where they were
   await phone.click('[data-do=setupCheck]'); await phone.page.waitForSelector('#driveId'); await phone.shot('typing'); // what was copied last is not an ID
   await phone.page.fill('#driveId', 'nope'); await phone.click('[data-do=setupCheck]'); assert.match(await phone.text('#toast'), /isn’t a Client ID/);

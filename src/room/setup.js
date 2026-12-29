@@ -4,11 +4,11 @@ import { address } from './drive.js';
 
 const G = 'https://console.cloud.google.com/';
 export const STEPS = [
-  { title: 'Make a project', page: `${G}projectcreate`, copy: ['name', 'Room Ideas'], todo: ['In the <b>Project name</b> box, clear what’s there and paste. <b>Room Ideas</b> is already copied for you', 'Press <b>Create</b>'] },
+  { title: 'Make a project', page: `${G}projectcreate`, copy: ['name', 'Room Ideas'], todo: ['In the <b>Project name</b> box, replace what’s there with <b>“Room Ideas”</b>. (We copy it for you, so you can just paste.)', 'Press <b>Create</b>'] },
   { title: 'Turn on Google Drive', page: `${G}apis/library/drive.googleapis.com`, todo: ['Check that <b>Room Ideas</b> shows at the top. If not, pick it there', 'Press <b>Enable</b>'] },
-  { title: 'Name your app', page: `${G}auth/overview`, copy: ['name', 'Room Ideas'], todo: ['Press <b>Get started</b>', 'In the <b>App name</b> box, paste again: <b>Room Ideas</b> is already copied. Pick your email below it', 'For Audience, pick <b>External</b>', 'Enter your email again, agree, and press <b>Create</b>'] },
+  { title: 'Name your app', page: `${G}auth/overview`, copy: ['name', 'Room Ideas'], todo: ['Press <b>Get started</b>', 'In the <b>App name</b> box, paste <b>“Room Ideas”</b> again. Then pick your email below it', 'For Audience, pick <b>External</b>', 'Enter your email again, agree, and press <b>Create</b>'] },
   { title: 'Open it up', page: `${G}auth/audience`, todo: ['Press <b>Publish app</b>, then <b>Confirm</b>'], why: 'Otherwise Google signs you out every week.' },
-  { title: 'Get the ID', page: `${G}auth/clients/create`, copy: ['address', address], todo: ['For Application type, pick <b>Web application</b>', 'Under <b>Authorized redirect URIs</b>, press <b>Add URI</b> and paste. This app’s address is already copied for you', 'Press <b>Create</b>, then copy the <b>Client ID</b> it shows'], paste: true },
+  { title: 'Get the ID', page: `${G}auth/clients/create`, copy: ['address', address], todo: ['For Application type, pick <b>Web application</b>', `Under <b>Authorized redirect URIs</b>, press <b>Add URI</b> and paste this app’s address: <b style="overflow-wrap:anywhere">${address()}</b> (We copy it for you.)`, 'Press <b>Create</b>, then copy the <b>Client ID</b> it shows'], paste: true },
 ];
 /** With a project they already have, as Google allows only so many: no new one to make or name. */
 const REUSE = [
