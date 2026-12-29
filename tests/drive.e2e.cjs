@@ -5,6 +5,7 @@ const ID = '123-abc.apps.googleusercontent.com';
 
 (async () => {
   const { base, browser } = await start(), errors = [], drive = new Map(); let n = 0, down = false, refuse = false; const hash = (s) => require('crypto').createHash('md5').update(s).digest('hex');
+  const gone = (f) => f.trashed || (f.parents && gone(drive.get(f.parents[0])));
   const meta = (f) => ({ id: f.id, name: f.name, md5Checksum: f.md5, modifiedTime: new Date(f.at).toISOString(), appProperties: f.appProperties });
   const put = (f, body) => { f.body = body; f.md5 = hash(body); f.at = Date.now() + n++; return f; };
   async function device(width) {
@@ -16,11 +17,11 @@ const ID = '123-abc.apps.googleusercontent.com';
       const q = r.request(), u = new URL(q.url()), id = u.pathname.split('/files/')[1], send = (j, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: typeof j === 'string' ? j : JSON.stringify(j) });
       if (down) return r.abort(); if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': '*' } }); if (/revoke/.test(u.pathname)) return send({}); assert.equal(q.headers().authorization, 'Bearer tok');
       if (/about/.test(u.pathname)) return send({ user: { emailAddress: 'someone@example.com' } });
-      if (/upload/.test(u.pathname)) { const parts = q.postDataBuffer().toString().split(/\r\n--room-ideas[^\r]*|--room-ideas[^\r]*\r\n/).filter((p) => p.trim()).map((p) => p.slice(p.indexOf('\r\n\r\n') + 4)), about = JSON.parse(parts[0]), f = id ? drive.get(id) : { id: `f${++n}` }; Object.assign(f, about); put(f, parts[1]); drive.set(f.id, f); return send(meta(f)); }
-      if (q.method() === 'POST') { const f = { id: `d${++n}`, at: 1, ...q.postDataJSON() }; drive.set(f.id, f); return send({ id: f.id }); }
+      if (/upload/.test(u.pathname)) { const old = drive.get(id)?.appProperties, parts = q.postDataBuffer().toString().split(/\r\n--room-ideas[^\r]*|--room-ideas[^\r]*\r\n/).filter((p) => p.trim()).map((p) => p.slice(p.indexOf('\r\n\r\n') + 4)), about = JSON.parse(parts[0]), f = id ? drive.get(id) : { id: `f${++n}` }; Object.assign(f, about, { appProperties: { ...old, ...about.appProperties } }); put(f, parts[1]); drive.set(f.id, f); return send(meta(f)); }
+      if (q.method() === 'POST') { const f = { id: `d${++n}`, at: 1, ...q.postDataJSON() }; drive.set(f.id, f); return send(meta(f)); }
       if (q.method() === 'PATCH') { Object.assign(drive.get(id), q.postDataJSON()); return send({ id }); }
       if (id) return send(drive.get(id).body);
-      const want = /value='([\w-]+)'/.exec(u.searchParams.get('q'))[1]; return send({ files: [...drive.values()].filter((f) => !f.trashed && f.appProperties.app === want).sort((a, b) => b.at - a.at).map(meta) });
+      assert.match(u.searchParams.get('q'), /value='room-ideas'/); return send({ files: [...drive.values()].filter((f) => !gone(f)).sort((a, b) => b.at - a.at).map(meta) });
     });
     await page.goto(base); await page.waitForSelector('html[data-ready]');
     const d = { page, click: (s) => page.click(s), text: (s) => page.textContent(s), shot: (name) => page.screenshot({ path: path.join(out, `drive-${name}.png`) }), rooms: () => page.evaluate(async () => (await import('/src/room/keep.js')).listRooms()),
@@ -28,7 +29,7 @@ const ID = '123-abc.apps.googleusercontent.com';
       again: async () => { await page.goto(base); await page.reload(); await page.waitForSelector('html[data-ready]'); await page.waitForFunction(() => !/Checking/.test(document.querySelector('#cloud').textContent)); } };
     return d;
   }
-  const files = () => [...drive.values()].filter((f) => f.body && !f.trashed), saved = (d) => d.page.waitForFunction(() => /Saved in Google Drive/.test(document.querySelector('#cloud').textContent));
+  const files = () => [...drive.values()].filter((f) => f.appProperties.kind === 'room' && !gone(f)).map((f) => ({ ...f, name: drive.get(f.parents[0]).name })), at = (f) => (f.parents ? `${at(drive.get(f.parents[0]))}/` : '') + f.name, tree = () => [...drive.values()].filter((f) => !gone(f)).map(at).sort(), saved = (d) => d.page.waitForFunction(() => /Saved in Google Drive/.test(document.querySelector('#cloud').textContent));
 
   // ---- the phone: two rooms with pictures, then the guide, which ends connected ----
   const phone = await device(412);
@@ -42,7 +43,8 @@ const ID = '123-abc.apps.googleusercontent.com';
   await phone.page.fill('#driveId', 'nope'); await phone.click('[data-do=setupCheck]'); assert.match(await phone.text('#toast'), /isn’t a Client ID/);
   refuse = true; await phone.page.fill('#driveId', `Client ID ${ID} `); await phone.click('[data-do=setupCheck]'); await phone.page.waitForFunction(() => /wasn’t connected/.test(document.querySelector('#toast').textContent)); refuse = false;
   await phone.click('summary'); await phone.click('[data-do=drive]'); await phone.page.waitForSelector('#sheet [data-do=copyId]'); await phone.page.waitForTimeout(700); await phone.shot('done'); assert.ok(!phone.page.url().includes('tok')); await phone.click('[data-do=closeSheet]'); await saved(phone);
-  assert.equal(files().length, 1); assert.equal(files()[0].name, 'Den.json'); assert.equal(Object.keys(JSON.parse(files()[0].body).photos).length, 3); const id = files()[0].appProperties.room; await phone.shot('phone');
+  assert.equal(files().length, 1); assert.equal(files()[0].name, 'Den');
+  assert.deepEqual(tree(), ['Room Ideas', 'Room Ideas/Den', 'Room Ideas/Den/Inspiration', 'Room Ideas/Den/Inspiration/The whole room.jpg', 'Room Ideas/Den/Load in Room Ideas.json', 'Room Ideas/Den/My versions', 'Room Ideas/Den/My versions/Blue.jpg', 'Room Ideas/Den/Picture.jpg', 'Room Ideas/Den/Shopping list.txt']); assert.equal(Object.keys(JSON.parse(files()[0].body).photos).length, 3); const id = files()[0].appProperties.room; await phone.shot('phone');
 
   // ---- the computer: connecting is all it takes, and the pictures come along ----
   const mac = await device(1280); await mac.page.evaluate((v) => localStorage.setItem('room-ideas-drive', JSON.stringify({ id: v })), ID); await mac.again();
@@ -52,14 +54,19 @@ const ID = '123-abc.apps.googleusercontent.com';
   let md5 = files()[0].md5; await mac.click('[data-room]'); await mac.page.waitForSelector('#studio:not([hidden])'); await mac.page.waitForTimeout(2500); await mac.again(); await saved(mac); assert.equal(files()[0].md5, md5); await phone.again(); await saved(phone);
 
   // ---- changed on the computer: saved by itself, and offered on the phone ----
-  await mac.edit(id, 'Big den'); await mac.page.waitForTimeout(6800); assert.equal(files()[0].name, 'Big den.json');
+  await mac.edit(id, 'Big den'); await mac.page.waitForTimeout(6800); assert.equal(files()[0].name, 'Big den');
   await phone.again(); await phone.page.waitForSelector('[data-newer]:not([hidden])'); await phone.click('[data-room]'); await phone.page.waitForSelector('[data-settle=theirs]'); await phone.shot('newer'); assert.match(await phone.text('#sheet'), /newer Den/); await phone.click('[data-settle=theirs]'); await phone.page.waitForFunction(() => /newest/.test(document.querySelector('#toast').textContent)); await saved(phone);
   assert.deepEqual((await phone.rooms()).map((r) => r.name), ['Big den']);
+  // Renamed in Drive, then in the app: the other follows. A deleted version's picture goes.
+  [...drive.values()].find((f) => f.appProperties.kind === 'space').name = 'Den in Drive'; await phone.again(); await saved(phone); assert.equal((await phone.rooms())[0].name, 'Den in Drive'); assert.match(await phone.text('.room'), /Den in Drive/);
+  await phone.click('.pen'); await phone.page.fill('#newName', 'Our den'); await phone.click('[data-do=named]'); await phone.page.waitForFunction(() => /Our den/.test(document.querySelector('.room').textContent)); await saved(phone); assert.equal(files()[0].name, 'Our den'); await phone.shot('renamed');
+  await phone.page.evaluate(async (i) => { const k = await import('/src/room/keep.js'), r = (await k.listRooms()).find((q) => q.id === i); r.saved = []; await k.saveRoom(r); }, id); await phone.again(); await saved(phone); assert.ok(!tree().some((f) => /Blue/.test(f)));
+  await mac.again(); await mac.page.waitForSelector('[data-newer]:not([hidden])'); await mac.click('[data-room]'); await mac.click('[data-settle=theirs]'); await mac.page.waitForFunction(() => /newest/.test(document.querySelector('#toast').textContent)); await saved(mac); assert.equal((await mac.rooms())[0].name, 'Our den');
   // Changed in both: nothing is replaced until they say so, and both can be kept.
-  await mac.edit(id, 'From the computer'); await mac.again(); await saved(mac); await phone.edit(id, 'From the phone'); await phone.again(); assert.equal(files()[0].name, 'From the computer.json');
+  await mac.edit(id, 'From the computer'); await mac.again(); await saved(mac); await phone.edit(id, 'From the phone'); await phone.again(); assert.equal(files()[0].name, 'From the computer');
   await phone.click('[data-room]'); await phone.page.waitForSelector('[data-settle=both]'); assert.match(await phone.text('#sheet'), /two places/); await phone.shot('both'); await phone.click('[data-settle=both]'); await phone.page.waitForFunction(() => /both now/.test(document.querySelector('#toast').textContent)); await saved(phone);
   assert.deepEqual((await phone.rooms()).map((r) => r.name).sort(), ['From the computer', 'From the phone (this device)']); assert.equal(files().length, 2); await mac.again(); await saved(mac); assert.equal((await mac.rooms()).length, 2);
-  await mac.edit(id, 'A'); await mac.again(); await saved(mac); await phone.edit(id, 'B'); await phone.again(); await phone.click(`[data-room="${id}"]`); await phone.click('[data-settle=mine]'); await phone.page.waitForFunction(() => /Kept/.test(document.querySelector('#toast').textContent)); await saved(phone); assert.ok(files().some((f) => f.name === 'B.json'));
+  await mac.edit(id, 'A'); await mac.again(); await saved(mac); await phone.edit(id, 'B'); await phone.again(); await phone.click(`[data-room="${id}"]`); await phone.click('[data-settle=mine]'); await phone.page.waitForFunction(() => /Kept/.test(document.querySelector('#toast').textContent)); await saved(phone); assert.ok(files().some((f) => f.name === 'B'));
 
   // ---- deleting: only here, or everywhere ----
   await phone.click(`[data-delete="${id}"]`); await phone.click('[data-really]:not([data-everywhere])'); await phone.page.waitForSelector(`[data-room="${id}"]`, { state: 'detached' }); await phone.again(); await saved(phone); assert.equal((await phone.rooms()).length, 1); assert.equal(files().length, 2);
