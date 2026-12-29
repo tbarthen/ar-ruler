@@ -4,6 +4,8 @@ import { ABOUT, askText, choice, dress, LIKED, LOOKS, readIdeas, SLOTS, surprise
 import { lookCard, planCard, swatch, wallCard, coverCard } from './swatch.js';
 import { apart, findLayouts, keepsPins, namesOf, pieces, wallNames } from './layouts.js';
 import { bareWhy, hangIdeas, hangUp, dressed, hungAt, inShort, named, placeAt, schemes, startWith, whereTo } from './wallart.js';
+import { measureInPhoto } from '../photo.js';
+import { INCH } from '../units.js';
 import * as keep from './keep.js';
 import * as drive from './drive.js';
 import * as claude from './claude.js';
@@ -297,7 +299,14 @@ function bareSheet(b, item) {
 }
 function drawBare() {
   const r = inRoom(), { wall, n, size, trim } = baring, b = n === null ? null : bareWalls(r, wall)[n], i = r.items.find((q) => q.id === baring.item);
-  sheet(`<h2>${b ? `Wall ${bareName(b)}` : 'Trim'}</h2><p>${b ? 'Measure the bare wall, from trim to trim. Above the furniture is easiest. ' : ''}Trim is the flat board around a door or window.</p><div>${b ? counter('bare.size', 'Bare wall', inches(size), { wide: true }) : ''}${counter('bare.trim', 'Width of the trim', inches(trim), { wide: true })}</div>${b && i ? `<p class="sits">Your ${inches(i.w)} ${ITEMS[i.kind].name.toLowerCase()} ${sits(i.w, { ...b, size }, trim)}.</p>` : ''}<button class="primary" data-do="useBare">Use ${b ? 'these' : 'this'}</button>`);
+  sheet(`<h2>${b ? `Wall ${bareName(b)}` : 'Trim'}</h2><p>${b ? 'Measure the bare wall, from trim to trim. Above the furniture is easiest. ' : ''}Trim is the flat board around a door or window.</p><div>${b ? counter('bare.size', 'Bare wall', inches(size), { wide: true }) : ''}${counter('bare.trim', 'Width of the trim', inches(trim), { wide: true })}</div><p class="inphoto">Or measure it in a photo you’ve taken:</p><div class="two">${b ? '<button class="outline" data-do="barePhoto"><svg aria-hidden="true"><use href="#i-photo"/></svg>Bare wall</button>' : ''}<button class="outline" data-do="trimPhoto"><svg aria-hidden="true"><use href="#i-photo"/></svg>Trim</button></div>${b && i ? `<p class="sits">Your ${inches(i.w)} ${ITEMS[i.kind].name.toLowerCase()} ${sits(i.w, { ...b, size }, trim)}.</p>` : ''}<button class="primary" data-do="useBare">Use ${b ? 'these' : 'this'}</button>`);
+}
+/** Measures the stretch or the trim in a photo; the counters show what came out, and nothing changes until it is used. */
+async function bareInPhoto(which) {
+  const { wall, n } = baring, b = n === null ? null : bareWalls(inRoom(), wall)[n], beside = [b?.left, b?.right].find((o) => o && o.kind !== 'window');
+  const got = await measureInPhoto({ what: which === 'trim' ? 'the trim' : 'the bare wall', use: 'Use this', door: beside && { name: beside.kind === 'closet' ? 'The closet' : 'The door', w: beside.width, h: beside.top - (beside.bottom ?? 0) } });
+  if (!got || !$('#sheet').open) return; const size = got.length / INCH;
+  baring[which] = which === 'trim' ? Math.max(0.5, Math.min(8, Math.round(size * 4) / 4)) : Math.max(0, Math.min(240, Math.round(size * 2) / 2)); drawBare();
 }
 function useBare() {
   const r = inRoom(), { wall, n, size, trim } = baring, sized = setTrim(r, trim), next = n === null ? sized : setBare(sized, wall, n, size), was = [0, 1, 2, 3].map((k) => bareWalls(r, k)), now = [0, 1, 2, 3].map((k) => bareWalls(next, k));
@@ -883,7 +892,7 @@ const actions = {
   move: moveThings, ideas, save: saveIdea, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend, askHere, answer: answerSheet, keySheet: () => keySheet(), newKey: () => { keySheet(' '); $('#sheet .oops').remove(); }, saveKey, removeKey: () => { claude.removeKey(); drawPanel(); closeSheet(); toast('Key removed from this browser'); },
   pin: pinSheet, unpin: () => change(() => { room.pins = []; }), allPlans: () => { spotSeen = null; drawPanel(); }, restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) change(() => { Object.assign(room, structuredClone(room.base)); loosen(); }); },
   hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
-  bare: () => { const i = piece(); bareSheet(wallBehind(room, i), i); }, trimSize: () => bareSheet(null), useBare,
+  bare: () => { const i = piece(); bareSheet(wallBehind(room, i), i); }, trimSize: () => bareSheet(null), useBare, barePhoto: () => bareInPhoto('size'), trimPhoto: () => bareInPhoto('trim'),
   tips: tipSheet, realSize, again, useSize, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, remove: () => { const r = plan.room; if (r.items.some((i) => i.id === plan.picked)) return actions.setAside(); if (r.aside?.some((i) => i.id === plan.picked)) return actions.bin(); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
   setAside: () => place(setAside(plan.room, plan.picked)), putBack: () => { const next = putBack(plan.room, plan.picked); if (next) place(next); else toast('There’s no free spot for it. Move something first'); }, bin: () => place({ aside: plan.room.aside.filter((i) => i.id !== plan.picked) }),

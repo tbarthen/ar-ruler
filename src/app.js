@@ -2,6 +2,8 @@ import { ArCamera } from './ar.js';
 import { Still } from './still.js';
 import { ScaleCalibration, heldAs } from './accuracy.js';
 import { formatLength, formatTolerance, formatDistance, INCH } from './units.js';
+import { measureInPhoto } from './photo.js';
+import { shotOf } from './flat.js';
 import { savePhoto, listPhotos, deletePhoto } from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,10 +38,11 @@ async function checkSupport() {
   let ok = false;
   try { ok = !!(await navigator.xr?.isSessionSupported('immersive-ar')); } catch { /* unsupported */ }
   $('start').disabled = $('startRoom').disabled = !ok;
-  $('support').textContent = ok ? '' : 'This needs Chrome on an Android phone that supports AR.';
+  $('support').textContent = ok ? '' : 'Measuring with the camera needs Chrome on an Android phone that supports AR.';
 }
 
 $('start').onclick = () => begin(null);
+$('inPhoto').onclick = () => measureInPhoto();
 $('startRoom').onclick = () => begin({ id: new Date().toISOString(), count: 0 });
 
 async function begin(newRoom) {
@@ -383,6 +386,8 @@ async function showGallery() {
     const url = URL.createObjectURL(photo.image);
     galleryUrls.push(url);
     card.querySelector('img').src = url;
+    card.querySelector('.measure').hidden = !photo.clean || !shotOf(photo.meta);
+    card.querySelector('.measure').onclick = () => measureInPhoto({ photo });
     card.querySelector('.share').onclick = () => share(photo);
     card.querySelector('.delete').onclick = async () => {
       if (!confirm('Delete this photo?')) return;
