@@ -20,6 +20,7 @@ test('what was measured before stays when something else is, and stops counting 
   r = setTrim(r, 3.25); near(sizes(r)[0], 9); near(sizes(r)[1], 30); fits(r, 2);
   r.openings.find((o) => o.kind === 'door').at += 3; assert.deepEqual(bareWalls(r, 2).map((b) => b.sure), [true, false, false]);
 });
+test('more than fits on the wall is not taken for settled', () => { const r = setBare(hall(), 2, 1, 100), b = bareWalls(r, 2)[1]; assert.ok(b.size < 80 && !b.sure); fits(r, 2); });
 test('it survives a link or file, and nonsense in one does not', () => {
   const r = setBare(setTrim(hall(), 3.5), 2, 1, 30), back = checkRoom(JSON.parse(JSON.stringify(r))); assert.equal(back.casing, 3.5); assert.ok(bareWalls(back, 2)[1].sure);
   const bad = checkRoom({ ...JSON.parse(JSON.stringify(r)), casing: 'x' }); assert.equal(bad.casing, undefined);

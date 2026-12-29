@@ -30,6 +30,7 @@ export function setBare(room, wall, n, size, trim = room.casing) {
   };
   const guess = want.map((_, k) => k).filter((k) => !known[k]), near = n === null ? guess : [guess.filter((k) => k < n).at(-1), guess.find((k) => k > n)].filter((k) => k !== undefined);
   give(near); give(guess); give(want.map((_, k) => k).filter((k) => k !== n)); if (n !== null) give([n]);
+  if (n !== null && want[n] < size - 0.3) known[n] = false; // there is no room for that: something else on this wall is off, so it isn't settled
   let x = 0; on.forEach((o, k) => { o.at = Math.max(0, Math.min(L - o.width, x + want[k] + t)); x = o.at + o.width + t; });
   bareWalls(next, wall).forEach((b, k) => { if (!known[k] || (k !== n && Math.abs(b.size - now[k].size) > SAME)) return; if (b.left) b.left.after = b.size; if (b.right) b.right.before = b.size; });
   return next;
