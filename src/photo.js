@@ -31,7 +31,7 @@ async function load(source) {
 /**
  * Opens over the page. `what` is what gets measured, such as 'the wall between the closet and the door';
  * `use` is the button that takes the length, `photo` a saved ruler photo to start with, and `door` the size of a door
- * on the same wall, { name, w, h } in inches, if the app has one.
+ * on the same wall, { name, w, h, real } in inches, if the app has one; `real` once someone has measured it.
  * Resolves with { length, tolerance } in metres, or null if the person leaves.
  */
 export function measureInPhoto({ what = '', use = 'Done', photo = null, door = null } = {}) {
@@ -134,7 +134,7 @@ export function measureInPhoto({ what = '', use = 'Done', photo = null, door = n
       setGrips(['Top left corner', 'Top right corner', 'Bottom right corner', 'Bottom left corner']); fit(); work();
     }
     function pickKind(k) { kind = k; size = KNOWN[k].slice(1).map((v) => (v === '' ? '' : String(metric ? Math.round(v * 25.4) / 10 : v))); showSize(); }
-    function showSize() { foot.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.kind === kind)); foot.querySelectorAll('.ip-size input').forEach((f, i) => { f.value = size[i]; }); foot.querySelector('.ip-note').textContent = door && kind === 'door' ? 'This size is from your room, without the trim. Change it if it’s different.' : ''; }
+    function showSize() { foot.querySelectorAll('[data-kind]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.kind === kind)); foot.querySelectorAll('.ip-size input').forEach((f, i) => { f.value = size[i]; }); foot.querySelector('.ip-note').textContent = door && kind === 'door' ? (door.real ? 'This size is from your room, without the trim. Change it if it’s different.' : 'This width is only the app’s guess. Type the real one, without the trim.') : ''; }
     /** "29 1/2", "29½" and "29.5" are the same; a comma works too. Nothing sensible is 0. */
     const number = (text) => {
       const t = String(text).trim().replace(',', '.').replace(/\s*([½¼¾⅛⅜⅝⅞])/, (_, c) => ` ${{ '½': '1/2', '¼': '1/4', '¾': '3/4', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8' }[c]}`).replace(/["″]$/, '').trim(), m = t.match(/^(?:(\d*\.?\d+|\d+\.)(?:\s+|$))?(?:(\d+)\/([1-9]\d*))?$/);

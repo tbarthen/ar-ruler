@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from '../src/room/build.js';
 import { checkRoom, makeItem, makeRoom, troubles, trimOf } from '../src/room/plan.js';
-import { bareWalls, inches, setBare, setTrim, sits, wallBehind } from '../src/room/walls.js';
+import { bareWalls, inches, notePhoto, setBare, setTrim, sits, trimGuessed, wallBehind } from '../src/room/walls.js';
 import { LOOKS } from '../src/room/style.js';
 
 const near = (a, b, why) => assert.ok(Math.abs(a - b) < 0.01, `${why ?? ''} ${a} is not ${b}`);
@@ -20,6 +20,7 @@ test('what was measured before stays when something else is, and stops counting 
   r = setTrim(r, 3.25); near(sizes(r)[0], 9); near(sizes(r)[1], 30); fits(r, 2);
   r.openings.find((o) => o.kind === 'door').at += 3; assert.deepEqual(bareWalls(r, 2).map((b) => b.sure), [true, false, false]);
 });
+test('more than fits on the wall is not taken for settled', () => { const r = setBare(hall(), 2, 1, 100), b = bareWalls(r, 2)[1]; assert.ok(b.size < 80 && !b.sure); fits(r, 2); });
 test('it survives a link or file, and nonsense in one does not', () => {
   const r = setBare(setTrim(hall(), 3.5), 2, 1, 30), back = checkRoom(JSON.parse(JSON.stringify(r))); assert.equal(back.casing, 3.5); assert.ok(bareWalls(back, 2)[1].sure);
   const bad = checkRoom({ ...JSON.parse(JSON.stringify(r)), casing: 'x' }); assert.equal(bad.casing, undefined);
@@ -34,3 +35,11 @@ test('in made-up walls nothing overlaps or leaves the room, whatever is typed', 
   }
 });
 test('the trim is drawn as wide as it is', () => { const a = build(setTrim(hall(), 2)), b = build(setTrim(hall(), 5)); assert.notDeepEqual(a, b); assert.deepEqual(['3″', '2¼″', '½″', '29¾″'], [3, 2.25, 0.5, 29.75].map(inches)); });
+
+test('what came out of a photo is settled but still an estimate, also after a link, until it is set by hand', () => {
+  const next = setBare(setTrim(hall(), 3), 2, 1, 30); assert.ok(trimGuessed(hall())); assert.ok(!trimGuessed(next));
+  notePhoto(next, 2, 1, 'photo', 'photo'); const sent = checkRoom(JSON.parse(JSON.stringify(next)));
+  assert.deepEqual(bareWalls(sent, 2).map((b) => [b.sure, b.photo]), [[false, false], [true, true], [false, false]]); assert.ok(trimGuessed(sent));
+  notePhoto(sent, 2, 1, undefined, undefined); assert.ok(bareWalls(sent, 2)[1].photo, 'left alone, it stays');
+  notePhoto(sent, 2, 1, true, true); assert.ok(!bareWalls(sent, 2)[1].photo && bareWalls(sent, 2)[1].sure); assert.ok(!trimGuessed(sent));
+});

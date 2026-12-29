@@ -519,7 +519,7 @@ export function checkRoom(r) {
   const room = { v: 1, id: text(r.id, newId()), name: text(r.name, 'My room'), size, set: {}, day: !!r.day, saved: [], edited: n(r.edited, 0, 1e14, 0), ...(r.touched > 0 ? { touched: n(r.touched, 0, 1e14, 0) } : {}), checked: n(r.checked, 0, 99, 0), decor: n(r.decor, 0, 99, 0) };
   room.openings = list(r.openings).slice(0, 20).filter((o) => OPENINGS[o?.kind] && [0, 1, 2, 3].includes(o.wall)).map((o) => {
     const L = [2, 0].includes(o.wall) ? size.w : size.d, width = n(o.width, 10, L - 2, 32);
-    return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}), ...Object.fromEntries(['before', 'after'].filter((k) => Number.isFinite(o[k])).map((k) => [k, n(o[k], 0, L, 0)])) };
+    return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}), ...Object.fromEntries(['before', 'after', 'taped'].filter((k) => Number.isFinite(o[k])).map((k) => [k, n(o[k], 0, L, 0)])), ...Object.fromEntries(['beforePhoto', 'afterPhoto', 'trimPhoto'].filter((k) => o[k] === true).map((k) => [k, true])) };
   });
   if (Number.isFinite(r.casing)) room.casing = n(r.casing, 0.5, 8, TRIM);
   const pieces = (l) => list(l).slice(0, 40).filter((i) => ITEMS[i?.kind]).map((i) => ({
