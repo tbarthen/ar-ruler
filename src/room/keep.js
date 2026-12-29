@@ -112,12 +112,15 @@ async function contents(file) {
   if (file.size > 2e8) throw new Error('That file isn’t a Room Ideas backup.');
   let data; try { data = JSON.parse(await file.text()); } catch { /* reported below */ }
   if (data?.app !== 'Room Ideas' || !Array.isArray(data.rooms)) throw new Error('That file isn’t a Room Ideas backup.');
-  return { rooms: data.rooms.map(checkRoom), photos: data.photos };
+  const made = Date.parse(data.made) || 0; return { rooms: data.rooms.map((r) => { const room = checkRoom(r); room.edited ||= made; return room; }), photos: data.photos };
 }
 /** The rooms in a backup, without keeping them. */
 export const peek = async (file) => (await contents(file)).rooms;
-export async function restore(file) {
-  const { rooms, photos } = await contents(file); for (const r of rooms) {
+/** The same with a picture of each, to pick from: [{ room, photo }]. */
+export const look = async (file) => { const { rooms, photos } = await contents(file); return rooms.map((room) => { const p = photos?.[room.id]; return { room, photo: typeof p === 'string' && /^data:image\/jpeg;base64,[\w+/=]+$/.test(p) ? p : null }; }); };
+/** `ids`: only these rooms. */
+export async function restore(file, ids) {
+  const { rooms: all, photos } = await contents(file), rooms = all.filter((r) => !ids || ids.includes(r.id)); for (const r of rooms) {
     for (const id of [r.id, ...r.saved.map((i) => i.id), ...r.inspo.map((i) => i.id)]) { const p = photos?.[id]; if (typeof p === 'string' && p.startsWith('data:image/jpeg;base64,')) await savePicture(id, await (await fetch(p)).blob()); }
     for (const i of r.inspo) if (i.photo && !await getPicture(i.id)) i.photo = false;
     await saveRoom(r);

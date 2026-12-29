@@ -114,32 +114,47 @@ export function stamp(r) {
 /** One after the other, so that two saves, or two accounts, never cross. */
 const inTurn = (w, job) => { const go = () => { who = w; return job(); }, done = turn.then(go, go); turn = done.catch(() => {}); return done; };
 /** Saves what changed here, brings in rooms this device has not seen, and returns the rooms that are newer in Drive: { id: { who, file, both } }. `both`: it changed here too.
-    `only`: 'save' or 'load' does one half, as somebody just asked for it. */
+    `only`: 'save' brings nothing in, as somebody just asked to save. A room that is called the same as another one here is not brought in: `twins` has its name, and they can pick (`look`). */
 export const check = (w, listRooms, listFor, only) => inTurn(w, async () => {
-  const there = await everything(), newer = {}, seen = new Set(); let added = 0, renamed = false;
+  const there = await everything(), newer = {}, seen = new Set(), twins = []; let added = 0, renamed = false;
   const rooms = await listRooms();
   for (const f of there.filter((q) => q.appProperties?.kind === 'room')) {
     const id = f.appProperties.room; if (!id || seen.has(id)) continue; seen.add(id);
     const box = find(there, 'space', id), own = rooms.find((r) => r.id === id), k = mine().rooms[id];
     if (k?.trash) { await change((box ?? f).id, { trashed: true }); know(id); }
-    else if (!own) { if (only !== 'save' && (!k?.off || only)) { await bring(f, listRooms, box); added++; } }
-    else if (k?.md5 === f.md5Checksum) {
-      if (box && k.called && box.name !== k.called && own.name === k.name && only !== 'save') { own.name = box.name.slice(0, 40); await keep.saveRoom(own); know(id, { name: own.name, called: box.name }); renamed = true; } // they renamed the folder in Drive
-      if (k.stamp !== stamp(own)) { if (only === 'load') newer[id] = { who, file: f, box, both: true }; else await send(own, there); } else if (k.file !== f.id) know(id, { file: f.id });
+    else if (!own) {
+      if (only || k?.off) continue; const names = box ? [box.name, box.name.replace(/ \d+$/, '')].map((n) => n.toLowerCase()) : [], twin = rooms.find((r) => names.includes(clean(r.name, 'Room').toLowerCase()));
+      if (twin) twins.push(twin.name); else { await bring(f, listRooms, box); added++; }
     }
-    else if (k?.stamp === stamp(own)) { if (only === 'load') { await bring(f, listRooms, box); added++; } else newer[id] = { who, file: f, box }; }
+    else if (k?.md5 === f.md5Checksum) {
+      if (box && k.called && box.name !== k.called && own.name === k.name && !only) { own.name = box.name.slice(0, 40); await keep.saveRoom(own); know(id, { name: own.name, called: box.name }); renamed = true; } // they renamed the folder in Drive
+      if (k.stamp !== stamp(own)) await send(own, there); else if (k.file !== f.id) know(id, { file: f.id });
+    }
+    else if (k?.stamp === stamp(own)) newer[id] = { who, file: f, box };
     else { // changed in both places, or never compared
       let same = false; try { same = stamp((await keep.peek(await read(f)))[0]) === stamp(own); } catch (e) { if (e.why) throw e; }
       if (same) know(id, { file: f.id, md5: f.md5Checksum, stamp: stamp(own), name: own.name, called: box?.name, extra: true, off: undefined }); else newer[id] = { who, file: f, box, both: true };
     }
   }
-  if (only !== 'load') for (const r of rooms) if (!seen.has(r.id)) { const k = mine().rooms[r.id]; if (only || !k?.file || k.stamp !== stamp(r)) await send(r, there); }
-  if (only !== 'load') for (const r of rooms) { const k = mine().rooms[r.id]; if (k?.extra === false && !newer[r.id]) await extras(r, there, listFor); }
+  for (const r of rooms) if (!seen.has(r.id)) { const k = mine().rooms[r.id]; if (only || !k?.file || k.stamp !== stamp(r)) await send(r, there); }
+  for (const r of rooms) { const k = mine().rooms[r.id]; if (k?.extra === false && !newer[r.id]) await extras(r, there, listFor); }
   for (const [id, k] of Object.entries(mine().rooms)) if (k.trash && !seen.has(id)) know(id);
-  return { newer, added, renamed, there: seen.size };
+  return { newer, added, renamed, twins };
 });
-async function bring(f, listRooms, box) {
-  await keep.restore(await read(f)); const id = f.appProperties.room, r = (await listRooms()).find((q) => q.id === id);
+/** Every room in that account, to pick from: [{ room, photo, data, file, box }]. Nothing is changed here or there. */
+export const look = (w) => inTurn(w, async () => {
+  const there = await everything(), seen = new Set(), files = there.filter((f) => { const p = f.appProperties ?? {}; if (p.kind !== 'room' || !p.room || seen.has(p.room) || mine().rooms[p.room]?.trash) return false; seen.add(p.room); return true; });
+  return (await Promise.all(files.map(async (file) => { const id = file.appProperties.room, data = await read(file), one = (await keep.look(data).catch(() => []))[0]; return one?.room.id === id ? { ...one, data, file, box: find(there, 'space', id) } : null; }))).filter(Boolean);
+});
+/** Brings in what was picked from `look`. What was left out isn't brought in by itself later. */
+export const take = (w, picked, left, listRooms) => inTurn(w, async () => {
+  for (const p of picked) await bring(p.file, listRooms, p.box, p.data);
+  const own = await listRooms(); for (const p of left) if (!own.some((r) => r.id === p.room.id)) know(p.room.id, { off: true });
+});
+/** Whether this room is just as it was last saved in, or loaded from, that account. */
+export const untouched = (w, room) => mine(w).rooms[room.id]?.stamp === stamp(room);
+async function bring(f, listRooms, box, data) {
+  await keep.restore(data ?? await read(f)); const id = f.appProperties.room, r = (await listRooms()).find((q) => q.id === id);
   if (r) know(id, { file: f.id, md5: f.md5Checksum, stamp: stamp(r), name: r.name, called: box?.name, extra: true, off: undefined });
 }
 /** Settles a room that is newer in Drive: 'theirs' takes that one, 'mine' puts this one there, 'both' keeps this one as a room of its own. */
