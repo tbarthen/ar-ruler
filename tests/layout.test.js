@@ -228,7 +228,7 @@ test('a wall goes where it is pulled, by finger and by mouse, on a phone and on 
   const { Studio, roundTheRoom } = await import('../src/room/studio.js'), { camera } = await import('../src/room/light.js');
   for (let n = 1; n <= 12; n++) for (const [width, height] of [[412, 700], [880, 800], [1500, 900]]) for (const pointerType of ['touch', 'mouse']) for (let a = 0; a < 12; a++) for (const pull of [-20, 20]) {
     const { room } = anyRoom(n), { w, d } = room.size, ring = roundTheRoom(room), yaw = a * Math.PI / 6, s = Object.create(Studio.prototype);
-    Object.assign(s, { room, canvas: { width, height, clientWidth: width, clientHeight: height }, under: 0, free: 0, zoom: 1, spot: 0, ring, yaw, pitch: 0, spots: [{ eye: [...ring(yaw), 60], yaw, pitch: 0 }] });
+    Object.assign(s, { room, canvas: { width, height, clientWidth: width, clientHeight: height }, under: 0, free: 0, zoom: 1, ring, yaw, pitch: 0, spot: { eye: [...ring(yaw), 60], yaw, pitch: 0 } });
     const from = s.camera(), p = [0, 1].map((k) => { const t = Math.min(...[0, 1].map((q) => { const v = from.dir[q]; return Math.abs(v) < 1e-9 ? Infinity : ((v > 0 ? [w, d][q] : 0) - from.eye[q]) / v; })); return from.eye[k] + from.dir[k] * t; }); // the wall straight ahead
     const across = (c) => { const m = camera(c.eye, c.dir, [0, 0, 1], c.fov, width / height, 3, c.shift), at = (r) => m[r] * p[0] + m[r + 4] * p[1] + m[r + 8] * 60 + m[r + 12]; return at(0) / at(3); }, before = across(from);
     s.drag({ pointerType, clientX: pull, clientY: 0 }, [0, 0], 1); assert.ok((across(s.camera()) - before) * pull > 0, `${pointerType} ${width} ${a}`);
