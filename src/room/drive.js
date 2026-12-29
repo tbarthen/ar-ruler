@@ -5,8 +5,8 @@
 // Rooms still live on the device. Nothing here replaces one without being asked: `check` saves what changed here and tells what is newer there.
 import * as keep from './keep.js';
 
-/** The app's own sign-in ID with Google. It is not a secret. Making it is a job for whoever runs the app, never for who uses it: while it is empty, Google Drive isn't offered. */
-const ID = '';
+/** The app's own sign-in ID with Google. It is not a secret. It was made once, by whoever runs the app; nobody who uses it needs one. Google takes it only from the app's own address, so anywhere else Google Drive isn't offered. */
+const ID = globalThis.location?.href.startsWith('https://tbarthen.github.io/ar-ruler/') ? '177601123905-8r33r94mk2ip2gfacbh4i7gg7v7njgpg.apps.googleusercontent.com' : '';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files', KEY = 'room-ideas-drive', FIELDS = 'id,name,md5Checksum,modifiedTime,appProperties', FOLDER = 'application/vnd.google-apps.folder';
 const load = () => { let v = {}; try { v = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* starts anew */ } return { id: v.id, state: v.state, after: v.after, accounts: v.accounts ?? (v.who && v.token ? { [v.who]: { token: v.token, until: v.until, rooms: {} } } : {}) }; };
 const store = (more) => localStorage.setItem(KEY, JSON.stringify({ ...load(), ...more }));
