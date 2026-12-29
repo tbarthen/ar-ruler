@@ -31,14 +31,14 @@
   <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9.500 5.500M12 3l2.500 2.500M12 21l-2.500-2.500M12 21l2.500-2.500M3 12l2.500-2.500M3 12l2.500 2.500M21 12l-2.500-2.500M21 12l-2.500 2.500"/></symbol>
   <symbol id="i-turn" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.500-5.400M17 3v4h-4"/></symbol>
   <symbol id="i-bin" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></symbol>
-<symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5Z"/><path d="m9.5 13.6 1.9 1.9 3.4-3.6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 18V6.500a1.500 1.500 0 0 1 1.500-1.500h4.200l2 2.500H19A1.500 1.500 0 0 1 20.500 9v9a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18Z"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M13.500 3.500H7A1.500 1.500 0 0 0 5.500 5v14A1.500 1.500 0 0 0 7 20.500h10a1.500 1.500 0 0 0 1.500-1.500V8.500Zm0 0v5h5"/></symbol><symbol id="i-pen" viewBox="0 0 24 24"><path d="m4 20 1-4.500L16.500 4a1.800 1.800 0 0 1 2.500 0l1 1a1.800 1.800 0 0 1 0 2.500L8.500 19 4 20Zm10.500-14 3.500 3.500"/></symbol></defs></svg>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4.500 16v3a1.500 1.500 0 0 0 1.500 1.500h12a1.500 1.500 0 0 0 1.500-1.500v-3"/></symbol><symbol id="i-load" viewBox="0 0 24 24"><path d="M3.500 18.500V6.500A1.500 1.500 0 0 1 5 5h4.500l2 2.500H18A1.500 1.500 0 0 1 19.500 9v2M3.500 18.500 6.300 11h15.200l-2.800 7.500z"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.6 4.5 4.5 0 0 0 7 18.5Z"/><path d="m9.5 13.6 1.9 1.9 3.4-3.6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 18V6.500a1.500 1.500 0 0 1 1.500-1.500h4.200l2 2.500H19A1.500 1.500 0 0 1 20.500 9v9a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18Z"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M13.500 3.500H7A1.500 1.500 0 0 0 5.500 5v14A1.500 1.500 0 0 0 7 20.500h10a1.500 1.500 0 0 0 1.500-1.500V8.500Zm0 0v5h5"/></symbol><symbol id="i-pen" viewBox="0 0 24 24"><path d="m4 20 1-4.500L16.500 4a1.800 1.800 0 0 1 2.500 0l1 1a1.800 1.800 0 0 1 0 2.500L8.500 19 4 20Zm10.500-14 3.500 3.500"/></symbol></defs></svg>
 
 <main id="home" class="screen">
   <header><h1>Room Ideas</h1><p>See your bedroom in a new way, before you buy or paint anything.</p></header>
   <section id="rooms"></section>
   <section id="cloud" role="status" hidden></section>
   <section id="start"></section>
-  <section id="keep" hidden><button class="outline" data-do="saveRooms">Save</button><button class="outline" data-do="loadRooms">Load</button></section>
+  <section id="keep" hidden><button class="primary" data-do="saveRooms"><svg><use href="#i-save"/></svg>Save</button><button class="primary" data-do="loadRooms"><svg><use href="#i-load"/></svg>Load</button></section>
   <a class="ruler" href="ruler.html">Measure something with the camera</a>
 </main>
 
