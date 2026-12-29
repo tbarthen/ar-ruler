@@ -30,7 +30,7 @@ export function places(room, wall) {
   const out = [], top = room.size.h - 9, near = room.items.filter((i) => i.kind !== 'tv' && i.h <= 50 && offWall(room, footprint(i), wall) < 12);
   const span = (i) => along(footprint(i), wall), reach = (a, b, but) => Math.max(0, ...near.filter((i) => i !== but && span(i)[0] < b - 0.5 && span(i)[1] > a + 0.5).map((i) => i.h + (i.kind === 'nightstand' && lit ? 26 : 0)));
   for (const [from, to] of stretches(room, wall)) {
-    const own = near.filter((i) => i.turn === wall && ['bed', 'low', 'wide', 'desk', 'bench', 'shelf'].includes(i.kind)).map((i) => ({ i, s: span(i) })).filter(({ s: [a, b] }) => (a + b) / 2 > from && (a + b) / 2 < to).sort((p, q) => p.s[0] - q.s[0]);
+    const own = near.filter((i) => i.turn === wall && ['bed', 'low', 'wide', 'desk', 'bench', 'shelf', 'sofa'].includes(i.kind)).map((i) => ({ i, s: span(i) })).filter(({ s: [a, b] }) => (a + b) / 2 > from && (a + b) / 2 < to).sort((p, q) => p.s[0] - q.s[0]);
     let left = from;
     const blank = (a, b, bed) => { // what else stands there, such as a chair, sets how low things may hang
       if (b - a < (bed ? 44 : 26)) return; const base = reach(a, b);

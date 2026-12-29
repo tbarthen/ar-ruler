@@ -274,7 +274,7 @@ export function roundTheRoom(room) {
 
 /** The best corner to first see the room from: across from the head of the bed, on the side that shows the curtains too. */
 function standpoint(room) {
-  const { w, d, h } = room.size, z = Math.min(62, h - 24), bed = room.items.find((i) => i.kind === 'bed'), m = 12;
+  const { w, d, h } = room.size, z = Math.min(62, h - 24), bed = room.items.find((i) => i.kind === 'bed') ?? room.items.find((i) => i.kind === 'sofa'), m = 12;
   const corners = [[m, m], [w - m, m], [w - m, d - m], [m, d - m]], hung = [0, 1, 2, 3].filter((k) => curtainOn(room, k));
   const away = ([x, y], wall) => [y, w - x, d - y, x][wall]; // how far a spot is from a wall
   const head = bed?.turn ?? 0, aim = bed ? [bed.x + [0, -1, 0, 1][head] * 24, bed.y + [1, 0, -1, 0][head] * 24] : [w / 2, d / 2];

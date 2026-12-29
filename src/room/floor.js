@@ -5,7 +5,7 @@ import { pictures } from './wallart.js';
 
 const NS = 'http://www.w3.org/2000/svg', M = 26; // margin round the room, in inches
 const el = (tag, at = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); e.append(...kids); return e; };
-const COLOUR = { bed: '#e9d9bd', nightstand: '#8a624a', tall: '#7a5340', low: '#7a5340', wide: '#7a5340', shelf: '#8a624a', desk: '#9a7050', chair: '#d8c4a4', bench: '#b9aa94', tv: '#3a322d', lamp: '#eacb8f', plant: '#8fa27a', petbed: '#dccbb0' };
+const COLOUR = { bed: '#e9d9bd', nightstand: '#8a624a', tall: '#7a5340', low: '#7a5340', wide: '#7a5340', shelf: '#8a624a', desk: '#9a7050', chair: '#d8c4a4', bench: '#b9aa94', tv: '#3a322d', lamp: '#eacb8f', plant: '#8fa27a', petbed: '#dccbb0', sofa: '#d8c4a4', coffee: '#9a7050', table: '#e6d8c0' };
 
 export class FloorPlan {
   /** `onChange(done)`: things moved; `done` once let go. `onPick(thing)`: something else is picked. `strip`: where pieces can be put aside. */
@@ -63,10 +63,12 @@ export class FloorPlan {
       const inner = (x0, x1, y0, y1, fill) => { const [ix, iy] = INWARD[i.turn], at = (u, v) => (ix ? [i.x + ix * v, i.y - ix * u] : [i.x + iy * u, i.y + iy * v]); g.append(rect(box(at(x0, y0), at(x1, y1)), { rx: 2, fill })); };
       if (i.kind === 'bed') { inner(-i.w / 2, i.w / 2, 0, 3.5, '#6f4a38'); inner(-i.w / 2 + 5, -2, 6, 20, '#fff9ee'); inner(2, i.w / 2 - 5, 6, 20, '#fff9ee'); inner(-i.w / 2 + 2, i.w / 2 - 2, 24, i.d - 2, '#d3bd98'); }
       if (i.kind === 'chair') { inner(-i.w / 2 + 5, i.w / 2 - 5, 8, i.d - 1, '#efe2ca'); }
+      if (i.kind === 'sofa') for (const s of [-1, 1]) inner(s < 0 ? -i.w / 2 + 6 : 1, s < 0 ? -1 : i.w / 2 - 6, 9, i.d - 1, '#efe2ca');
+      if (i.kind === 'table') { for (const s of [-1, 1]) for (const v of [1, i.d - 16]) inner(s * i.w / 4 - 9, s * i.w / 4 + 9, v, v + 15, '#c9ae88'); inner(-i.w / 2, i.w / 2, 12, i.d - 12, '#9a7050'); }
       if (i.kind === 'desk') inner(-9, 9, i.d + 1, i.d + 14, '#c9ae88');
       const pad = Math.max(0, 9 - Math.min(f.x1 - f.x0, f.y1 - f.y0) / 2); g.append(rect({ x0: f.x0 - pad, x1: f.x1 + pad, y0: f.y0 - pad, y1: f.y1 + pad }, { class: 'touch' }));
-      const wide = f.x1 - f.x0, tall = f.y1 - f.y0, label = i.kind === 'bed' ? 'Bed' : i.kind === 'petbed' ? 'Pets' : ITEMS[i.kind].name.replace(' on the wall', '').replace(' and chair', '');
-      if (Math.max(wide, tall) > 24 && Math.min(wide, tall) > 9) { const up = tall > wide * 1.3, words = i.kind === 'bed' ? [label] : label.length * 3.6 > Math.max(wide, tall) ? [label.split(' ').at(-1).replace(/^./, (c) => c.toUpperCase())] : [label]; g.append(text(cx, cy, words[0], { class: `name${['tall', 'low', 'wide', 'shelf', 'nightstand', 'desk', 'tv'].includes(i.kind) ? ' light' : ''}`, ...(up ? { transform: `rotate(-90 ${cx} ${cy})` } : {}) })); }
+      const wide = f.x1 - f.x0, tall = f.y1 - f.y0, label = i.kind === 'bed' ? 'Bed' : i.kind === 'petbed' ? 'Pets' : ITEMS[i.kind].name.replace(' on the wall', '').replace(/ and chairs?$/, '');
+      if (Math.max(wide, tall) > 24 && Math.min(wide, tall) > 9) { const up = tall > wide * 1.3, words = i.kind === 'bed' ? [label] : label.length * 3.6 > Math.max(wide, tall) ? [label.split(' ').at(-1).replace(/^./, (c) => c.toUpperCase())] : [label]; g.append(text(cx, cy, words[0], { class: `name${['tall', 'low', 'wide', 'shelf', 'nightstand', 'desk', 'tv', 'coffee', 'table'].includes(i.kind) ? ' light' : ''}`, ...(up ? { transform: `rotate(-90 ${cx} ${cy})` } : {}) })); }
       out.push(g);
     }
     if (this.strip) { // what hangs on the walls, and in red what will not fit as it was
@@ -87,7 +89,7 @@ export class FloorPlan {
   drawStrip() {
     if (!this.strip || (this.drag?.moved && this.drag.out)) return; // while one is taken out, the strip stays as it is
     const { aside } = this.room; this.strip.classList.toggle('empty', !aside.length);
-    this.strip.replaceChildren(...(aside.length ? aside.map((i) => { const b = document.createElement('button'); b.dataset.off = i.id; b.className = this.picked === i.id ? 'on' : ''; b.append(this.small(i), ITEMS[i.kind].name.replace(' on the wall', '').replace(' and chair', '')); return b; }) : ['Drag pieces here to set them aside']));
+    this.strip.replaceChildren(...(aside.length ? aside.map((i) => { const b = document.createElement('button'); b.dataset.off = i.id; b.className = this.picked === i.id ? 'on' : ''; b.append(this.small(i), ITEMS[i.kind].name.replace(' on the wall', '').replace(/ and chairs?$/, '')); return b; }) : ['Drag pieces here to set them aside']));
     this.strip.classList.toggle('more', this.strip.scrollWidth > this.strip.clientWidth + 1 || this.strip.scrollHeight > this.strip.clientHeight + 1);
   }
   small(i, k = Math.min(60 / i.w, 38 / i.d, 1)) { return el('svg', { viewBox: `-1 -1 ${i.w + 2} ${i.d + 2}`, style: `width: ${Math.max(12, i.w * k)}px; height: ${Math.max(7, i.d * k)}px`, 'aria-hidden': true }, el('rect', { width: i.w, height: i.d, rx: 2.5, fill: COLOUR[i.kind], stroke: '#57463a', 'stroke-width': 1.5 }), ...(i.kind === 'bed' ? [el('rect', { x: 5, y: 6, width: i.w / 2 - 7, height: 14, rx: 2, fill: '#fff9ee' }), el('rect', { x: i.w / 2 + 2, y: 6, width: i.w / 2 - 7, height: 14, rx: 2, fill: '#fff9ee' }), el('rect', { x: 2, y: 24, width: i.w - 4, height: i.d - 26, rx: 2, fill: '#d3bd98' })] : [])); }

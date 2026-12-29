@@ -129,7 +129,19 @@ const PIECE = {
   },
   petbed({ room, item, bed, idea, good }) { const blocks = keepClear(room).find((c) => overlap(footprint(item), c, 1)); if (blocks) idea(`It’s in the way of the ${blocks.opening.kind}.`); if (bed) { const f = footprint(item), b = footprint(bed), away = Math.max(f.x0 - b.x1, b.x0 - f.x1, f.y0 - b.y1, b.y0 - f.y1, 0); (away < WALK ? idea : good)(`It’s ${inch(away)} from your bed.${away < WALK ? ' That’s where you step out at night. A corner is safer.' : ' That leaves your way out of bed free at night.'}`); } },
   chair({ room, item, idea, good }) { const near = room.items.find((i) => i.kind === 'lamp' && Math.hypot(i.x - item.x, i.y - item.y) < 50), front = gapBeside(room, item, (item.turn + 2) % 4); (front.gap < 18 ? idea : good)(`In front of it there’s ${inch(front.gap)} to the ${front.thing}. 18″ is enough for your legs.`); if (!near) idea('There’s no lamp near it, so it’s hard to read there. A floor lamp beside it fixes that: Move things, then Add something.'); },
-  lamp({ room, item, idea, good }) { const seat = room.items.find((i) => i.kind === 'chair' && Math.hypot(i.x - item.x, i.y - item.y) < 50); if (seat) good(`It’s beside the armchair. With its shade ${inch(item.h - 12)} up, it lights your lap and not your eyes.`); else idea('It isn’t next to anything you sit in. Beside a chair it lights a book. In a corner, it only glows.'); },
+  sofa({ room, item, idea, good }) {
+    const table = room.items.find((i) => i.kind === 'coffee'), front = gapBeside({ ...room, items: room.items.filter((i) => i.kind !== 'coffee') }, item, (item.turn + 2) % 4), tv = room.items.find((i) => i.kind === 'tv');
+    if (!table) (front.gap < WALK ? idea : good)(`In front of it there’s ${inch(front.gap)} to the ${front.thing}.${front.gap >= 66 ? ' There’s room for a coffee table, about 16″ from the seat.' : ''}`);
+    else { const f = footprint(item), t = footprint(table), away = Math.max(t.x0 - f.x1, f.x0 - t.x1, t.y0 - f.y1, f.y0 - t.y1); (away >= 13 && away <= 19 ? good : idea)(`The coffee table is ${inch(Math.max(0, away))} away. 14″ to 18″ is close enough to reach and leaves room for your legs.`); }
+    if (tv && tv.turn !== (item.turn + 2) % 4) idea('The TV isn’t across from it, so you’d watch with your head turned.');
+    if (room.openings.some((o) => o.wall === item.turn && o.kind === 'window')) good('A window behind a sofa gives good light to read by. Leave a hand’s width so the curtains hang free.');
+  },
+  coffee({ item, good, idea }) { (item.h >= 14 && item.h <= 19 ? good : idea)(`It’s ${inch(item.h)} tall. A little lower than the sofa’s seat, about 16″ to 18″, is easiest to reach.`); },
+  table({ room, item, idea, good }) {
+    const [a, b] = [item.turn, (item.turn + 2) % 4].map((s) => gapBeside(room, item, s).gap), least = Math.min(a, b); (least < 30 ? idea : good)(`Behind the chairs there’s ${inch(a)} on one side and ${inch(b)} on the other. You need about 26″ to pull one out, and 36″ if people walk behind it.`);
+    good(`At ${inch(item.w)} wide it seats ${Math.max(1, Math.floor((item.w - 8) / 24)) * 2 + 2} with the two ends. Each person needs about 24″.`);
+  },
+  lamp({ room, item, idea, good }) { const seat = room.items.find((i) => ['chair', 'sofa'].includes(i.kind) && Math.hypot(i.x - item.x, i.y - item.y) < i.w / 2 + 34); if (seat) good(`It’s beside the ${low(ITEMS[seat.kind].name)}. With its shade ${inch(item.h - 12)} up, it lights your lap and not your eyes.`); else idea('It isn’t next to anything you sit in. Beside a chair it lights a book. In a corner, it only glows.'); },
 };
 
 /** [{ good, text, set }], ideas first. `set` holds choices to show the idea with. Things that stay are not advised away. */

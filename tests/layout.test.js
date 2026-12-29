@@ -291,7 +291,7 @@ test('a room can be set up in several ways that really differ, all of them fit, 
   const holes = [{ kind: 'window', wall: 0, at: 60, width: 60, bottom: 36, top: 80 }, { kind: 'door', wall: 1, at: 130, width: 32, bottom: 0, top: 80 }];
   for (const [w, d, bed, things] of [[200, 170, 'king', ['nightstand', 'nightstand', 'wide', 'tall', 'desk', 'chair', 'lamp']], [170, 170, 'queen', ['nightstand', 'low', 'petbed']], [150, 170, 'queen', ['low', 'tall']]]) {
     const room = makeRoom({ size: { w, d, h: 96 }, openings: holes, things, bed, set: { ...NOW, ...LOOKS[0].set } }), work = findLayouts(room); let step; do step = work.next(); while (!step.done);
-    const list = step.value; assert.ok(list.length >= 3 && list.length <= 6, `${list.length} ways`); assert.equal(list[0].key, 'start'); assert.deepEqual(list[0].items, room.items); assert.equal(new Set(list.map((l) => l.key)).size, list.length);
+    const list = step.value, spots = list.map((l) => l.spot); assert.ok(list.length >= 3 && list.length <= 12, `${list.length} ways`); assert.ok(new Set(spots).size <= 4 && spots.every((k) => spots.filter((q) => q === k).length <= 3), 'few plans, and a few ways in each'); assert.equal(list[0].key, 'start'); assert.deepEqual(list[0].items, room.items); assert.equal(new Set(list.map((l) => l.key)).size, list.length);
     assert.ok(new Set(list.map((l) => l.items.find((i) => i.kind === 'bed').turn)).size >= 2, 'the bed is not always at the same wall');
     list.forEach((l, n) => { assert.ok(!troubles(room, l.items).some(cannot)); assert.deepEqual([...l.items, ...l.aside].map((i) => i.id).sort(), room.items.map((i) => i.id).sort()); assert.ok(l.aside.every((i) => i.kind === 'nightstand')); for (const o of list.slice(0, n)) assert.ok(apart(o.items, l.items) >= 0.9); });
     const names = namesOf(room, list.map((l) => l.items)).map((q) => q.join()); assert.equal(new Set(names).size, names.length, names.join(' | '));
@@ -345,4 +345,52 @@ test('walking is asked of any furniture: a room without a bed or dresser follows
     const r = makeRoom({ size: { w: 150, d: 120, h: 96 }, openings: [{ kind: 'door', wall: 1, at: 80, width: 32, bottom: 0, top: 80 }, { kind: 'window', wall: 2, at: 50, width: 50, bottom: 36, top: 80 }], things, bed: null, set: { ...NOW, ...LOOKS[0].set } }), work = findLayouts(r); let step; do step = work.next(); while (!step.done);
     assert.ok(step.value.length > 1, `${things}: ${step.value.length}`); for (const l of step.value) assert.ok(!troubles(r, l.items).some((t) => cannot(t) || t.kind === 'path' || t.stand));
   }
+});
+// ---- plans, pieces that stay, and how far a comfort rule may bend ----
+const all = (work) => { let step; do step = work.next(); while (!step.done); return step.value; }, door = (wall, at, width = 32, kind = 'door') => ({ kind, wall, at, width, bottom: 0, top: 80 }), win = (wall, at, width = 50, more) => ({ kind: 'window', wall, at, width, bottom: 36, top: 80, ...more }), LOOK = { ...NOW, ...LOOKS[0].set };
+test('whatever stays, stays: in every layout, or the app says why nothing works', async () => {
+  const { findLayouts, keepsPins } = await import('../src/room/layouts.js'); let kept = 0, none = 0;
+  for (let s = 1; s <= 24; s++) {
+    const { room: r, n, pick } = anyRoom(s + 900); if (!bedFits(r) || cannot(r).length) continue; const i = pick(r.items.filter((q) => q.kind !== 'nightstand')), how = s % 2 ? 'here' : 'wall', wall = how === 'here' ? i.turn : n(0, 3), room = { ...r, pins: [{ id: i.id, how, wall, x: i.x, y: i.y, turn: i.turn }] }, list = all(findLayouts(room)), good = list.slice(1);
+    for (const l of good) { assert.ok(keepsPins(room, l.items), told({ ...r, items: l.items })); assert.deepEqual([cannot(r, l.items), brute({ ...r, items: l.items })], [[], []]); assert.ok(l.aside.length <= 1 && !l.aside.some((q) => q.id === i.id)); if (how === 'here') { const q = l.items.find((o) => o.id === i.id); assert.deepEqual([q.x, q.y, q.turn], [i.x, i.y, i.turn]); } }
+    if (good.length) kept++; else { none++; if (!keepsPins(room, list[0].items)) assert.ok(Object.values(list.why).some((t) => t.length > 8), 'a reason'); }
+  }
+  assert.ok(kept >= 8, `${kept} kept, ${none} not`);
+});
+test('a comfort rule bends a few inches at most, only where nothing comfortable is possible, and never more than twice', async () => {
+  const { findLayouts, verdict } = await import('../src/room/layouts.js'); let tight = 0;
+  for (let s = 1; s <= 40; s++) {
+    const { room: r } = anyRoom(s + 300); if (!bedFits(r)) continue; const list = all(findLayouts(r)).slice(1);
+    for (const l of list) { const t = troubles(r, l.items), lack = t.reduce((n, q) => n + q.lack, 0); assert.ok(t.length <= 2 && lack <= 5 && t.every((q) => q.kind === 'tight' && q.lack <= 4), told({ ...r, items: l.items })); if (l.bent) { tight++; assert.match(l.note, /less than is comfortable|tight squeeze/); assert.ok(!list.some((q) => q.spot === l.spot && !q.bent), 'not next to a comfortable one'); } }
+  }
+  assert.ok(tight > 0, 'some rooms need it');
+  // By hand: 21 inches beside the bed will do, 18 will not.
+  const room = makeRoom({ size: { w: 160, d: 160, h: 96 }, openings: [door(2, 100)], things: [], set: LOOK }), bed = (gap) => [{ ...room.items[0], turn: 0, y: 0, x: gap + room.items[0].w / 2 }];
+  assert.ok(verdict(room, bed(21)).bent > 0); assert.match(verdict(room, bed(18)).no, /18″ to walk/); assert.equal(verdict(room, bed(40)).bent, 0);
+});
+test('a bed can go before a door that is never used and a covered window, a few inches under if it must', async () => {
+  const { findLayouts, namesOf } = await import('../src/room/layouts.js');
+  const room = makeRoom({ size: { w: 146, d: 140, h: 96 }, openings: [door(1, 100), door(1, 2, 60, 'closet'), win(3, 68, 48, { shut: true }), door(3, 8, 34, 'blocked')], things: ['nightstand', 'nightstand', 'tall', 'low'], sizes: { tall: { w: 40, d: 19, h: 52 }, low: { w: 32, d: 19, h: 31 } }, set: LOOK }), bed = room.items.find((i) => i.kind === 'bed');
+  const list = all(findLayouts({ ...room, pins: [{ id: bed.id, how: 'wall', wall: 3, x: 0, y: 0, turn: 3 }] })), there = list.filter((l) => l.spot === 3); assert.ok(there.length, JSON.stringify(list.why)); assert.match(namesOf(room, there.map((l) => l.items))[0][0], /covered wall/);
+  // The same wall with the door in use: the bed can't go there, whatever is asked.
+  const used = { ...room, openings: room.openings.map((o) => (o.kind === 'blocked' ? { ...o, kind: 'door' } : o)), pins: [{ id: bed.id, how: 'wall', wall: 3, x: 0, y: 0, turn: 3 }] }; for (const l of all(findLayouts(used)).slice(1)) assert.deepEqual(cannot(used, l.items), []);
+});
+test('any room is laid out by what stands in it: living room, dining room, entryway, office, or nothing', async () => {
+  const { findLayouts, namesOf } = await import('../src/room/layouts.js'), { spotOf } = await import('../src/room/plan.js');
+  for (const [w, d, things, openings, plans] of [[192, 156, ['sofa', 'coffee', 'chair', 'tv', 'shelf', 'lamp', 'plant'], [door(1, 110, 36), win(2, 60, 72)], 2], [144, 132, ['table', 'wide', 'plant'], [door(1, 10, 36), win(3, 40, 60)], 1], [84, 120, ['bench', 'plant'], [door(0, 20, 36), door(2, 26, 36)], 0], [84, 120, [], [door(0, 20, 36), door(2, 26, 36)], 0], [120, 120, ['desk', 'shelf', 'chair', 'lamp'], [door(1, 80), win(3, 30)], 0]]) {
+    const room = makeRoom({ size: { w, d, h: 96 }, openings, things, bed: null, set: LOOK }), list = all(findLayouts(room)), spots = new Set(list.map((l) => l.spot)); assert.equal(room.items.length, things.length, `${things}`); assert.ok(plans ? spots.size >= plans : spots.size === 1 && list[0].spot === null, `${things}: ${[...spots]}`); assert.ok(list.length <= 15);
+    for (const l of list) { assert.deepEqual([cannot(room, l.items), brute({ ...room, items: l.items })], [[], []]); assert.ok(!troubles(room, l.items).some((t) => t.kind === 'path')); if (l.spot !== null) assert.equal(spotOf(room, l.items), l.spot); }
+    for (const l of list) { const sofa = l.items.find((i) => i.kind === 'sofa'), low = l.items.find((i) => i.kind === 'coffee'); if (sofa && low) { const a = footprint(sofa), b = footprint(low), gap = Math.max(b.x0 - a.x1, a.x0 - b.x1, b.y0 - a.y1, a.y0 - b.y1); assert.ok(gap >= 13 && gap <= 19, `${gap} to the coffee table`); } }
+    assert.ok(namesOf(room, list.map((l) => l.items)).every(([a]) => a.length > 3)); const out = build({ ...room, set: LOOK }, { detail: 0.5 }); assert.ok(out);
+  }
+});
+test('one can walk from door to door, and is told when an unused door may be the only other way out', async () => {
+  const { atExit } = await import('../src/room/plan.js'), hall = makeRoom({ size: { w: 84, d: 140, h: 96 }, openings: [door(0, 20, 36), door(2, 26, 36)], things: [], bed: null, set: LOOK }), across = [{ ...makeItem('shelf'), w: 76, d: 14, x: 42, y: 70, turn: 0 }];
+  assert.ok(troubles(hall, across).some((t) => t.kind === 'path' && /door/.test(t.text)));
+  const room = (openings) => makeRoom({ size: { w: 160, d: 150, h: 96 }, openings: [door(1, 100), door(3, 50, 34, 'blocked'), ...openings], things: [], set: LOOK }), over = (r) => atExit(r, [{ ...r.items[0], turn: 3, x: 0, y: 67 }]).length;
+  assert.equal(over(room([])), 1); assert.equal(over(room([win(2, 40)])), 0, 'the window will do'); assert.equal(over(room([win(2, 40, 14)])), 1, 'too narrow to climb through'); assert.equal(over(room([win(2, 40, 50, { bottom: 60 })])), 1, 'too high up');
+});
+test('what stays is kept with the room, and rooms from before are read as they were', () => {
+  const r = makeRoom({ size: { w: 160, d: 150, h: 96 }, openings: [door(1, 100)], things: ['low'], set: LOOK }), id = r.items[0].id; assert.ok(!('pins' in checkRoom(structuredClone(r))));
+  const pin = { id, how: 'wall', wall: 2, x: 10, y: 20, turn: 2 }; assert.deepEqual(checkRoom({ ...structuredClone(r), pins: [pin, { id, how: 'fly', wall: 1 }, { id, how: 'here', wall: 9 }, null] }).pins, [pin]);
 });

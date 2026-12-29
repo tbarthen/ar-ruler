@@ -256,7 +256,7 @@ ${keep.length ? `These stay exactly as they are, so repeat their ids: ${keep.map
 }
 /** What to ask an AI in an app of its own. It needs no knowledge of this app. */
 export function askText({ set, address, ...rest }) {
-  return `Please be my interior designer. The picture shows my bedroom in the Room Ideas app.
+  return `Please be my interior designer. The picture shows my room in the Room Ideas app.
 ${brief({ ...rest, photosAt: 'under the picture of my room', now: writeIdea({ name: 'Now', set }) })}
 
 No building work: never add, move or remove a window or door. The ideas change only what is in the lists below.
