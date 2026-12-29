@@ -4,48 +4,61 @@
 // Every file and folder is known by its marks (appProperties), never by its name, so all of them can be renamed or moved in Drive.
 // Rooms still live on the device. Nothing here replaces one without being asked: `check` saves what changed here and tells what is newer there.
 import * as keep from './keep.js';
-import { ABOUT } from './style.js';
 
 /** The app's own sign-in ID with Google. It is not a secret. While it is empty, the app helps its owner to make one (`setup.js`). */
 const ID = '';
-const SCOPE = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files', KEY = 'room-ideas-drive', FIELDS = 'id,name,md5Checksum,modifiedTime,appProperties', FOLDER = 'application/vnd.google-apps.folder', JPG = 'image/jpeg';
-const load = () => { try { return { rooms: {}, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return { rooms: {} }; } };
-let now = load(), turn = Promise.resolve();
-const store = (more) => { now = { ...load(), ...more }; localStorage.setItem(KEY, JSON.stringify(now)); };
+const SCOPE = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files', KEY = 'room-ideas-drive', FIELDS = 'id,name,md5Checksum,modifiedTime,appProperties', FOLDER = 'application/vnd.google-apps.folder';
+const load = () => { let v = {}; try { v = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* starts anew */ } return { id: v.id, state: v.state, after: v.after, accounts: v.accounts ?? (v.who && v.token ? { [v.who]: { token: v.token, until: v.until, rooms: {} } } : {}) }; };
+const store = (more) => localStorage.setItem(KEY, JSON.stringify({ ...load(), ...more }));
+/** The Google account that is being worked with. Changes only between turns. */
+let who = '', turn = Promise.resolve();
+const mine = (w = who) => ({ rooms: {}, ...load().accounts[w] }), keepMine = (more, w = who) => store({ accounts: { ...load().accounts, [w]: { ...mine(w), ...more } } });
 /** What is known of one room: { file, md5, stamp } as last saved or loaded, { name, called } the room's name then and its folder's, `extra` once the pictures beside it are right too, `off` when not wanted here, `trash` when to be deleted there. */
-const know = (id, more) => { const rooms = { ...load().rooms }; if (more) rooms[id] = { ...rooms[id], ...more }; else delete rooms[id]; store({ rooms }); };
+const know = (id, more, w = who) => { const rooms = { ...mine(w).rooms }; if (more) rooms[id] = { ...rooms[id], ...more }; else delete rooms[id]; keepMine({ rooms }, w); };
 
-export const status = () => { now = load(); return { on: !!now.on, ready: !!now.token && now.until > Date.now() + 30000, who: now.who ?? '', id: ID || now.id || '', builtIn: !!ID, known: (id) => { const k = now.rooms[id]; return !!now.on && !!k?.file && !k.off && !k.trash; } }; };
+/** The Google accounts used on this device, by their email. */
+export const accounts = () => Object.keys(load().accounts);
+/** Whether this account's sign-in still holds. It lasts an hour. */
+export const ready = (w) => { const a = mine(w); return !!a.token && a.until > Date.now() + 30000; };
+export const signInId = () => ID || load().id || '', builtIn = !!ID;
+/** Whether this room is saved in that account. */
+export const has = (w, id) => { const k = mine(w).rooms[id]; return !!k?.file && !k.off && !k.trash; };
 export const useId = (id) => store({ id });
+/** What to go on with once the sign-in is done: { todo, main }. */
+export const next = (after) => store({ after });
 /** Where Google sends the person back to. It must be on Google's list, letter for letter. */
 export const address = () => new URL('./', location.href).href.split(/[?#]/)[0];
 
 // ---- signing in: over to Google and straight back, so there is no window to be blocked ----
-export function connect() {
-  const state = crypto.randomUUID(), { id, who } = status(); store({ state });
-  location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: id, redirect_uri: address(), response_type: 'token', scope: SCOPE, state, ...(who ? { login_hint: who } : {}) })}`);
+export function connect(w, after = load().after) {
+  const state = crypto.randomUUID(); store({ state, after });
+  location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: signInId(), redirect_uri: address(), response_type: 'token', scope: SCOPE, state, ...(w ? { login_hint: w } : { prompt: 'select_account' }) })}`);
 }
-/** Back from Google: 'connected', 'refused', or null when the page was opened some other way. */
-export function comeBack() {
+/** Back from Google: 'refused', { who, after }, or null when the page was opened some other way. */
+export async function comeBack() {
   const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('state') || !(q.has('access_token') || q.has('error'))) return null;
-  history.replaceState(history.state, '', location.pathname); const asked = load().state; store({ state: undefined });
-  if (!asked || q.get('state') !== asked) return null;
-  if (!q.get('access_token') || (q.has('scope') && !q.get('scope').split(' ').includes(SCOPE))) return 'refused';
-  store({ on: true, token: q.get('access_token'), until: Date.now() + (+q.get('expires_in') || 3600) * 1000 }); return 'connected';
+  history.replaceState(history.state, '', location.pathname); const { state, after } = load(); store({ state: undefined, after: undefined });
+  if (!state || q.get('state') !== state) return null;
+  const token = q.get('access_token'); if (!token || (q.has('scope') && !q.get('scope').split(' ').includes(SCOPE))) return 'refused';
+  const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) }).catch(() => null), text = await r?.text().catch(() => '') ?? '';
+  if (off(text)) return 'setup'; let w; try { w = JSON.parse(text).user.emailAddress; } catch { return 'refused'; }
+  keepMine({ token, until: Date.now() + (+q.get('expires_in') || 3600) * 1000 }, w); return { who: w, after };
 }
-export function disconnect() {
-  const { token } = load(); if (token) fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, { method: 'POST' }).catch(() => {});
-  store({ on: false, token: undefined, until: 0, who: undefined, folder: undefined, rooms: {} });
+/** Signs out of an account here. What is in its Drive stays there. */
+export function forget(w) {
+  const { token } = mine(w); if (token) fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, { method: 'POST' }).catch(() => {});
+  const left = load().accounts; delete left[w]; store({ accounts: left });
 }
 
 // ---- talking to Drive ----
+const off = (text) => /accessNotConfigured|SERVICE_DISABLED/.test(text);
 const oops = (text, why) => Object.assign(new Error(text), { why });
 async function ask(url, init = {}) {
-  if (!status().ready) throw oops('Google Drive needs a tap to reconnect', 'signin');
-  let r; try { r = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${now.token}` }, signal: AbortSignal.timeout(init.body ? 90000 : 20000) }); } catch { throw oops('Couldn’t reach Google Drive', 'offline'); }
+  if (!ready(who)) throw oops('Google Drive needs a tap to reconnect', 'signin');
+  let r; try { r = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${mine().token}` }, signal: AbortSignal.timeout(init.body ? 90000 : 20000) }); } catch { throw oops('Couldn’t reach Google Drive', 'offline'); }
   if (r.ok) return r;
-  if (r.status === 401) { store({ token: undefined }); throw oops('Google Drive needs a tap to reconnect', 'signin'); }
-  const text = await r.text().catch(() => ''); if (/accessNotConfigured|SERVICE_DISABLED/.test(text)) throw oops('Google Drive isn’t turned on for this app yet', 'setup');
+  if (r.status === 401) { keepMine({ token: undefined }); throw oops('Google Drive needs a tap to reconnect', 'signin'); }
+  const text = await r.text().catch(() => ''); if (off(text)) throw oops('Google Drive isn’t turned on for this app yet', 'setup');
   if (/storageQuotaExceeded/.test(text)) throw oops('Your Google Drive is full', 'full');
   throw oops(r.status === 404 ? 'That file is no longer in Google Drive' : 'Google Drive had a problem', r.status === 404 ? 'gone' : 'drive');
 }
@@ -66,7 +79,7 @@ async function folder(there, name, marks, inside) {
 /** The room's own folder, called what the room is called. Two rooms of one name get a number. */
 async function space(there, room) {
   const base = clean(room.name, 'Room'), taken = new Set(there.filter((f) => f.appProperties?.kind === 'space' && f.appProperties.room !== room.id).map((f) => f.name.toLowerCase())); let name = base; for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
-  const old = find(there, 'space', room.id), k = load().rooms[room.id], f = old ?? await folder(there, name, { kind: 'space', room: room.id }, (await folder(there, 'Room Ideas', { kind: 'top' })).id);
+  const old = find(there, 'space', room.id), k = mine().rooms[room.id], f = old ?? await folder(there, name, { kind: 'space', room: room.id }, (await folder(there, 'Room Ideas', { kind: 'top' })).id);
   if (f.name !== name && k?.name !== room.name) { await change(f.id, { name }); f.name = name; }
   know(room.id, { name: room.name, called: f.name }); return f;
 }
@@ -83,17 +96,14 @@ async function send(room, there) {
 }
 /** The pictures and the shopping list beside a room's file. They are for people to look at; the app never reads them. */
 async function extras(room, there, listFor) {
-  const want = [], names = new Set(), one = (part, name) => { let n = name; for (let i = 2; names.has(`${part}/${n}`.toLowerCase()); i++) n = `${name} ${i}`; names.add(`${part}/${n}`.toLowerCase()); return n; };
-  want.push({ key: 'picture', name: 'Picture.jpg', type: JPG, data: await keep.getPicture(room.id) }, { key: 'list', name: 'Shopping list.txt', type: 'text/plain', data: new Blob([listFor(room)]) });
-  for (const i of room.saved) want.push({ key: i.id, part: 'My versions', name: `${one('v', clean(i.name, 'Version'))}.jpg`, type: JPG, data: await keep.getPicture(i.id) });
-  for (const i of (room.inspo ?? []).filter((q) => q.photo)) want.push({ key: i.id, part: 'Inspiration', name: `${one('i', clean(ABOUT[i.of] ?? '', 'Photo'))}.jpg`, type: JPG, data: await keep.getPicture(i.id) });
+  const want = await keep.beside(room, listFor);
   const home = await space(there, room);
   for (const w of want) if (w.data) {
     const print = [...new Uint8Array(await crypto.subtle.digest('SHA-1', await w.data.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join(''), old = find(there, 'extra', room.id, w.key); if (old?.appProperties.print === print) continue;
     const inside = w.part ? await folder(there, w.part, { kind: 'part', room: room.id, key: w.part }, home.id) : home; await put({ id: old?.id, name: old?.name ?? w.name, type: w.type, data: w.data, marks: { kind: 'extra', room: room.id, key: w.key, print }, inside: inside.id });
   }
   for (const f of there) if (f.appProperties?.kind === 'extra' && f.appProperties.room === room.id && !want.some((w) => w.key === f.appProperties.key)) await change(f.id, { trashed: true }); // a version or photo that was deleted
-  if (want[0].data) know(room.id, { extra: true }); // the picture may still be on its way
+  if (want[0].data) know(room.id, { extra: true }); // else the picture is still on its way
 }
 const read = async (f) => new File([await (await ask(`${API}/${f.id}?alt=media`)).blob()], f.name);
 
@@ -104,45 +114,43 @@ export function stamp(r) {
   return JSON.stringify(sorted([r.name, r.size, r.openings, [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved, r.base ?? null, things]));
 }
 
-/** One after the other, so that two saves never cross. */
-const inTurn = (job) => { const next = turn.then(job, job); turn = next.catch(() => {}); return next; };
-/** Saves what changed here, brings in rooms this device has not seen, and returns the rooms that are newer in Drive: { id: { file, both } }. `both`: it changed here too. */
-export const check = (listRooms, listFor) => inTurn(async () => {
+/** One after the other, so that two saves, or two accounts, never cross. */
+const inTurn = (w, job) => { const go = () => { who = w; return job(); }, done = turn.then(go, go); turn = done.catch(() => {}); return done; };
+/** Saves what changed here, brings in rooms this device has not seen, and returns the rooms that are newer in Drive: { id: { who, file, both } }. `both`: it changed here too.
+    `only`: 'save' or 'load' does one half, as somebody just asked for it. */
+export const check = (w, listRooms, listFor, only) => inTurn(w, async () => {
   const there = await everything(), newer = {}, seen = new Set(); let added = 0, renamed = false;
-  if (!now.who) { const a = await ask('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)').then((r) => r.json()).catch(() => null); if (a?.user) store({ who: a.user.emailAddress }); }
   const rooms = await listRooms();
   for (const f of there.filter((q) => q.appProperties?.kind === 'room')) {
     const id = f.appProperties.room; if (!id || seen.has(id)) continue; seen.add(id);
-    const box = find(there, 'space', id), mine = rooms.find((r) => r.id === id), k = load().rooms[id];
+    const box = find(there, 'space', id), own = rooms.find((r) => r.id === id), k = mine().rooms[id];
     if (k?.trash) { await change((box ?? f).id, { trashed: true }); know(id); }
-    else if (!mine) { if (!k?.off) { await bring(f, listRooms, box); added++; } }
+    else if (!own) { if (only !== 'save' && (!k?.off || only)) { await bring(f, listRooms, box); added++; } }
     else if (k?.md5 === f.md5Checksum) {
-      if (box && k.called && box.name !== k.called && mine.name === k.name) { mine.name = box.name.slice(0, 40); await keep.saveRoom(mine); know(id, { name: mine.name, called: box.name }); renamed = true; } // they renamed the folder in Drive
-      if (k.stamp !== stamp(mine)) await send(mine, there); else if (k.file !== f.id) know(id, { file: f.id });
+      if (box && k.called && box.name !== k.called && own.name === k.name && only !== 'save') { own.name = box.name.slice(0, 40); await keep.saveRoom(own); know(id, { name: own.name, called: box.name }); renamed = true; } // they renamed the folder in Drive
+      if (k.stamp !== stamp(own)) { if (only === 'load') newer[id] = { who, file: f, box, both: true }; else await send(own, there); } else if (k.file !== f.id) know(id, { file: f.id });
     }
-    else if (k?.stamp === stamp(mine)) newer[id] = { file: f, box };
+    else if (k?.stamp === stamp(own)) { if (only === 'load') { await bring(f, listRooms, box); added++; } else newer[id] = { who, file: f, box }; }
     else { // changed in both places, or never compared
-      let same = false; try { same = stamp((await keep.peek(await read(f)))[0]) === stamp(mine); } catch (e) { if (e.why) throw e; }
-      if (same) know(id, { file: f.id, md5: f.md5Checksum, stamp: stamp(mine), name: mine.name, called: box?.name, extra: true, off: undefined }); else newer[id] = { file: f, box, both: true };
+      let same = false; try { same = stamp((await keep.peek(await read(f)))[0]) === stamp(own); } catch (e) { if (e.why) throw e; }
+      if (same) know(id, { file: f.id, md5: f.md5Checksum, stamp: stamp(own), name: own.name, called: box?.name, extra: true, off: undefined }); else newer[id] = { who, file: f, box, both: true };
     }
   }
-  for (const r of rooms) if (!seen.has(r.id)) { const k = load().rooms[r.id]; if (!k?.file || k.stamp !== stamp(r)) await send(r, there); }
-  for (const r of rooms) { const k = load().rooms[r.id]; if (k?.extra === false && !newer[r.id]) await extras(r, there, listFor); }
-  for (const [id, k] of Object.entries(load().rooms)) if (k.trash && !seen.has(id)) know(id);
-  return { newer, added, renamed };
+  if (only !== 'load') for (const r of rooms) if (!seen.has(r.id)) { const k = mine().rooms[r.id]; if (only || !k?.file || k.stamp !== stamp(r)) await send(r, there); }
+  if (only !== 'load') for (const r of rooms) { const k = mine().rooms[r.id]; if (k?.extra === false && !newer[r.id]) await extras(r, there, listFor); }
+  for (const [id, k] of Object.entries(mine().rooms)) if (k.trash && !seen.has(id)) know(id);
+  return { newer, added, renamed, there: seen.size };
 });
 async function bring(f, listRooms, box) {
   await keep.restore(await read(f)); const id = f.appProperties.room, r = (await listRooms()).find((q) => q.id === id);
   if (r) know(id, { file: f.id, md5: f.md5Checksum, stamp: stamp(r), name: r.name, called: box?.name, extra: true, off: undefined });
 }
 /** Settles a room that is newer in Drive: 'theirs' takes that one, 'mine' puts this one there, 'both' keeps this one as a room of its own. */
-export const settle = (room, { file, box }, how, listRooms) => inTurn(async () => {
+export const settle = (room, { who: w, file, box }, how, listRooms) => inTurn(w, async () => {
   if (how === 'mine') return send(room, await everything());
   const inside = await keep.peek(await read(file)); if (inside[0]?.id !== room.id) throw oops('That file isn’t this room', 'drive'); // before anything is touched
   if (how === 'both') await keep.copyRoom(room, `${room.name.slice(0, 44)} (this device)`);
   await bring(file, listRooms, box);
 });
-/** A room was deleted here. `everywhere`: also in Drive, where it stays in the trash for 30 days. */
-export const removed = (id, everywhere) => { if (load().rooms[id]?.file) know(id, everywhere ? { trash: true } : { off: true }); };
-/** Rooms that were deleted only here are wanted again. */
-export const wantAll = () => { for (const [id, k] of Object.entries(load().rooms)) if (k.off) know(id); };
+/** A room was deleted here. `from`: the account whose Drive it is to be deleted from too, where it stays in the trash for 30 days. */
+export const removed = (id, from) => { for (const w of accounts()) if (mine(w).rooms[id]?.file) know(id, w === from ? { trash: true } : { off: true }, w); };

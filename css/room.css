@@ -13,8 +13,9 @@ svg use { pointer-events: none; } button svg { width: 24px; height: 24px; fill: 
 
 #home { max-width: 620px; margin: auto; padding: 34px 20px 40px; display: grid; gap: 22px; align-content: start; }
 #home header p { color: var(--soft); margin-top: 8px; font-size: 18px; }
-#rooms { display: grid; gap: 16px; } #rooms:empty { display: none; }
+#rooms { display: grid; gap: 16px; align-items: start; } #rooms:empty { display: none; }
 .room { position: relative; } .room > button:first-child { padding: 0; overflow: hidden; width: 100%; border-radius: 26px; text-align: left; display: block; box-shadow: 0 6px 22px #5a402018; }
+.room > button:first-child > svg { width: 100%; height: auto; aspect-ratio: 480/330; stroke: none; }
 .room img { width: 100%; aspect-ratio: 480/330; object-fit: cover; display: block; background: var(--line); } .room b { display: block; padding: 14px 18px 0; font-size: 20px; } .room small { display: block; padding: 0 18px 16px; color: var(--soft); font-weight: 500; font-size: 15px; }
 .room .pen { right: 56px; } .room .bin, .room .pen { position: absolute; bottom: 12px; background: none; color: var(--soft); } .room > button:first-child b, .room > button:first-child small { padding-right: 110px; }
 .room .bin { right: 8px; bottom: 12px; background: none; color: var(--soft); }
@@ -31,7 +32,8 @@ svg use { pointer-events: none; } button svg { width: 24px; height: 24px; fill: 
 #sheet .go { display: grid; place-content: center; text-decoration: none; font-weight: 600; }
 .todo { list-style: none; counter-reset: n; margin: 2px 0; padding: 0; } .todo li { counter-increment: n; position: relative; padding: 9px 0 9px 42px; min-height: 44px; } .todo li::before { content: counter(n); position: absolute; left: 0; top: 7px; width: 28px; height: 28px; border-radius: 50%; background: var(--card); display: grid; place-content: center; font-weight: 700; font-size: 15px; color: var(--go); }
 @media (prefers-reduced-motion: reduce) { .pill svg, .done { animation: none !important; } }
-#more { border-top: 1px solid var(--line); padding-top: 8px; } summary { min-height: 48px; display: flex; align-items: center; color: var(--soft); font-weight: 600; cursor: pointer; } #more > p { color: var(--soft); font-size: 15px; padding: 12px 4px; }
+#keep { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid var(--line); padding-top: 22px; } #keep:not([hidden]) { max-width: 580px; } .ruler { color: var(--soft); font-weight: 600; font-size: 15px; min-height: 44px; display: flex; align-items: center; text-decoration: none; }
+#sheet .place { box-shadow: none; } #sheet .place.on { background: var(--card); color: inherit; box-shadow: inset 0 0 0 2.5px var(--go); } .place small { overflow-wrap: anywhere; } .place em { font: 600 12px system-ui; font-style: normal; background: var(--go); color: #fff; border-radius: 9px; padding: 2px 8px; margin-left: 8px; vertical-align: 2px; } .always { margin: 16px 0 2px; width: 100%; } .always small { display: block; font-weight: 400; color: var(--soft); font-size: 14px; } .wide { width: 100%; color: var(--soft); }
 .row { display: block; width: 100%; text-align: left; text-decoration: none; padding: 13px 16px; border-radius: 16px; background: var(--card); margin-top: 8px; } .row b { display: block; } .row small { color: var(--soft); font-weight: 400; font-size: 15px; }
 
 #ask { max-width: 620px; margin: auto; padding: 14px 20px 24px; display: flex; flex-direction: column; gap: 14px; height: 100dvh; } #askBody { flex: 1; overflow: auto; margin: 0 -20px; padding: 4px 20px; } #askBody > p { color: var(--soft); margin: 6px 0 0; }
@@ -132,7 +134,7 @@ dialog h3 { font-size: 17px; margin: 18px 0 0; } .words .on, .segments .on { bac
 .chip i.photo { display: grid; place-items: center; background: var(--card); } .chip .photo svg { width: 28px; height: 28px; }
 .five { grid-template-columns: repeat(5, 1fr); gap: 6px; padding-inline: 10px; } .five button { font-size: 12.5px; letter-spacing: -.01em; } @media (max-width: 380px) { .five button { font-size: 11.5px; } }
 dialog:focus-visible { outline: none; } dialog [data-do=addInspo] { position: sticky; bottom: 0; box-shadow: 0 0 0 8px var(--paper); }
-.schemes { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 4px; scrollbar-width: none; flex: none; } .schemes button { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 14px 4px 6px; border-radius: 22px; font-size: 14px; background: var(--card); } .schemes .on { box-shadow: inset 0 0 0 2.500px var(--go); } .schemes .colors { width: 44px; height: 30px; border-radius: 15px; overflow: hidden; }
+.schemes { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px 4px; scrollbar-width: none; flex: none; } .schemes button { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 14px 4px 6px; border-radius: 22px; font-size: 14px; background: var(--card); } .schemes .on { box-shadow: inset 0 0 0 2.5px var(--go); } .schemes .colors { width: 44px; height: 30px; border-radius: 15px; overflow: hidden; }
 .where { margin: 6px 16px 0; font-size: 15px; line-height: 1.4; flex: none; } .look .as { display: block; width: 132px; height: 91px; }
 .tips { display: flex; align-items: center; gap: 4px; margin: 0 16px; padding: 0; min-height: 44px; background: none; color: var(--go); font-size: 15px; flex: none; } .tips svg { width: 16px; height: 16px; }
 .advice { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 16px; } .advice li { display: flex; gap: 12px; } .advice svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--warm); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .advice .good svg { stroke: #3f7a58; } .advice button { display: block; margin-top: 8px; min-height: 44px; }

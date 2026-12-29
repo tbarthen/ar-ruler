@@ -72,39 +72,40 @@ export async function backup(rooms) {
   const photos = {}; for (const id of rooms.flatMap((r) => [r.id, ...r.saved.map((i) => i.id), ...(r.inspo ?? []).filter((i) => i.photo).map((i) => i.id)])) { const p = await getPicture(id); if (p) photos[id] = await asText(p); }
   return new File([JSON.stringify({ app: 'Room Ideas', made: new Date().toISOString(), rooms, photos })], `room-ideas-${new Date().toISOString().slice(0, 10)}.txt`, { type: 'text/plain' });
 }
-/** On a computer, asks where to put the file: the desktop, a synced folder, anywhere. Returns 'chosen', '' if they left, or null if this browser can't ask. */
-export async function saveAs(file) {
-  if (onPhone() || !window.showSaveFilePicker) return null;
-  try { const w = await (await window.showSaveFilePicker({ suggestedName: file.name, id: 'room-ideas-file' })).createWritable(); await w.write(file); await w.close(); return 'chosen'; } catch (e) { if (e.name === 'AbortError') return ''; throw e; }
-}
 export const canUseFolders = () => 'showDirectoryPicker' in window;
-/** Makes "Room Ideas" in a folder the user picks, with a folder for each room: its pictures and shopping list. */
 /** The folder used last time, if there is one: { name, allowed }. */
 const FOLDER = '*folder';
 export async function knownFolder() {
   const dir = canUseFolders() && await getPicture(FOLDER).catch(() => null); if (!dir) return null;
   return { dir, allowed: ((await dir.queryPermission?.({ mode: 'readwrite' })) ?? 'granted') === 'granted' };
 }
+const clean = (s, or) => s.replace(/[\\/:*?"<>|.]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || or;
+/** What is put beside a room's file for people to look at: its picture, the shopping list, its versions and inspiration photos. */
+export async function beside(room, listFor) {
+  const names = new Set(), jpg = (part, name) => { let n = name; for (let i = 2; names.has(`${part}/${n}`.toLowerCase()); i++) n = `${name} ${i}`; names.add(`${part}/${n}`.toLowerCase()); return { part, name: `${n}.jpg`, type: 'image/jpeg' }; }, all = [{ key: 'picture', ...jpg('', 'Picture'), data: await getPicture(room.id) }, { key: 'list', name: 'Shopping list.txt', type: 'text/plain', data: new Blob([listFor(room)]) }];
+  for (const i of room.saved) all.push({ key: i.id, ...jpg('My versions', clean(i.name, 'Version')), data: await getPicture(i.id) });
+  for (const i of (room.inspo ?? []).filter((q) => q.photo)) all.push({ key: i.id, ...jpg('Inspiration', clean(ABOUT[i.of] ?? '', 'Photo')), data: await getPicture(i.id) });
+  return all;
+}
+/** Saves to the Room Ideas folder on this device, laid out as in Google Drive (drive.js). It is picked once. `other`: pick another one. */
 export async function saveFolders(rooms, listFor, { quiet, other } = {}) {
-  const plain = (s) => s.replace(/[\\/:*?"<>|.]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50) || 'Room', write = async (dir, name, data) => { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(data); await w.close(); };
+  const write = async (dir, name, data) => { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(data); await w.close(); };
   const known = other ? null : await knownFolder(); if (quiet && !known?.allowed) return false;
   const again = known && (known.allowed || (await known.dir.requestPermission({ mode: 'readwrite' })) === 'granted');
   const picked = again ? known.dir : await window.showDirectoryPicker({ mode: 'readwrite', id: 'room-ideas' }), top = picked.name === 'Room Ideas' ? picked : await picked.getDirectoryHandle('Room Ideas', { create: true });
-  await savePicture(FOLDER, top); await write(top, 'Backup of all rooms.txt', await backup(rooms));
-  const used = new Set();
+  await savePicture(FOLDER, top); await write(top, ALL, await backup(rooms)); const used = new Set();
   for (const r of rooms) {
-    let name = plain(r.name); for (let n = 2; used.has(name.toLowerCase()); n++) name = `${plain(r.name)} ${n}`; used.add(name.toLowerCase());
-    const dir = await top.getDirectoryHandle(name, { create: true }), now = await getPicture(r.id); if (now) await write(dir, 'Now.jpg', now);
-    await write(dir, 'Shopping list.txt', listFor(r));
-    for (const [n, i] of (r.inspo ?? []).entries()) { const p = i.photo && await getPicture(i.id); if (p) await write(dir, `Inspiration ${n + 1} - ${plain(ABOUT[i.of])}.jpg`, p); }
-    for (const [n, i] of r.saved.entries()) { const p = await getPicture(i.id); if (p) await write(dir, `Idea ${r.saved.length - n} - ${plain(i.name)}.jpg`, p); }
+    const base = clean(r.name, 'Room'); let name = base; for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} ${n}`; used.add(name.toLowerCase());
+    const dir = await top.getDirectoryHandle(name, { create: true }); await write(dir, 'Load in Room Ideas.json', await backup([r]));
+    for (const f of await beside(r, listFor)) if (f.data) await write(f.part ? await dir.getDirectoryHandle(f.part, { create: true }) : dir, f.name, f.data);
   }
   return true;
 }
-/** Brings the rooms back from the folder used last time, without looking for it. */
-export async function restoreFolder() {
-  const known = await knownFolder(); if (!known || !(known.allowed || (await known.dir.requestPermission({ mode: 'readwrite' })) === 'granted')) return 0;
-  return restore(await (await known.dir.getFileHandle('Backup of all rooms.txt')).getFile());
+const ALL = 'Backup of all rooms.txt';
+/** The file with all rooms from the folder used last time, or null. */
+export async function folderFile() {
+  const known = await knownFolder(); if (!known || !(known.allowed || (await known.dir.requestPermission({ mode: 'readwrite' })) === 'granted')) return null;
+  return known.dir.getFileHandle(ALL).then((h) => h.getFile()).catch(() => null);
 }
 /** A backup's contents, once they have proved to be one. */
 async function contents(file) {
