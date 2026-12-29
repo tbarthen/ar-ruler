@@ -9,9 +9,9 @@ import { pictures } from './wallart.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Studio {
-  /** `onTap({ slot, item })`; either may be missing. `onSettled()` when the light is done. While furniture can be moved (`arranging`) and a piece is dragged: `onMove(what it does)`, then `onMoved(how all stands, what it does)`. */
-  constructor(canvas, { onTap, onSettled, onProblem, onLook, onMove, onMoved }) {
-    this.canvas = canvas; this.on = { onTap, onSettled, onProblem, onLook, onMove, onMoved }; this.grab = null; this.movable = false; this.under = 0; this.free = 0; this.freed = 0;
+  /** `onTap({ slot, item })`; either may be missing. `onSettled()` when the light is done. While furniture can be moved (`arranging`) and a piece is dragged: `onMove(what it does)`, then `onMoved(how all stands, what it does)`. `onDrawn()` whenever the view or what stands in it changed. */
+  constructor(canvas, { onTap, onSettled, onProblem, onLook, onMove, onMoved, onDrawn }) {
+    this.canvas = canvas; this.on = { onTap, onSettled, onProblem, onLook, onMove, onMoved, onDrawn }; this.grab = null; this.movable = false; this.under = 0; this.free = 0; this.freed = 0;
     this.yaw = 0; this.pitch = 0; this.zoom = 1; this.speed = 6; this.picked = 0; this.pick = -1; this.running = false;
     this.fingers = new Map();
     canvas.addEventListener('pointerdown', this.down); canvas.addEventListener('pointermove', this.move);
@@ -107,7 +107,7 @@ export class Studio {
       if (p.bake(Math.round(holding ? Math.max(1, this.speed / 2) : this.speed)) && p.rounds > 1) this.dirty = true;
       if (this.picked > 0) { this.picked = Math.max(0, this.picked - took / 900); this.dirty = true; }
       if (this.free !== this.freed) { const by = Math.min(took, 50) / 260; this.free = this.free < this.freed ? Math.min(this.freed, this.free + by) : Math.max(this.freed, this.free - by); this.dirty = true; }
-      if (this.dirty && (p.rounds > 1 || p.settled)) { this.fit(); p.render(this.camera(), { pick: this.pick, picked: Math.min(1, this.picked * 1.6), outline: this.outline }); this.dirty = false; this.rest = time; }
+      if (this.dirty && (p.rounds > 1 || p.settled)) { this.fit(); p.render(this.camera(), { pick: this.pick, picked: Math.min(1, this.picked * 1.6), outline: this.outline }); this.dirty = false; this.rest = time; this.on.onDrawn?.(); }
       // Nothing moves: the picture develops into a finer one.
       else if (p.settled && !holding && this.picked === 0 && p.stills < Studio.stills && time - this.rest > 120) p.still(this.camera(), { outline: this.outline });
       if (p.settled && !this.told && this.picked === 0 && !holding) { this.told = true; this.on.onSettled?.(); }
@@ -156,13 +156,18 @@ export class Studio {
   }
   /** How the picture lies in the room: the eye, its directions, and how much of them half the picture takes in. */
   lens() {
-    const { eye, dir, fov, shift = 0 } = this.camera(), t = Math.tan(fov * Math.PI / 360), l = Math.hypot(dir[0], dir[1]), right = [dir[1] / l, -dir[0] / l, 0];
-    return { eye, dir, right, up: [right[1] * dir[2], -right[0] * dir[2], l], wide: t * this.canvas.width / this.canvas.height, tall: t, shift };
+    const { eye, dir, fov, shift = 0, hide = 0 } = this.camera(), t = Math.tan(fov * Math.PI / 360), l = Math.hypot(dir[0], dir[1]), right = [dir[1] / l, -dir[0] / l, 0];
+    return { eye, dir, right, up: [right[1] * dir[2], -right[0] * dir[2], l], wide: t * this.canvas.width / this.canvas.height, tall: t, shift, hide };
   }
   /** The line of sight through a point of the picture. */
   ray(x, y) { const { eye, dir, right, up, wide, tall, shift } = this.lens(), a = (x * 2 - 1) * wide, b = (1 - y * 2 - shift) * tall; return { eye, ray: dir.map((v, k) => v + right[k] * a + up[k] * b) }; }
+  /** What is on show, for drawing over it: { room, view }, the room with a piece in hand where it is held, and `view` as `placeSizes` in sizes.js takes it. */
+  sight() {
+    const lens = this.lens(), next = this.grab?.next, room = next ? { ...this.room, items: next.items } : this.room;
+    return { room, view: { eye: lens.eye, hide: lens.hide, seen: (p) => this.seen(p, lens), width: this.canvas.clientWidth, height: this.canvas.clientHeight } };
+  }
   /** Where in the picture a point of the room is: [x, y, how far off]. */
-  seen(p) { const { eye, dir, right, up, wide, tall, shift } = this.lens(), v = p.map((q, k) => q - eye[k]), on = (d) => v[0] * d[0] + v[1] * d[1] + v[2] * d[2], far = on(dir); return [(on(right) / far / wide + 1) / 2, (1 - shift - on(up) / far / tall) / 2, far]; }
+  seen(p, { eye, dir, right, up, wide, tall, shift } = this.lens()) { const v = p.map((q, k) => q - eye[k]), on = (d) => v[0] * d[0] + v[1] * d[1] + v[2] * d[2], far = on(dir); return [(on(right) / far / wide + 1) / 2, (1 - shift - on(up) / far / tall) / 2, far]; }
 
   // ---- moving furniture ----
   /** Whether a drag that starts on a piece moves it. Everything that can be moved then has an outline. */

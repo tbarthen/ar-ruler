@@ -25,11 +25,11 @@ export async function saveRoom(room, loaded) {
   if (next.touched) room.touched = next.touched; watch.saved?.();
 }
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, sorted(v[k])])) : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
-const things = (r) => [...r.items, ...(r.aside ?? [])].map((i) => [i.id, i.kind, ...(i.real ? [i.w, i.d, i.h, i.top ?? 0] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+const things = (r) => [...r.items, ...(r.aside ?? [])].map((i) => [i.id, i.kind, ...(i.real ? [i.w, i.d, i.h, i.top ?? 0] : []), ...(i.hand ? [i.hand.join()] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
 /** What a person did to a room and would miss. `touched` is when this last changed: not by opening it, trying a layout or color, or an update of the app. Rooms from before that was kept have no `touched`, and nothing is claimed about them. */
-const worth = (r) => JSON.stringify(sorted([r.name, r.size, ...(r.casing ? [r.casing] : []), (r.openings ?? []).map(({ shut, ...o }) => o), [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved ?? [], things(r)]));
+const worth = (r) => JSON.stringify(sorted([r.name, r.size, ...(r.casing ? [r.casing] : []), ...(r.taped ? [r.taped.join()] : []), (r.openings ?? []).map(({ shut, ...o }) => o), [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved ?? [], things(r)]));
 /** All that is worth saving again elsewhere. A room always opens with its starting design, so what is only being tried does not count. */
-export const stamp = (r) => JSON.stringify(sorted([r.name, r.size, ...(r.casing ? [r.casing] : []), r.openings, [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved, r.base ?? null, things(r)]));
+export const stamp = (r) => JSON.stringify(sorted([r.name, r.size, ...(r.casing ? [r.casing] : []), ...(r.taped ? [r.taped.join()] : []), r.openings, [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved, r.base ?? null, things(r)]));
 /** The same room again as a room of its own, with its pictures. */
 export async function copyRoom(room, name) {
   const r = { ...structuredClone(room), id: newId(), name }, pic = async (from, to) => { const p = await getPicture(from); if (p) await savePicture(to, p); };
@@ -49,8 +49,8 @@ export const deletePicture = (id) => run('pictures', 'readwrite', (s) => s.delet
 const squeeze = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 const round = (k, v) => (typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 export async function toLink(room, kind = 'room') {
-  const { v, id, name, size, openings, items, set, now, keep, day, saved, edited, checked, decor, hung, base, aka, aside, touched, casing } = room;
-  const text = JSON.stringify({ v, id, name, size, openings, items, set, now, keep, day, edited, touched, checked, decor, hung, base, aka, ...(aside?.length ? { aside } : {}), ...(casing ? { casing } : {}), saved: kind === 'pick' ? saved : saved.slice(0, 12) }, round);
+  const { v, id, name, size, openings, items, set, now, keep, day, saved, edited, checked, decor, hung, base, aka, aside, touched, casing, taped } = room;
+  const text = JSON.stringify({ v, id, name, size, openings, items, set, now, keep, day, edited, touched, checked, decor, hung, base, aka, ...(aside?.length ? { aside } : {}), ...(casing ? { casing } : {}), ...(taped ? { taped } : {}), saved: kind === 'pick' ? saved : saved.slice(0, 12) }, round);
   const data = await squeeze(new TextEncoder().encode(text), new CompressionStream('deflate-raw'));
   return `#${kind}=${btoa(String.fromCharCode(...data)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 }
