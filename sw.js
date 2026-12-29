@@ -2,7 +2,7 @@
 const CACHE = 'ar-ruler-v61';
 const FILES = ['./', 'ruler.html', 'css/app.css', 'css/room.css', 'css/photo.css', 'assets/duvet.bin', 'assets/hero.jpg', ...['linen', 'burlap', 'velvet', 'teddy', 'plaster', 'pile', 'wood', 'boards', 'planks', 'garden'].map((n) => `assets/${n}.webp`), 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['app', 'ar', 'accuracy', 'flat', 'math', 'path', 'photo', 'renderer', 'ruler', 'stereo', 'stereo-worker', 'still', 'store', 'surface', 'units'].map((n) => `src/${n}.js`),
-  ...['app', 'build', 'claude', 'colors', 'drive', 'floor', 'inspire', 'keep', 'layouts', 'light', 'measure', 'moving', 'plan', 'scan', 'shapes', 'shopping', 'studio', 'style', 'swatch', 'textures', 'tips', 'wallart', 'walls'].map((n) => `src/room/${n}.js`)];
+  ...['app', 'build', 'claude', 'colors', 'drive', 'floor', 'inspire', 'keep', 'layouts', 'light', 'measure', 'moving', 'plan', 'scan', 'shapes', 'shopping', 'sizes', 'studio', 'style', 'swatch', 'textures', 'tips', 'wallart', 'walls'].map((n) => `src/room/${n}.js`)];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));

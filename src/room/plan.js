@@ -27,7 +27,8 @@ export const WALK = 24; // inches a person needs to pass
 export const TRIM = 2.6; // the boards round doors and windows, until someone measures theirs
 export const trimOf = (room) => room.casing ?? TRIM;
 export const CURTAIN = 7; // how far curtains stand off the wall
-const PASS = 18, TV_LOW = 38; // the narrowest way a person gets through; how high a TV on the wall starts
+export const TV_LOW = 38; // how high a TV on the wall starts
+const PASS = 18; // the narrowest way a person gets through
 
 /** The piece a room is arranged around, or null if nothing in it matters more than the rest. */
 const MAIN = ['bed', 'sofa', 'table'];
@@ -154,6 +155,23 @@ export function rugPlace(room) {
   const stop = (w) => Math.min(deep - 10, ...room.items.filter((i) => ['tall', 'low', 'wide', 'shelf', 'desk'].includes(i.kind)).map((i) => footprint(i)).filter((f) => { const [p, q] = h ? [f.x0, f.x1] : [f.y0, f.y1]; return from(f) >= foot - 2 && p < at(w) + w / 2 && q > at(w) - w / 2; }).map((f) => from(f) - 1));
   const ok = ([s, w]) => w <= room2 && y0 + s <= stop(w), wanted = RUGS.filter(([, w]) => (w - bed.w) / 2 <= 33), fit = wanted.filter(ok).at(-1), [s, w, name] = fit ?? RUGS[0], bigger = wanted[wanted.findIndex((r) => r[2] === name) + 1], wide = Math.min(w, room2), y1 = Math.min(y0 + s, deep - 6), along = at(wide), [x, y] = onWall(room, bed.turn, along, y0);
   return { w: wide, y0, y1, along, foot, name, fits: !!fit, place: footprint({ x, y, turn: bed.turn, w: wide, d: y1 - y0 }), next: fit && bigger ? { name: bigger[2], why: bigger[1] > room2 ? 'reach the walls' : stop(bigger[1]) < deep - 10 ? 'run under the furniture across from the bed' : 'nearly reach the wall across from the bed' } : null };
+}
+
+/**
+ * Straight lines from each side of a piece to the nearest thing, curtain or wall, wherever along that side it is: { side, a, b, n, sure, to }.
+ * `sure` if both sizes are real; `to` is the piece it ends at, if it is one.
+ */
+export function gapsRound(room, item) {
+  const f = footprint(item), { w, d } = room.size, others = [...room.items.filter((i) => i !== item && i.kind !== 'tv' && !(item.kind === 'bed' && i.kind === 'nightstand')).map((i) => ({ ...footprint(i), sure: i.real, id: i.id })), ...curtains(room).map((c) => ({ ...c, sure: true }))];
+  return [0, 1, 2, 3].map((side) => {
+    const h = horizontal(side), [p, q] = h ? [f.x0, f.x1] : [f.y0, f.y1]; let n = [f.y0, w - f.x1, d - f.y1, f.x0][side], mid = (p + q) / 2, sure = true, to = null;
+    for (const o of others) {
+      const from = Math.max(p, h ? o.x0 : o.y0), end = Math.min(q, h ? o.x1 : o.y1), g = [f.y0 - o.y1, o.x0 - f.x1, o.y0 - f.y1, f.x0 - o.x1][side];
+      if (end - from > 1 && g > -1 && g < n) { n = g; mid = (from + end) / 2; sure = o.sure; to = o.id ?? null; }
+    }
+    const a = [[mid, f.y0], [f.x1, mid], [mid, f.y1], [f.x0, mid]][side], [ix, iy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][side];
+    return { side, a, b: [a[0] + ix * n, a[1] + iy * n], n, sure: !!(sure && item.real), to };
+  }).filter((g) => g.n > 7);
 }
 
 /** Everything wrong with where things stand, in words, with the place on the floor. */
@@ -483,8 +501,8 @@ export function tidy(room) {
 }
 
 /** A new room, ready to look at. */
-export function makeRoom({ name = 'My room', size, openings = [], bed = 'queen', things = ['nightstand', 'nightstand', 'low'], sizes = {}, set, now = {}, keep = [] }) {
-  const room = { v: 1, id: newId(), name, size, openings: openings.map((o) => ({ id: newId(), ...o })), items: [], set, now, keep, day: false, saved: [] };
+export function makeRoom({ name = 'My room', size, taped, openings = [], bed = 'queen', things = ['nightstand', 'nightstand', 'low'], sizes = {}, set, now = {}, keep = [] }) {
+  const room = { v: 1, id: newId(), name, size, openings: openings.map((o) => ({ id: newId(), ...o })), items: [], set, now, keep, day: false, saved: [], ...(taped?.length ? { taped } : {}) };
   const items = [...(bed ? [makeBed(bed)] : []), ...things.map((k) => ({ ...makeItem(k), ...sizes[k] }))];
   const best = arrange(room, items)[0];
   room.checked = CHECKED;
@@ -501,9 +519,9 @@ export function startingDesign(room) {
   for (const k of room.keep ?? []) if (room.now?.[k]) r.set[k] = room.now[k];
   r.aside = structuredClone(base.aside ?? []); const out = room.aside ?? [];
   for (const i of [...room.items, ...out].filter((q) => q.real)) { // a real piece is never lost: what has no place in this design is kept aside
-    const kept = r.aside.find((q) => q.id === i.id); if (kept) { Object.assign(kept, { w: i.w, d: i.d, h: i.h, real: true, ...(i.top ? { top: i.top } : {}), ...(i.bed ? { bed: i.bed } : {}) }); continue; }
+    const kept = r.aside.find((q) => q.id === i.id); if (kept) { Object.assign(kept, { w: i.w, d: i.d, h: i.h, real: true, hand: i.hand, ...(i.top ? { top: i.top } : {}), ...(i.bed ? { bed: i.bed } : {}) }); continue; }
     const was = r.items.find((q) => q.id === i.id); if (!was) { const spot = i.kind !== 'bed' && !out.includes(i) && fitIn(r, { ...i }); if (spot) r.items.push(spot); else r.aside.push({ ...i }); continue; }
-    if (!was.real || ['w', 'd', 'h', 'top'].some((k) => was[k] !== i[k])) r.items = giveSize(r, i.id, { w: i.w, d: i.d, h: i.h, ...(i.top ? { top: i.top } : {}) }).items;
+    if (!was.real || ['w', 'd', 'h', 'top'].some((k) => was[k] !== i[k])) r.items = giveSize(r, i.id, { w: i.w, d: i.d, h: i.h, hand: i.hand, ...(i.top ? { top: i.top } : {}) }).items; else was.hand = i.hand;
   }
   r.items = tidy(r)?.items ?? r.items; return { set: r.set, items: r.items, aside: r.aside, hung: r.hung };
 }
@@ -522,9 +540,10 @@ export function checkRoom(r) {
     return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}), ...Object.fromEntries(['before', 'after', 'taped'].filter((k) => Number.isFinite(o[k])).map((k) => [k, n(o[k], 0, L, 0)])), ...Object.fromEntries(['beforePhoto', 'afterPhoto', 'trimPhoto'].filter((k) => o[k] === true).map((k) => [k, true])) };
   });
   if (Number.isFinite(r.casing)) room.casing = n(r.casing, 0.5, 8, TRIM);
+  const taped = ['w', 'd', 'h'].filter((k) => list(r.taped).includes(k)); if (taped.length) room.taped = taped; // the sides of the room a person entered; the rest are estimates
   const pieces = (l) => list(l).slice(0, 40).filter((i) => ITEMS[i?.kind]).map((i) => ({
     id: text(i.id, newId()), kind: i.kind, w: n(i.w, 6, 120, ITEMS[i.kind].w), d: n(i.d, 2, 120, ITEMS[i.kind].d), h: n(i.h, 4, 96, ITEMS[i.kind].h),
-    x: n(i.x, 0, size.w, size.w / 2), y: n(i.y, 0, size.d, size.d / 2), turn: [0, 1, 2, 3].includes(i.turn) ? i.turn : 0, ...(i.kind === 'bed' ? { bed: BEDS[i.bed] ? i.bed : 'queen', ...(Number.isFinite(i.top) ? { top: n(i.top, 14, 42, 25) } : {}) } : {}), ...(i.real ? { real: true } : {}),
+    x: n(i.x, 0, size.w, size.w / 2), y: n(i.y, 0, size.d, size.d / 2), turn: [0, 1, 2, 3].includes(i.turn) ? i.turn : 0, ...(i.kind === 'bed' ? { bed: BEDS[i.bed] ? i.bed : 'queen', ...(Number.isFinite(i.top) ? { top: n(i.top, 14, 42, 25) } : {}) } : {}), ...(i.real ? { real: true } : {}), ...(Array.isArray(i.hand) ? { hand: ['w', 'd', 'h', 'top'].filter((k) => i.hand.includes(k)) } : {}),
   }));
   room.items = pieces(r.items); room.aside = pieces(r.aside).filter((i) => !room.items.some((q) => q.id === i.id)); // left out of the design, but not forgotten
   for (const [k, v] of Object.entries(r.set ?? {})) if (typeof v === 'string' && /^\w+$/.test(k)) room.set[k] = v.slice(0, 48);

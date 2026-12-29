@@ -19,6 +19,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `light.js`, `studio.js` | WebGL 2 renderer with bounced light that settles in over a second or two; looking around and tapping |
 | `tips.js` | Advice on one thing, worked out from this room's sizes, furniture and colors. Shown only when *Tips for this …* in its panel is tapped |
 | `wallart.js` | What could hang on the wall that was tapped: kind, size, shape, height, place and colors, worked out from what stands there |
+| `sizes.js` | The measurements over the room (*Measurements* button): what there is to say, and which of it fits on the screen |
 | `inspire.js`, `colors.js` | Inspiration photos, links and palettes; reading colors out of a photo and spreading them over the room |
 | `claude.js` | Asking Claude with the person's own key, and reading its answer |
 | `drive.js` | Google Drive as an optional second home for the rooms |
@@ -35,6 +36,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 - **Real sizes.** Tapping furniture offers to measure the real piece with the camera, or to type its size. `giveSize` in `plan.js` then fits the room around it: it stays, slides along its wall or changes walls; the bed never changes walls. A link made for another device replaces the room there if it is newer (`edited`).
 - **Wall gaps and trim** (`walls.js`). The bare wall between two openings, or an opening and a corner, runs from trim to trim. Until someone gives its real size it is a guess, and the panel of a piece beside a door says so. `setBare` moves the openings to match: measured stretches (`before` and `after` on an opening; `taped` is its own width, once set by hand) and door widths stay, guesses give way. The trim's width is `room.casing`, one for the whole room.
 - **Inspiration** is for the whole room or one thing in it, by color, by look and feel, or both. Colors are read and used on the phone. Look and feel needs an AI: *Send to Claude* puts the photos under the picture of the room, since not every app takes several. Once installed, the app is in Android's Share menu (`share_target` in the manifest); `sw.js` keeps what was shared until the app has opened.
+- **Measurements** have a tilde when the app worked them out and none when a person entered them. Who entered what: `room.taped` (sides of the room), `opening.taped` (width), `bareWalls().sure`, and for furniture `real` with `hand` (the sides a person entered, once the camera had a part in it). Free floor is always an estimate. Lines hidden behind furniture and numbers that would cover each other are left out; turning or zooming brings them up.
 - A shared room is packed into the part of the link after `#`, which browsers do not send to the server.
 - Walls that are "not repainted" keep their color; a look's wall color then goes on the wall behind the bed only.
 - `assets/duvet.bin` is a cloth simulation of a duvet on a queen bed.

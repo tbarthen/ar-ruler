@@ -1,5 +1,5 @@
 // The room from above, for moving things: drag furniture, doors and windows with a finger. Beside it is a strip for what is out of the way.
-import { INWARD, ITEMS, WALK, CURTAIN, curtains, feet, footprint, horizontal, onWall, troubles, wallLength, curtainOn } from './plan.js';
+import { INWARD, ITEMS, WALK, CURTAIN, curtains, feet, footprint, gapsRound, horizontal, onWall, troubles, wallLength, curtainOn } from './plan.js';
 import { buzz, cannot, carry, judge, middle, setAside } from './moving.js';
 import { pictures } from './wallart.js';
 
@@ -81,8 +81,8 @@ export class FloorPlan {
     for (const t of bad) if (t.place.x1 - t.place.x0 > 0.5 && t.place.y1 - t.place.y0 > 0.5) out.push(rect(t.place, { class: 'bad' }));
     // How far the picked thing is from what is beside it.
     const mine = items.find((i) => i.id === this.picked);
-    if (mine) out.push(...this.gaps(mine).map(({ a, b, n, sure }) => { const mx = (a[0] + b[0]) / 2, my = this.y((a[1] + b[1]) / 2); return el('g', { class: `gap${n < WALK && n > 3 ? ' tight' : ''}` }, el('path', { d: `M${a[0]} ${this.y(a[1])}L${b[0]} ${this.y(b[1])}` }), el('rect', { x: mx - (sure ? 10 : 12), y: my - 5, width: sure ? 20 : 24, height: 10, rx: 5 }), text(mx, my + 0.4, (sure ? '' : '~') + feet(n))); }));
-    else { out.push(text(w / 2, d + 21, feet(w), { class: 'size' }), text(w + 21, d / 2, feet(d), { class: 'size', transform: `rotate(90 ${w + 21} ${d / 2})` })); }
+    if (mine) out.push(...gapsRound(this.room, mine).map(({ a, b, n, sure }) => { const mx = (a[0] + b[0]) / 2, my = this.y((a[1] + b[1]) / 2); return el('g', { class: `gap${n < WALK && n > 3 ? ' tight' : ''}` }, el('path', { d: `M${a[0]} ${this.y(a[1])}L${b[0]} ${this.y(b[1])}` }), el('rect', { x: mx - (sure ? 10 : 12), y: my - 5, width: sure ? 20 : 24, height: 10, rx: 5 }), text(mx, my + 0.4, (sure ? '' : '~') + feet(n))); }));
+    else { const guess = (k) => (this.room.taped?.includes(k) ? '' : '~'); out.push(text(w / 2, d + 21, guess('w') + feet(w), { class: 'size' }), text(w + 21, d / 2, guess('d') + feet(d), { class: 'size', transform: `rotate(90 ${w + 21} ${d / 2})` })); }
     svg.replaceChildren(...out); this.drawStrip();
   }
   /** What stands aside, all to one scale. */
@@ -93,20 +93,6 @@ export class FloorPlan {
     this.strip.classList.toggle('more', this.strip.scrollWidth > this.strip.clientWidth + 1 || this.strip.scrollHeight > this.strip.clientHeight + 1);
   }
   small(i, k = Math.min(60 / i.w, 38 / i.d, 1)) { return el('svg', { viewBox: `-1 -1 ${i.w + 2} ${i.d + 2}`, style: `width: ${Math.max(12, i.w * k)}px; height: ${Math.max(7, i.d * k)}px`, 'aria-hidden': true }, el('rect', { width: i.w, height: i.d, rx: 2.5, fill: COLOUR[i.kind], stroke: '#57463a', 'stroke-width': 1.5 }), ...(i.kind === 'bed' ? [el('rect', { x: 5, y: 6, width: i.w / 2 - 7, height: 14, rx: 2, fill: '#fff9ee' }), el('rect', { x: i.w / 2 + 2, y: 6, width: i.w / 2 - 7, height: 14, rx: 2, fill: '#fff9ee' }), el('rect', { x: 2, y: 24, width: i.w - 4, height: i.d - 26, rx: 2, fill: '#d3bd98' })] : [])); }
-
-  /** Straight lines from each side to the nearest thing, curtain or wall, wherever along that side it is. `sure` if both sizes are real. */
-  gaps(item) {
-    const f = footprint(item), { w, d } = this.room.size, others = [...this.room.items.filter((i) => i !== item && i.kind !== 'tv' && !(item.kind === 'bed' && i.kind === 'nightstand')).map((i) => ({ ...footprint(i), sure: i.real })), ...curtains(this.room).map((c) => ({ ...c, sure: true }))];
-    return [0, 1, 2, 3].map((side) => {
-      const h = horizontal(side), [p, q] = h ? [f.x0, f.x1] : [f.y0, f.y1]; let n = [f.y0, w - f.x1, d - f.y1, f.x0][side], mid = (p + q) / 2, sure = true;
-      for (const o of others) {
-        const from = Math.max(p, h ? o.x0 : o.y0), to = Math.min(q, h ? o.x1 : o.y1), g = [f.y0 - o.y1, o.x0 - f.x1, o.y0 - f.y1, f.x0 - o.x1][side];
-        if (to - from > 1 && g > -1 && g < n) { n = g; mid = (from + to) / 2; sure = o.sure; }
-      }
-      const a = [[mid, f.y0], [f.x1, mid], [mid, f.y1], [f.x0, mid]][side], [ix, iy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][side];
-      return { a, b: [a[0] + ix * n, a[1] + iy * n], n, sure: !!(sure && item.real) };
-    }).filter((g) => g.n > 7);
-  }
 
   at(e) { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(this.svg.getScreenCTM().inverse()); return [p.x, this.room.size.d - p.y]; }
   pinch() { const [a, b] = [...this.fingers.values()]; return { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], apart: Math.hypot(a[0] - b[0], a[1] - b[1]) }; }

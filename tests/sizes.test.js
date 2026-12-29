@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkRoom, gapsRound, giveSize, makeRoom, startingDesign } from '../src/room/plan.js';
+import { fromLink, stamp, toLink } from '../src/room/keep.js';
+import { entered, placeSizes, say, sizesOf } from '../src/room/sizes.js';
+import { LOOKS } from '../src/room/style.js';
+
+const OPEN = [{ kind: 'window', wall: 3, at: 48, width: 54, bottom: 36, top: 82 }, { kind: 'door', wall: 2, at: 6, width: 32, bottom: 0, top: 80 }, { kind: 'closet', wall: 2, at: 78, width: 60, bottom: 0, top: 80 }];
+const room = (more) => makeRoom({ size: { w: 156, d: 144, h: 96 }, openings: structuredClone(OPEN), things: ['nightstand', 'nightstand', 'wide', 'plant'], set: { ...LOOKS[0].set }, ...more });
+const of = (r, id) => sizesOf(r).find((s) => s.id === id);
+
+test('every number the app worked out has a tilde, and one a person entered has none', () => {
+  const r = room(); for (const s of sizesOf(r)) { assert.match(s.text, /^~/, s.id); assert.equal(s.sure, false); }
+  const d = r.items.find((i) => i.kind === 'wide'), door = r.openings[1];
+  r.items = giveSize(r, d.id, { w: 58, d: 19, h: 33, hand: ['w', 'd', 'h', 'top'] }).items; door.taped = door.width; r.taped = ['w'];
+  assert.equal(of(r, `${d.id}.w`).text, '58″'); assert.equal(of(r, `${door.id}.w`).text, '32″'); assert.equal(of(r, 'room.w.0').text, '13′'); assert.equal(of(r, 'room.d.1').text, '~12′');
+  door.width = 34; assert.equal(of(r, `${door.id}.w`).text, '~34″'); assert.equal(say(33.75, true), '33¾″'); assert.equal(say(33.75, false), '~34″');
+});
+test('what the camera measured stays an estimate until someone corrects it, side by side', () => {
+  const r = room(), d = r.items.find((i) => i.kind === 'wide'); r.items = giveSize(r, d.id, { w: 58, d: 19, h: 33, hand: ['w'] }).items;
+  const i = r.items.find((q) => q.id === d.id); assert.deepEqual(['w', 'd', 'h'].map((k) => entered(i, k)), [true, false, false]); assert.ok(entered({ real: true }, 'w'), 'from before this was kept'); assert.ok(!entered({}, 'w'));
+});
+test('who measured what is kept with the room, in links and in its starting design', async () => {
+  const r = room({ taped: ['w', 'd'] }), d = r.items.find((i) => i.kind === 'wide'); r.base = { set: r.set, items: structuredClone(r.items), aside: [], hung: [] };
+  const plain = stamp(r); r.items = giveSize(r, d.id, { w: 58, d: 19, h: 33, hand: ['w'] }).items; assert.notEqual(stamp(r), plain);
+  assert.deepEqual(startingDesign(r).items.find((i) => i.id === d.id).hand, ['w']);
+  const back = checkRoom(JSON.parse(JSON.stringify(r))); assert.deepEqual(back.taped, ['w', 'd']); assert.deepEqual(back.items.find((i) => i.id === d.id).hand, ['w']);
+  const got = await fromLink(await toLink(r)), link = got.room ?? got; assert.deepEqual(link.taped, ['w', 'd']); assert.deepEqual(link.items.find((i) => i.id === d.id).hand, ['w']);
+  assert.equal(checkRoom({ ...r, taped: 'x', items: [{ ...d, hand: 'w' }] }).taped, undefined);
+});
+test('the numbers are the lengths of the lines they stand on', () => {
+  for (const s of sizesOf(room())) for (const l of s.lines) {
+    const long = Math.hypot(...l.a.map((v, k) => v - l.b[k])), n = s.text.replace('~', '').match(/(?:(\d+)′)? ?(?:(\d+)″)?/), said = (+n[1] || 0) * 12 + (+n[2] || 0);
+    assert.ok(Math.abs(long - said) < 2.6, `${s.id}: ${said} on a line of ${long}`);
+  }
+});
+test('no two numbers cover each other, and nothing shows through furniture or from behind a wall', () => {
+  const r = room(), look = (eye, to) => { const v = to.map((q, k) => q - eye[k]), l = Math.hypot(...v), dir = v.map((q) => q / l), m = Math.hypot(dir[0], dir[1]), right = [dir[1] / m, -dir[0] / m, 0], up = [right[1] * dir[2], -right[0] * dir[2], m], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    return { eye, width: 412, height: 860, seen: (p) => { const q = p.map((c, k) => c - eye[k]), far = dot(q, dir); return [(dot(q, right) / far / 0.5 + 1) / 2, (1 - dot(q, up) / far / 1.04) / 2, far]; } }; };
+  for (const eye of [[14, 14, 60], [140, 14, 60], [140, 130, 60], [14, 130, 60]]) {
+    const view = look(eye, [78, 72, 30]), list = placeSizes(r, view); assert.ok(list.length > 2);
+    list.forEach((a, n) => list.slice(n + 1).forEach((b) => assert.ok(Math.abs(a.at[0] - b.at[0]) >= (a.w + b.w) / 2 || Math.abs(a.at[1] - b.at[1]) >= (a.h + b.h) / 2, `${a.id} and ${b.id}`)));
+    assert.deepEqual(placeSizes(r, view, { before: list }).map((s) => s.id).sort(), list.map((s) => s.id).sort(), 'the same view shows the same');
+  }
+  const high = { ...r, items: [{ id: 'a', kind: 'shelf', w: 150, d: 13, h: 90, x: 78, y: 60, turn: 0 }] }, behind = placeSizes(high, look([78, 130, 60], [78, 0, 40])); assert.ok(!behind.some((s) => s.id === 'room.w.0' && s.n === 1), 'the foot of the wall is behind it');
+  assert.ok(!placeSizes(r, look([78, -200, 60], [78, 72, 40])).some((s) => s.id === 'room.w.0'), 'a wall seen from behind is left out');
+});
+test('each stretch of free floor is said once', () => {
+  const r = room(), ids = sizesOf(r).map((s) => s.id); assert.equal(new Set(ids).size, ids.length); assert.ok(gapsRound(r, r.items.find((i) => i.kind === 'bed')).length);
+});
