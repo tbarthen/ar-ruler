@@ -64,8 +64,8 @@ async function home() {
   const known = await keep.knownFolder().catch(() => null); $('[data-do=folders] small').textContent = known ? (known.allowed ? 'Up to date in your Room Ideas folder' : 'Tap to update your Room Ideas folder') : 'A Room Ideas folder, with a folder for each room';
   if (worked && known?.allowed) keep.saveFolders(rooms, listText, { quiet: true }).catch((e) => console.warn(e));
   const begin = scannable ? '<button class="NEW" data-do="scan">Scan my room</button><button class="outline" data-do="type">Type the size instead</button>' : '<button class="NEW" data-do="type">Start with my room</button>';
-  $('#start').innerHTML = rooms.length ? begin.replace('NEW', 'outline').replace('Scan my room', 'Scan another room').replace('Start with my room', 'Add another room') : `<img class="hero" src="assets/hero.jpg" alt="A cozy bedroom made with this app">${begin.replace('NEW', 'primary')}<button class="plain" data-do="sample">Look around a sample room</button>`;
-  $('[data-do=backup]').hidden = !rooms.length; $('[data-do=folders]').hidden = !rooms.length || !keep.canUseFolders();
+  $('#start').innerHTML = rooms.length ? begin.replace('NEW', 'outline').replace('Scan my room', 'Scan another room').replace('Start with my room', 'Add another room') : `<img class="hero" src="assets/hero.jpg" alt="A cozy bedroom made with this app">${begin.replace('NEW', 'primary')}<button class="outline" data-do="restore">Load my saved rooms</button><button class="plain" data-do="sample">Look around a sample room</button>`;
+  $('[data-do=backup]').hidden = $('#more [data-do=restore]').hidden = !rooms.length; $('[data-do=folders]').hidden = !rooms.length || !keep.canUseFolders();
 }
 
 let toastTimer;
