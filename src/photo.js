@@ -99,14 +99,14 @@ export function measureInPhoto({ what = '', use = 'Done', photo = null, door = n
         area.append(g); return g;
       });
     }
-    function move(i, by, from = marks()[i]) { now.slips[stage][i] = slip(); marks()[i] = from.map((v, k) => Math.max(0, Math.min(1, v + by[k] / view.k / [now.canvas.width, now.canvas.height][k]))); work(); }
+    function move(i, by) { now.slips[stage][i] = slip(); marks()[i] = marks()[i].map((v, k) => Math.max(0, Math.min(1, v + by[k] / view.k / [now.canvas.width, now.canvas.height][k]))); work(); }
 
     function draw() {
       if (stage === 'choose') return;
       Object.assign(now.canvas.style, { width: `${now.canvas.width * view.k}px`, height: `${now.canvas.height * view.k}px`, transform: `translate(${view.x}px, ${view.y}px)` });
       const p = marks().map(at), c = middleOf(p), w = area.clientWidth, h = area.clientHeight;
       p.forEach((q, i) => {
-        const d = [q[0] - c[0], q[1] - c[1]], l = Math.hypot(...d) || 1, away = l > 1 ? d.map((v) => v / l) : [i ? 1 : -1, 0];
+        const d = [q[0] - c[0], q[1] - c[1]], l = Math.hypot(...d) || 1, away = p.length === 4 ? [[-0.7, -0.7], [0.7, -0.7], [0.7, 0.7], [-0.7, 0.7]][i] : l > 1 ? d.map((v) => v / l) : [i ? 1 : -1, 0]; // corners keep their side, so their grips never meet
         // Straight outwards, or as near to it as stays in view and clear of the zoom buttons.
         const spots = [0, 45, -45, 90, -90, 135, -135, 180].map((a) => { const s = Math.sin(a * Math.PI / 180), o = Math.cos(a * Math.PI / 180); return [q[0] + (away[0] * o - away[1] * s) * OUT, q[1] + (away[0] * s + away[1] * o) * OUT]; });
         const g = spots.find(([x, y]) => x > 24 && y > 24 && x < w - 24 && y < h - 24 && !(x > w - 90 && y > h - 146)) ?? spots[0];
@@ -168,7 +168,7 @@ export function measureInPhoto({ what = '', use = 'Done', photo = null, door = n
         foot.querySelector('small').textContent = result ? formatTolerance(result.tolerance, metric ? 'metric' : 'imperial') : '';
         if (!held) foot.querySelector('.ip-note').textContent = !result ? (now.known ? 'Put both ends on the same wall as what you marked.' : 'Too little to go by here. Use something you know the size of.')
           : result.unsure ? 'Things nearer and farther meet here, so this may be off. To be sure, use something you know the size of on this wall.'
-          : result.tolerance > 0.02 * result.length && view.k < 2 && !down.size ? 'Zoom in with + to place the ends more exactly.' : '';
+          : result.tolerance > 0.02 * result.length && view.k < 2 && !down.size ? 'Zoom in with + to place the ends more exactly.' : now.known ? 'This is right only on the same wall as what you marked.' : '';
         foot.querySelector('.ip-go').disabled = !result;
       }
       draw();
@@ -191,8 +191,8 @@ export function measureInPhoto({ what = '', use = 'Done', photo = null, door = n
       if (down.size > 2) return;
       const closest = (list, within) => { const far = list.map((q) => Math.hypot(q[0] - s[0], q[1] - s[1])), n = far.indexOf(Math.min(...far)); return far[n] < within ? n : -1; };
       const grip = closest(grips.map((g) => g.spot), 32), index = grip < 0 ? closest(marks().map(at), 32) : grip;
-      held = index < 0 ? { view: { ...view }, s } : { index, from: marks()[index], s };
-      if (held.from) look();
+      held = index < 0 ? { view: { ...view }, s } : { index, s, time: e.timeStamp };
+      if (held.time) look();
     };
     area.onpointermove = (e) => {
       if (!down.has(e.pointerId)) return;
@@ -200,7 +200,11 @@ export function measureInPhoto({ what = '', use = 'Done', photo = null, door = n
       if (pinch && down.size === 2) { const t = two(); view.x += t.middle[0] - pinch.middle[0]; view.y += t.middle[1] - pinch.middle[1]; zoom(t.gap / pinch.gap, t.middle); pinch = t; return; }
       if (!held) return;
       const by = [s[0] - held.s[0], s[1] - held.s[1]];
-      if (held.from) { move(held.index, by, held.from); look(); } else { view = { ...held.view, x: held.view.x + by[0], y: held.view.y + by[1] }; touched = true; keepNear(); draw(); }
+      if (held.time) {
+        // A slow finger moves the mark a third as far as it goes, so the last pixel can be hit.
+        const speed = Math.hypot(...by) / Math.max(1, e.timeStamp - held.time), k = Math.min(1, Math.max(0.33, speed / 0.12));
+        held.s = s; held.time = e.timeStamp; move(held.index, by.map((v) => v * k)); look();
+      } else { view = { ...held.view, x: held.view.x + by[0], y: held.view.y + by[1] }; touched = true; keepNear(); draw(); }
     };
     area.onpointerup = area.onpointercancel = (e) => { down.delete(e.pointerId); held = null; pinch = null; loupe.hidden = true; if (stage !== 'choose') { fine(); work(); } };
     area.addEventListener('wheel', (e) => { if (stage === 'choose') return; e.preventDefault(); zoom(Math.exp(-e.deltaY / 400), spot(e)); work(); }, { passive: false });

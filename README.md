@@ -68,6 +68,14 @@ If photos appear upside down on a device, open the app with `?flip` and report i
 - Tapping a measurement and typing its true length corrects that photo and, if plausible, the session's scale error. It resets with each session because the error does too.
 - The "±" figure comes from assumed error sizes (`SIGMA`), not from device measurements. Tune it by comparing with a tape measure.
 
+## Photos already taken (`src/photo.js`, `src/flat.js`)
+
+*Measure in a photo* opens from the ruler, from a saved photo, and from the sheet with a room's bare wall and trim. Two ends are dragged onto the edges; a slow finger moves them a third as far.
+
+- A photo saved by this app has its camera data (in the app's own storage, and in the JPEG as long as no other app has taken it out). The surface is fitted to the details around the marks, since a small gap has too few of its own, and is made upright or level if it nearly is.
+- Any other photo needs the four corners of something of known size on the same wall. That gives the wall's perspective, and nothing about the camera has to be known.
+- The "±" comes from moving every mark by as much as it may be off at the zoom it was placed at. It has been checked on made-up photos only.
+
 ## Interface rule
 
 Fit the whole object in view and tap, then drag two lines to its edges on the still picture, then save. The ruler must lie on the object itself: the middle knob moves it whole, and it says so when it lies over two things at different distances. Prefer working something out (such as how the phone is held, `howHeld`) over adding a control for it.
@@ -88,6 +96,7 @@ Fit the whole object in view and tap, then drag two lines to its edges on the st
 | `src/accuracy.js` | Calibration, error estimate, how the phone is held |
 | `src/units.js` | Units, tick and label scales |
 | `src/store.js` | Photos in IndexedDB |
+| `src/photo.js`, `src/flat.js` | Measuring in a photo already taken: the screens, and the geometry |
 | `src/app.js` | Buttons and screens |
 
 Add new files to the list in `sw.js` so they work offline.

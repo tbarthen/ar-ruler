@@ -306,7 +306,7 @@ async function bareInPhoto(which) {
   const { wall, n } = baring, b = n === null ? null : bareWalls(inRoom(), wall)[n], beside = [b?.left, b?.right].find((o) => o && o.kind !== 'window');
   const got = await measureInPhoto({ what: which === 'trim' ? 'the trim' : 'the bare wall', use: 'Use this', door: beside && { name: beside.kind === 'closet' ? 'The closet' : 'The door', w: beside.width, h: beside.top - (beside.bottom ?? 0) } });
   if (!got || !$('#sheet').open) return; const size = got.length / INCH;
-  baring[which] = which === 'trim' ? Math.max(0.5, Math.min(8, Math.round(size * 4) / 4)) : Math.max(0, Math.min(240, Math.round(size * 2) / 2)); drawBare();
+  baring[which] = which === 'trim' ? Math.max(0.5, Math.min(8, Math.round(size * 4) / 4)) : Math.max(0, Math.min(240, Math.round(size * 2) / 2)); baring[which === 'trim' ? 'trimmed' : 'sized'] = true; drawBare();
 }
 function useBare() {
   const r = inRoom(), { wall, n, size, trim } = baring, sized = setTrim(r, trim), next = n === null ? sized : setBare(sized, wall, n, size), was = [0, 1, 2, 3].map((k) => bareWalls(r, k)), now = [0, 1, 2, 3].map((k) => bareWalls(next, k));

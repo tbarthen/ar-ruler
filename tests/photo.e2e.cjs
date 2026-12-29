@@ -28,29 +28,32 @@ const errors = [];
     const inches = async () => { const t = (await p.textContent('.ip-length b')).trim(), m = t.match(/^(?:(\d+)′ )?(?:(\d+)(?: |″|$))?(?:(\d+)\/(\d+)″)?$/); assert.ok(m, t); return 12 * (m[1] ?? 0) + Number(m[2] ?? 0) + (m[3] ? m[3] / m[4] : 0); };
     // Puts mark i on a place of the photo by dragging its grip.
     const put = async (i, [x, y]) => {
+      for (let n = 0; n < 8; n++) { // like a person: look, and nudge it again
       const [grip, by] = await p.evaluate(([i, x, y]) => {
         const g = document.querySelectorAll('.ip-grip')[i].getBoundingClientRect(), pic = document.querySelector('.ip-pic').getBoundingClientRect(), d = document.querySelectorAll('.ip-lines .ip-thin')[i].getAttribute('d').match(/-?[\d.]+/g).map(Number), a = document.querySelector('.ip-area').getBoundingClientRect();
         return [[Math.round(g.x + g.width / 2), Math.round(g.y + g.height / 2)], [pic.x + x * pic.width - a.x - d[0], pic.y + y * pic.height - a.y - d[1]]];
       }, [i, x, y]);
-      await p.mouse.move(...grip); await p.mouse.down(); await p.mouse.move(grip[0] + by[0] / 2, grip[1] + by[1] / 2); await p.mouse.move(grip[0] + by[0], grip[1] + by[1]); if (i === 1) await shot('dragging'); await p.mouse.up();
+      if (Math.hypot(...by) < 0.6) return; await p.mouse.move(...grip); await p.mouse.down(); await p.mouse.move(grip[0] + by[0] / 2, grip[1] + by[1] / 2); await p.mouse.move(grip[0] + by[0], grip[1] + by[1]); if (i === 1 && !n) await shot('dragging'); await p.mouse.up();
+      }
     };
-    const near = async (n, off) => { const v = await inches(); assert.ok(Math.abs(v - n) <= off, `${name}: ${v} instead of ${n}`); };
+    // Off by no more than the app itself says it may be, and that is no more than `most`.
+    const near = async (n, most) => { const v = await inches(), t = (await p.textContent('.ip-length small')).match(/^±(?:(\d+)′ )?(\d+)?(?: ?(\d)\/(\d))?″$/), off = Number(t[2] ?? 0) + (t[3] ? t[3] / t[4] : 0); console.log(`${name}: ${v} ± ${off} for ${n}`); assert.ok(Math.abs(v - n) <= off + 0.07 && off <= most && !t[1], `${name}: ${v} ± ${off} instead of ${n}`); };
 
     // On the ruler's page, with any photo: first the door, then the gap.
     await p.goto(`${base}ruler.html`); const made = await p.evaluate(wallPhoto), file = { name: 'wall.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(made.bytes) };
     await shot('home'); await p.click('#inPhoto'); await shot('choose'); await p.setInputFiles('.in-photo input[type=file]', file); await p.waitForSelector('.in-photo[data-stage=corners]'); await shot('corners');
     await p.click('[data-a=next]'); assert.match(await p.textContent('.ip-foot .ip-oops'), /width first/);
     for (const [i, at] of made.door.entries()) await put(i, at); await p.fill('.ip-size input', '32'); await shot('door'); await p.click('[data-a=next]'); await p.waitForSelector('.in-photo[data-stage=ends]');
-    for (const [i, at] of made.gap.entries()) await put(i, at); await near(30, 0.6); await shot('gap');
-    for (let n = 0; n < 3; n++) await p.click('[data-a=closer]'); for (const [i, at] of made.trim.entries()) await put(i, at); await near(3.5, 0.2); await shot('trim');
+    for (const [i, at] of made.gap.entries()) await put(i, at); await near(30, 2); await shot('gap');
+    for (let n = 0; n < 3; n++) await p.click('[data-a=closer]'); for (const [i, at] of made.trim.entries()) await put(i, at); await near(3.5, 0.5); await shot('trim');
     const before = await inches(); await p.locator('.ip-grip').nth(1).focus(); for (let n = 0; n < 8; n++) await p.keyboard.press('ArrowRight'); assert.ok(await inches() > before, 'arrow keys move an end');
     await p.click('[data-a=use]'); assert.equal(await p.locator('.in-photo').count(), 0);
 
     // A photo saved by the ruler needs no corners. A file that is no picture is refused in words.
     await p.evaluate(async () => { const { savePhoto } = await import('/src/store.js'); await savePhoto({ id: made.meta.takenAt, image: made.blob, clean: made.blob, meta: made.meta }); });
     await p.reload(); await p.click('#photos summary'); await shot('gallery'); await p.click('#gallery .measure'); await p.waitForSelector('.in-photo[data-stage=ends]');
-    for (const [i, at] of made.gap.entries()) await put(i, at); await near(30, 0.6); await shot('own');
-    await p.click('[data-a=known]'); await p.waitForSelector('.in-photo[data-stage=corners]'); await p.click('[data-a=back]'); await near(30, 0.6); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('.in-photo'));
+    for (const [i, at] of made.gap.entries()) await put(i, at); await near(30, 2); await shot('own');
+    await p.click('[data-a=known]'); await p.waitForSelector('.in-photo[data-stage=corners]'); await p.click('[data-a=back]'); await near(30, 2); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('.in-photo'));
     await p.click('#inPhoto'); await p.setInputFiles('.in-photo input[type=file]', { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no picture') }); await p.waitForFunction(() => /can’t be opened/.test(document.querySelector('.ip-oops').textContent)); await p.click('[data-a=back]');
 
     // From a room: the number goes into the sheet, and the room follows once it is used.
@@ -63,10 +66,10 @@ const errors = [];
     await shot('sheet'); await p.click('[data-do=barePhoto]'); await p.waitForSelector('.ip-saved img'); await shot('saved'); await p.click('.ip-saved button'); await p.waitForSelector('.in-photo[data-stage=ends]');
     for (const [i, at] of made.gap.entries()) await put(i, at); await p.click('[data-a=use]'); assert.match(await p.locator('.count', { hasText: 'Bare wall' }).innerText(), /30(½)?″|29½″/);
     await p.click('[data-do=trimPhoto]'); await p.click('[data-a=same]'); await p.waitForSelector('.in-photo[data-stage=ends]'); await p.click('[data-a=closer]'); await p.click('[data-a=closer]'); for (const [i, at] of made.trim.entries()) await put(i, at); await p.click('[data-a=use]');
-    assert.match(await p.locator('.count', { hasText: 'trim' }).innerText(), /3(¼|½|¾)″/); await shot('filled'); await p.click('[data-do=useBare]'); await p.waitForTimeout(600);
+    assert.match(await p.locator('.count', { hasText: 'trim' }).innerText(), /3(¼|½|¾)″/); await shot('filled'); await p.click('[data-do=useBare]'); await p.waitForTimeout(300); await p.click('[data-do=planDone]'); await p.waitForTimeout(600);
     const r = (await p.evaluate(async () => (await import('/src/room/keep.js')).listRooms()))[0], [a, b] = r.openings; assert.ok(Math.abs(r.casing - 3.5) <= 0.25); assert.ok(Math.abs(b.at - a.at - a.width - 2 * r.casing - 30) <= 0.5, JSON.stringify(r.openings));
     // A photo from elsewhere: the door's size is already known from the room.
-    await p.locator('.opening.door .touch').click(); await p.waitForTimeout(300); await p.locator('[data-bare]').first().click(); await p.click('[data-do=barePhoto]'); await p.setInputFiles('.in-photo input[type=file]', file); await p.waitForSelector('.in-photo[data-stage=corners]'); assert.match(await p.inputValue('.ip-size input >> nth=0'), /32|48/); await shot('from-room');
+    await p.click('[data-do=move]'); await p.locator('.opening.door .touch').click(); await p.waitForTimeout(300); await p.locator('[data-bare]').first().click(); await p.click('[data-do=barePhoto]'); await p.setInputFiles('.in-photo input[type=file]', file); await p.waitForSelector('.in-photo[data-stage=corners]'); assert.match(await p.inputValue('.ip-size input >> nth=0'), /32|48/); await shot('from-room');
     await p.click('[data-a=back]'); await p.click('[data-a=back]'); assert.ok(await p.isVisible('#sheet [data-do=useBare]')); await c.close();
   }));
   assert.deepEqual(errors, []); await browser.close(); server.close(); console.log('ok: measuring in photos');
