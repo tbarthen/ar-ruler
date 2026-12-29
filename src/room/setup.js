@@ -19,6 +19,8 @@ const REUSE = [
 const KEY = 'room-ideas-setup', PATH = 'room-ideas-setup-reuse', list = () => (localStorage.getItem(PATH) ? REUSE : STEPS);
 /** Switches to a project they already have, or back to making one. */
 export const reuse = (on) => { if (on) localStorage.setItem(PATH, '1'); else localStorage.removeItem(PATH); goTo(0); };
+/** Coming to it anew: on from where they were, but the shorter way only counts once a step of it is done. */
+export const begin = () => { if (!at()) reuse(false); };
 export const back = () => { if (at()) goTo(at() - 1); else reuse(false); };
 /** To the step that turns on Google Drive. */
 export const toDrive = () => goTo(list().findIndex((s) => /drive\.googleapis/.test(s.page)));

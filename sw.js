@@ -1,5 +1,5 @@
 // Network first so updates arrive at once; the cache is for when there is no signal, or too little of it.
-const CACHE = 'ar-ruler-v48';
+const CACHE = 'ar-ruler-v49';
 const FILES = ['./', 'ruler.html', 'css/app.css', 'css/room.css', 'assets/duvet.bin', 'assets/hero.jpg', ...['linen', 'burlap', 'velvet', 'teddy', 'plaster', 'pile', 'wood', 'boards', 'planks', 'garden'].map((n) => `assets/${n}.webp`), 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['app', 'ar', 'accuracy', 'math', 'path', 'renderer', 'ruler', 'stereo', 'stereo-worker', 'still', 'store', 'surface', 'units'].map((n) => `src/${n}.js`),
   ...['app', 'build', 'colors', 'drive', 'floor', 'inspire', 'keep', 'layouts', 'light', 'measure', 'moving', 'plan', 'scan', 'setup', 'shapes', 'shopping', 'studio', 'style', 'swatch', 'textures', 'tips', 'wallart'].map((n) => `src/room/${n}.js`)];

@@ -42,7 +42,10 @@ const ID = '123-abc.apps.googleusercontent.com';
   await phone.page.click('[data-do=setupOpen]', { force: true }); assert.match(await phone.text('#toast'), /Read the steps first/); assert.equal(phone.page.context().pages().length, 1); // not before they say they have read it
   await opens(); assert.equal(await clip(), 'Room Ideas'); await phone.shot('step1b');
   // No more projects allowed: on with one they have, and back again.
-  await phone.click('[data-do=setupReuse]'); assert.match(await phone.text('#sheet'), /Step 1 of 3/); await phone.shot('reuse1'); await phone.click('[data-do=setupNext]'); await phone.shot('reuse2'); await phone.click('[data-do=setupNext]'); assert.match(await phone.text('#sheet'), /Step 3 of 3.*Get the ID/s); await phone.again(); await phone.click('[data-do=saveRooms]'); await phone.page.waitForSelector('dialog[open] .place'); await phone.click('[data-do=placeGo]'); await phone.page.waitForSelector('[data-do=setupCheck]'); await phone.shot('reuse3');
+  await phone.click('[data-do=setupReuse]'); assert.match(await phone.text('#sheet'), /Step 1 of 3/); await phone.shot('reuse1');
+  // Only looked at, it isn't where they start next time.
+  await phone.again(); await phone.click('[data-do=saveRooms]'); await phone.page.waitForSelector('dialog[open] .place'); await phone.click('[data-do=placeGo]'); await phone.page.waitForSelector('[data-do=setupNext]'); assert.match(await phone.text('#sheet'), /Step 1 of 5/); await opens(); await phone.click('[data-do=setupReuse]');
+  await phone.click('[data-do=setupNext]'); await phone.shot('reuse2'); await phone.click('[data-do=setupNext]'); assert.match(await phone.text('#sheet'), /Step 3 of 3.*Get the ID/s); await phone.again(); await phone.click('[data-do=saveRooms]'); await phone.page.waitForSelector('dialog[open] .place'); await phone.click('[data-do=placeGo]'); await phone.page.waitForSelector('[data-do=setupCheck]'); await phone.shot('reuse3');
   for (let i = 0; i < 3; i++) await phone.click('[data-do=setupBack]'); assert.match(await phone.text('#sheet'), /Step 1 of 5/);
   for (let i = 2; i <= 5; i++) { await phone.click('[data-do=setupNext]'); assert.match(await phone.text('#sheet'), new RegExp(`Step ${i} of 5`)); }
   assert.ok((await phone.text('#sheet')).includes(`address: ${base} `)); await opens(); assert.equal(await clip(), base); await phone.shot('step5');

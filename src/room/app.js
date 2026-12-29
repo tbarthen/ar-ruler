@@ -87,7 +87,7 @@ function drawPlace() {
 async function placeGo(other) {
   const { mode, kind, who, always } = spotFor, chosen = kind === 'drive' ? { kind, who } : { kind };
   if (kind === 'drive') {
-    const after = { todo: mode, main: always }; if (!drive.signInId()) { drive.next(after); return setupSheet(); }
+    const after = { todo: mode, main: always }; if (!drive.signInId()) { drive.next(after); setup.begin(); return setupSheet(); }
     if (!who || !drive.ready(who)) return drive.connect(who, after);
     mark(chosen, always); closeSheet(); return withDrive(who, mode);
   }
