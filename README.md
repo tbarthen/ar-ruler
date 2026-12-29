@@ -19,6 +19,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `tips.js` | Advice on one thing, worked out from this room's sizes, furniture and colors. Shown only when *Tips for this …* in its panel is tapped |
 | `wallart.js` | What could hang on the wall that was tapped: kind, size, shape, height, place and colors, worked out from what stands there |
 | `inspire.js`, `colors.js` | Inspiration photos, links and palettes; reading colors out of a photo and spreading them over the room |
+| `drive.js`, `setup.js` | Google Drive as an optional second home for the rooms; and the guide through Google's one-time registration of the app |
 | `keep.js`, `shopping.js` | Storage, links, backup, folders; and the shopping list |
 
 - Every way of placing, moving or resizing furniture follows the same rules (`src/room/plan.js`): nothing in walls, curtains, each other, or the way of a door or closet, room for every drawer to slide out and for someone to stand there, and a way to walk to everything. What breaks a rule shows in red and in words. `tests/layout.test.js` checks this in hundreds of made-up rooms, down to the drawn shapes.
@@ -30,6 +31,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 - A shared room is packed into the part of the link after `#`, which browsers do not send to the server.
 - Walls that are "not repainted" keep their color; a look's wall color then goes on the wall behind the bed only.
 - `assets/duvet.bin` is a cloth simulation of a duvet on a queen bed.
+- **Google Drive** (`drive.js`) is optional and needs no server. Signing in goes over to Google and straight back (`response_type=token`, scope `drive.file`, so only files the app made can be seen). Each room is one file, in the same format as a backup, pictures included. `check` runs on the first screen and a few seconds after a save: it uploads what changed here (`stamp`: tries do not count, since a room opens with its starting design), adds rooms this device has not seen, and offers what is newer there. A room changed in two places is never replaced without asking. The sign-in ID goes in `ID`; it is not a secret. While it is empty, `setup.js` guides the owner through making one and keeps it on that device.
 - Add new files to the list in `sw.js`.
 
 # The ruler

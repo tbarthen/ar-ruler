@@ -90,7 +90,7 @@ const { start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
     assert.ok(tree.includes('Room Ideas/Backup of all rooms.txt') && tree.includes('Room Ideas/Our place upstairs/Shopping list.txt') && tree.some((f) => /^Room Ideas\/Our place upstairs\/Idea 1 - .*\.jpg$/.test(f)), tree.join());
     // It knows that folder from now on, and can bring the rooms back from it.
     await page.evaluate(() => { window.showDirectoryPicker = () => { throw new Error('asked again'); }; }); await click('[data-do=folders]'); await wait(400); assert.match(await text('[data-do=folders]'), /Up to date/);
-    await click('.bin'); await click('[data-really]'); await page.waitForSelector('.hero'); await click('[data-do=restore]'); await click('[data-do=fromFolder]'); await page.waitForSelector('.room'); assert.equal((await rooms())[0].name, 'Our place: upstairs');
+    await click('.bin'); await click('[data-really]'); await page.waitForSelector('.hero'); await click('#start [data-do=restore]'); await click('[data-do=fromFolder]'); await page.waitForSelector('.room'); assert.equal((await rooms())[0].name, 'Our place: upstairs');
     await click('.bin'); await click('[data-really]'); await page.waitForSelector('.hero'); assert.deepEqual(await rooms(), []);
     await page.setInputFiles('#file', { name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') }); await wait(200); assert.match(await text('#toast'), /isn’t a Room Ideas backup/);
     await page.setInputFiles('#file', { name: 'b.txt', mimeType: 'text/plain', buffer: Buffer.from(saved) }); await page.waitForSelector('.room'); assert.equal((await rooms())[0].saved.length, room.saved.length);

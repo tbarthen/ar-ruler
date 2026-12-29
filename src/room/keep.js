@@ -1,5 +1,5 @@
-// Rooms live on this phone only. They leave it as a link, a picture or a backup file that the user sends.
-import { checkRoom } from './plan.js';
+// Rooms live on this device. They leave it as a link, a picture or a backup file that the user sends, or through their own Google Drive (drive.js).
+import { checkRoom, newId } from './plan.js';
 import { ABOUT } from './style.js';
 
 let opening;
@@ -14,7 +14,15 @@ async function run(store, mode, action) {
   return new Promise((resolve, reject) => { tx.oncomplete = () => resolve(request.result); tx.onerror = tx.onabort = () => reject(tx.error); });
 }
 export const listRooms = async () => (await run('rooms', 'readonly', (s) => s.getAll())).sort((a, b) => b.changed - a.changed);
-export const saveRoom = (room) => run('rooms', 'readwrite', (s) => s.put({ ...structuredClone(room), changed: Date.now() }));
+/** `watch.saved` is called after every save. */
+export const watch = { saved: null };
+export const saveRoom = async (room) => { const r = await run('rooms', 'readwrite', (s) => s.put({ ...structuredClone(room), changed: Date.now() })); watch.saved?.(); return r; };
+/** The same room again as a room of its own, with its pictures. */
+export async function copyRoom(room, name) {
+  const r = { ...structuredClone(room), id: newId(), name }, pic = async (from, to) => { const p = await getPicture(from); if (p) await savePicture(to, p); };
+  await pic(room.id, r.id); for (const i of [...r.saved, ...(r.inspo ?? [])]) { const old = i.id; i.id = newId(); await pic(old, i.id); }
+  await saveRoom(r);
+}
 export async function deleteRoom(room) {
   await run('rooms', 'readwrite', (s) => s.delete(room.id));
   for (const id of [room.id, ...[...room.saved, ...(room.inspo ?? [])].map((i) => i.id)]) await run('pictures', 'readwrite', (s) => s.delete(id));
@@ -59,10 +67,15 @@ export async function send({ title, text, url, file }) {
 }
 
 const asText = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
-/** Everything in one file, with the inspiration photos. Android's share menu can put it in Google Drive. */
+/** Everything in one file, with every picture: the room, its saved versions, the inspiration photos. Android's share menu can put it in Google Drive. */
 export async function backup(rooms) {
-  const photos = {}; for (const i of rooms.flatMap((r) => r.inspo ?? [])) { const p = i.photo && await getPicture(i.id); if (p) photos[i.id] = await asText(p); }
+  const photos = {}; for (const id of rooms.flatMap((r) => [r.id, ...r.saved.map((i) => i.id), ...(r.inspo ?? []).filter((i) => i.photo).map((i) => i.id)])) { const p = await getPicture(id); if (p) photos[id] = await asText(p); }
   return new File([JSON.stringify({ app: 'Room Ideas', made: new Date().toISOString(), rooms, photos })], `room-ideas-${new Date().toISOString().slice(0, 10)}.txt`, { type: 'text/plain' });
+}
+/** On a computer, asks where to put the file: the desktop, a synced folder, anywhere. Returns 'chosen', '' if they left, or null if this browser can't ask. */
+export async function saveAs(file) {
+  if (onPhone() || !window.showSaveFilePicker) return null;
+  try { const w = await (await window.showSaveFilePicker({ suggestedName: file.name, id: 'room-ideas-file' })).createWritable(); await w.write(file); await w.close(); return 'chosen'; } catch (e) { if (e.name === 'AbortError') return ''; throw e; }
 }
 export const canUseFolders = () => 'showDirectoryPicker' in window;
 /** Makes "Room Ideas" in a folder the user picks, with a folder for each room: its pictures and shopping list. */
@@ -93,12 +106,19 @@ export async function restoreFolder() {
   const known = await knownFolder(); if (!known || !(known.allowed || (await known.dir.requestPermission({ mode: 'readwrite' })) === 'granted')) return 0;
   return restore(await (await known.dir.getFileHandle('Backup of all rooms.txt')).getFile());
 }
-export async function restore(file) {
+/** A backup's contents, once they have proved to be one. */
+async function contents(file) {
   if (file.size > 2e8) throw new Error('That file isn’t a Room Ideas backup.');
   let data; try { data = JSON.parse(await file.text()); } catch { /* reported below */ }
   if (data?.app !== 'Room Ideas' || !Array.isArray(data.rooms)) throw new Error('That file isn’t a Room Ideas backup.');
-  const rooms = data.rooms.map(checkRoom); for (const r of rooms) {
-    for (const i of r.inspo) { const p = data.photos?.[i.id]; if (typeof p === 'string' && p.startsWith('data:image/jpeg;base64,')) await savePicture(i.id, await (await fetch(p)).blob()); else if (i.photo && !await getPicture(i.id)) i.photo = false; }
+  return { rooms: data.rooms.map(checkRoom), photos: data.photos };
+}
+/** The rooms in a backup, without keeping them. */
+export const peek = async (file) => (await contents(file)).rooms;
+export async function restore(file) {
+  const { rooms, photos } = await contents(file); for (const r of rooms) {
+    for (const id of [r.id, ...r.saved.map((i) => i.id), ...r.inspo.map((i) => i.id)]) { const p = photos?.[id]; if (typeof p === 'string' && p.startsWith('data:image/jpeg;base64,')) await savePicture(id, await (await fetch(p)).blob()); }
+    for (const i of r.inspo) if (i.photo && !await getPicture(i.id)) i.photo = false;
     await saveRoom(r);
   }
   return rooms.length;
