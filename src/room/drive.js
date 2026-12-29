@@ -5,7 +5,7 @@
 // Rooms still live on the device. Nothing here replaces one without being asked: `check` saves what changed here and tells what is newer there.
 import * as keep from './keep.js';
 
-/** The app's own sign-in ID with Google. It is not a secret. While it is empty, the app helps its owner to make one (`setup.js`). */
+/** The app's own sign-in ID with Google. It is not a secret. Making it is a job for whoever runs the app, never for who uses it: while it is empty, Google Drive isn't offered. */
 const ID = '';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file', API = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files', KEY = 'room-ideas-drive', FIELDS = 'id,name,md5Checksum,modifiedTime,appProperties', FOLDER = 'application/vnd.google-apps.folder';
 const load = () => { let v = {}; try { v = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* starts anew */ } return { id: v.id, state: v.state, after: v.after, accounts: v.accounts ?? (v.who && v.token ? { [v.who]: { token: v.token, until: v.until, rooms: {} } } : {}) }; };
@@ -20,12 +20,9 @@ const know = (id, more, w = who) => { const rooms = { ...mine(w).rooms }; if (mo
 export const accounts = () => Object.keys(load().accounts);
 /** Whether this account's sign-in still holds. It lasts an hour. */
 export const ready = (w) => { const a = mine(w); return !!a.token && a.until > Date.now() + 30000; };
-export const signInId = () => ID || load().id || '', builtIn = !!ID;
+export const signInId = () => ID || load().id || ''; // the second is for the tests
 /** Whether this room is saved in that account. */
 export const has = (w, id) => { const k = mine(w).rooms[id]; return !!k?.file && !k.off && !k.trash; };
-export const useId = (id) => store({ id });
-/** What to go on with once the sign-in is done: { todo, main }. */
-export const next = (after) => store({ after });
 /** Where Google sends the person back to. It must be on Google's list, letter for letter. */
 export const address = () => new URL('./', location.href).href.split(/[?#]/)[0];
 

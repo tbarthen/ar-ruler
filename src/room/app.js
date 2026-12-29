@@ -6,7 +6,6 @@ import { apart, findLayouts, namesOf, pieces } from './layouts.js';
 import { bareWhy, hangIdeas, hangUp, dressed, hungAt, inShort, named, placeAt, schemes, startWith, whereTo } from './wallart.js';
 import * as keep from './keep.js';
 import * as drive from './drive.js';
-import * as setup from './setup.js';
 import { colorName, paletteLooks, readPalette, tint } from './colors.js';
 import { emptyInbox, findLink, inbox, readPhoto, siteOf, together } from './inspire.js';
 import { FloorPlan } from './floor.js';
@@ -74,20 +73,20 @@ const main = () => { try { return JSON.parse(localStorage.getItem('room-ideas-ma
 const DEVICE = keep.onPhone() ? 'This phone' : 'This computer', count = (n) => `${n} room${n === 1 ? '' : 's'}`;
 let newer = {}, cloud = '', coming = false, soon, spotFor = null; // newer: { room id: { who, file, both } }; spotFor: what is chosen in the dialog
 async function placeSheet(mode) {
-  const all = drive.accounts(), first = main() ?? { kind: 'drive', who: all[0] ?? '' };
+  const all = drive.accounts(), was = main(), first = was && (was.kind === 'here' || drive.signInId()) ? was : drive.signInId() ? { kind: 'drive', who: all[0] ?? '' } : { kind: 'here' };
   spotFor = { mode, kind: first.kind, who: first.who ?? '', always: isMain(first) || !main(), folder: !!await keep.knownFolder().catch(() => null) }; drawPlace();
 }
 function drawPlace() {
   const { mode, kind, who, always, folder } = spotFor, all = drive.accounts(), saving = mode === 'save', folders = keep.canUseFolders();
   const row = (k, w, i, name, more) => { const on = k === kind && w === who; return `<button class="row from place${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-place="${esc(`${k}|${w}`)}">${icon(i)}<span><b>${name}${isMain({ kind: k, who: w }) ? '<em>Main</em>' : ''}</b><small>${more}</small></span></button>`; };
-  sheet(`<h2>${saving ? 'Save my rooms' : 'Load my rooms'}</h2><div role="radiogroup" aria-label="Where">${all.map((w) => row('drive', w, 'cloud', 'Google Drive', esc(w))).join('')}${row('drive', '', 'cloud', all.length ? 'Another Google account' : 'Google Drive', all.length ? 'Google asks which one' : 'The same rooms on every device')}${row('here', '', 'folder', DEVICE, folder ? 'Your Room Ideas folder' : saving ? (folders ? 'In a folder you pick' : 'As a file') : 'A file you saved')}</div>
+  sheet(`<h2>${saving ? 'Save my rooms' : 'Load my rooms'}</h2><div role="radiogroup" aria-label="Where">${all.map((w) => row('drive', w, 'cloud', 'Google Drive', esc(w))).join('')}${!drive.signInId() ? '' : row('drive', '', 'cloud', all.length ? 'Another Google account' : 'Google Drive', all.length ? 'Google asks which one' : 'The same rooms on every device')}${row('here', '', 'folder', DEVICE, folder ? 'Your Room Ideas folder' : saving ? (folders ? 'In a folder you pick' : 'As a file') : 'A file you saved')}</div>
     <button class="switch always" role="switch" aria-checked="${always}" data-do="always"><i></i><span>Make this my main place<small>Picked for you next time${kind === 'drive' || folders ? ', and rooms save there by themselves' : ''}</small></span></button>
     <button class="primary" data-do="placeGo">${saving ? 'Save' : 'Load'}</button>${kind === 'drive' && who ? '<button class="plain wide" data-do="forget">Sign out of this account</button>' : kind === 'here' && folder ? `<button class="plain wide" data-do="placeOther">${saving ? 'Pick a different folder' : 'Pick a file instead'}</button>` : ''}`);
 }
 async function placeGo(other) {
   const { mode, kind, who, always } = spotFor, chosen = kind === 'drive' ? { kind, who } : { kind };
   if (kind === 'drive') {
-    const after = { todo: mode, main: always }; if (!drive.signInId()) { drive.next(after); setup.begin(); return setupSheet(); }
+    const after = { todo: mode, main: always };
     if (!who || !drive.ready(who)) return drive.connect(who, after);
     mark(chosen, always); closeSheet(); return withDrive(who, mode);
   }
@@ -99,7 +98,7 @@ const mark = (chosen, always) => { if (always) setMain(chosen); else if (isMain(
 /** Saves to or loads from one Google account, because they asked. */
 async function withDrive(who, mode) {
   toast(mode === 'save' ? 'Saving…' : 'Loading…', 60000); let got;
-  try { got = await drive.check(who, spaces, listText, mode); } catch (e) { if (e.why === 'signin') return drive.connect(who, { todo: mode, main: isMain({ kind: 'drive', who }) }); if (e.why === 'setup' && !drive.builtIn) { setup.toDrive(); setupSheet(); } throw e; }
+  try { got = await drive.check(who, spaces, listText, mode); } catch (e) { if (e.why === 'signin') return drive.connect(who, { todo: mode, main: isMain({ kind: 'drive', who }) }); throw e; }
   newer = got.newer; cloud = ''; coming = true; try { await home(); } finally { coming = false; }
   const open = Object.keys(newer), room = open.length && (await spaces()).find((r) => r.id === open[0]); $('#toast').hidden = true;
   if (room) newerSheet(room); else toast(mode === 'save' ? 'Saved to Google Drive' : got.added ? `${count(got.added)} loaded` : got.there ? 'You already have the latest' : `No rooms saved in ${who} yet`, 5000);
@@ -128,16 +127,14 @@ async function syncNow() {
 keep.watch.saved = () => { if (!main()) return; clearTimeout(soon); soon = setTimeout(syncNow, 6000); };
 /** Back from Google's sign-in: on with what they were doing. */
 async function signedIn({ who, after }) {
-  const m = main(), first = !drive.builtIn && localStorage.getItem('room-ideas-setup'); setup.finished();
+  const m = main();
   if (after?.todo === 'sync') { if (m?.who === who) return syncNow(); return toast(`That was ${who}. Your main place is ${m?.who}`, 7000); }
   mark({ kind: 'drive', who }, !!after?.main); await withDrive(who, after?.todo ?? 'save');
-  if (first && !$('#sheet').open) sheet(`<div class="done">${icon('cloud')}</div><h2>Google Drive is connected</h2><p>To skip the setup on your other devices, copy this ID and paste it to Claude.</p><button class="row" data-do="copyId"><b>Copy the ID</b><small>${esc(drive.signInId())}</small></button>`);
 }
 function newerSheet(r) {
   const at = new Date(newer[r.id].file.modifiedTime).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), b = (how, text, kind) => `<button class="${kind}" data-settle="${how}" data-of="${esc(r.id)}">${text}</button>`;
   sheet(newer[r.id].both ? `<h2>${esc(r.name)} was changed in two places</h2><p>Here, and on another device (${esc(at)}). Which one do you want?</p>${b('both', 'Keep both', 'primary')}${b('theirs', 'The one in Google Drive', 'outline')}${b('mine', 'The one on this device', 'outline')}` : `<h2>There’s a newer ${esc(r.name)}</h2><p>Saved to Google Drive from another device, ${esc(at)}.</p>${b('theirs', 'Load the newer one', 'primary')}<button class="outline" data-stay="${esc(r.id)}">Open this one anyway</button>`);
 }
-const setupSheet = (how) => sheet(setup.stepHtml(esc, how));
 function renameSheet(r) { renameSheet.room = r; sheet(`<h2>Name this room</h2><textarea id="newName" maxlength="40">${esc(r.name)}</textarea><button class="primary" data-do="named">Save</button>`); }
 
 let toastTimer;
@@ -687,8 +684,6 @@ const actions = {
   turn: () => { const next = turned(plan.room, plan.picked); if (next) place(next); else toast('There’s no room to turn it here'); },
   saveRooms: () => placeSheet('save'), loadRooms: () => placeSheet('load'), always: () => { spotFor.always = !spotFor.always; drawPlace(); }, placeGo: () => placeGo(), placeOther: () => placeGo(true), syncNow, driveOn: () => drive.connect(main().who, { todo: 'sync' }), folderAgain: async () => { await keep.saveFolders(await spaces(), listText); await syncNow(); },
   forget: async () => { const { mode, who } = spotFor; if (isMain({ kind: 'drive', who })) setMain(null); drive.forget(who); newer = {}; cloud = ''; drawCloud(); await placeSheet(mode); toast('Signed out. Your rooms are still here and in that Google Drive', 5000); }, fileBoth: () => takeFile(takeFile.file, 'both'), fileOver: () => takeFile(takeFile.file, 'over'),
-  setupNext: () => { setup.goTo(setup.at() + 1); setupSheet(); }, setupBack: () => { setup.back(); setupSheet(); }, setupReuse: () => { setup.reuse(true); setupSheet(); }, setupOpen: async () => { const read = $('#setupRead'); if (read && !read.checked) { read.focus(); read.parentElement.animate([{ transform: 'none' }, { transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'none' }], { duration: 160, iterations: 2 }); return toast('Read the steps first, then tick the box'); } const text = setup.copyText(); if (text) await navigator.clipboard.writeText(text).catch(() => {}); window.open(setup.page(), '_blank', 'noopener'); setupSheet({ opened: true }); },
-  setupCheck: async () => { const box = $('#driveId'), id = setup.findId(box ? box.value : await navigator.clipboard.readText().catch(() => '')); if (!id) { if (!box) setupSheet({ opened: true, typing: true }); return toast(box ? 'That isn’t a Client ID. It ends in .apps.googleusercontent.com' : 'I couldn’t find the ID. Copy it on Google’s page, then paste it here', 6000); } drive.useId(id); drive.connect(''); }, copyId: async () => { await navigator.clipboard.writeText(drive.signInId()); toast('Copied'); },
   sendPicture, sendNow: async () => { const how = await keep.send({ title: 'My room', file: sendPicture.file }); if (how) { closeSheet(); if (how === 'saved') toast('Picture saved'); } }, sendRoom, sendMine, shop, closer: () => zoom(1.35), farther: () => zoom(1 / 1.35), sendList: async () => { if (await keep.send({ title: 'Shopping list', text: shop.text }) === 'copied') toast('List copied'); },
   rename: () => renameSheet(room), named: async () => { const r = renameSheet.room; r.name = $('#newName').value.trim().slice(0, 40) || r.name; await keep.saveRoom(r); closeSheet(); if (here === 'home') await home(); },
 };
@@ -719,7 +714,6 @@ let holding; document.addEventListener('pointerdown', (e) => { const b = e.targe
 for (const e of ['pointerup', 'pointercancel']) document.addEventListener(e, () => { clearTimeout(holding); clearInterval(holding); });
 document.addEventListener('change', async (e) => {
   if (e.target.dataset.any) { const k = e.target.dataset.any, base = k === 'feature' ? 'same' : k === 'curtains' && room ? coverOf(room.set.curtains).base : SLOTS[k].list[0].id; choose(k, `${base}-${e.target.value.slice(1)}`); }
-  if (e.target.id === 'setupRead') $('#toast').hidden = true, $('[data-do=setupOpen]').setAttribute('aria-disabled', !e.target.checked);
   if (e.target.id === 'photo') { const files = [...e.target.files]; if (files.length) try { await addPhotos(files, { of: addPhotos.of ?? 'room' }); } catch (err) { toast(err.message, 6000); } e.target.value = ''; }
   if (e.target.id === 'file' && e.target.files[0]) { try { await takeFile(e.target.files[0]); } catch (err) { toast(err.message); } e.target.value = ''; }
 });
@@ -734,7 +728,7 @@ if (!await openLink()) {
   const last = waiting && (await usable().catch(() => []))[0];
   if (last) await open(last); else { await home(); if (waiting) toast('Got it. Set up your room first, then say what it’s for', 6000); }
 }
-if (back === 'setup' && !drive.builtIn) { setup.toDrive(); setupSheet(); toast('Google Drive isn’t turned on yet. Do this step, then go on', 7000); } else if (back === 'refused' || back === 'setup') toast('Google Drive wasn’t connected', 5000); else if (back) await signedIn(back).catch((e) => toast(e.message, 6000));
+if (back === 'refused' || back === 'setup') toast('Google Drive wasn’t connected', 5000); else if (back) await signedIn(back).catch((e) => toast(e.message, 6000));
 document.documentElement.dataset.ready = '1';
 addEventListener('hashchange', () => openLink());
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
