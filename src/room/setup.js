@@ -2,19 +2,20 @@
 // Each step opens the right page of Google's in a new tab and says what to press there; this one stays where it was.
 import { address } from './drive.js';
 
+// `projectselector2` asks for the project first: on a phone Google doesn't show which one is in use. It stays picked for the pages after.
 const G = 'https://console.cloud.google.com/';
 export const STEPS = [
   { title: 'Make a project', page: `${G}projectcreate`, copy: ['name', 'Room Ideas'], todo: ['In the <b>Project name</b> box, replace what’s there with <b>“Room Ideas”</b>. (We copy it for you, so you can just paste.)', 'Press <b>Create</b>'] },
-  { title: 'Turn on Google Drive', page: `${G}apis/library/drive.googleapis.com`, todo: ['Check that <b>Room Ideas</b> shows at the top. If not, pick it there', 'Press <b>Enable</b>'] },
+  { title: 'Turn on Google Drive', page: `${G}projectselector2/apis/library/drive.googleapis.com`, todo: ['In the list of projects, pick <b>Room Ideas</b>', 'Press <b>Enable</b>'] },
   { title: 'Name your app', page: `${G}auth/overview`, copy: ['name', 'Room Ideas'], todo: ['Press <b>Get started</b>', 'In the <b>App name</b> box, paste <b>“Room Ideas”</b> again. Then pick your email below it', 'For Audience, pick <b>External</b>', 'Enter your email again, agree, and press <b>Create</b>'] },
   { title: 'Open it up', page: `${G}auth/audience`, todo: ['Press <b>Publish app</b>, then <b>Confirm</b>'], why: 'Otherwise Google signs you out every week.' },
   { title: 'Get the ID', page: `${G}auth/clients/create`, copy: ['address', address], todo: ['For Application type, pick <b>Web application</b>', `Under <b>Authorized redirect URIs</b>, press <b>Add URI</b> and paste this app’s address: <b style="overflow-wrap:anywhere">${address()}</b> (We copy it for you.)`, 'Press <b>Create</b>, then copy the <b>Client ID</b> it shows'], paste: true },
 ];
 /** With a project they already have, as Google allows only so many: no new one to make or name. */
 const REUSE = [
-  { title: 'Pick a project you have', page: `${G}apis/library/drive.googleapis.com`, todo: ['Tap the project name at the top and pick one. One that already uses Google Drive is best', 'Press <b>Enable</b>. If it says <b>Manage</b> instead, it’s already on'], why: 'Google will show that project’s app name when you sign in. Your rooms still get their own folder.' },
-  { title: 'Check that it’s open', page: `${G}auth/audience`, todo: ['Check that the same project shows at the top', 'If it says <b>In production</b>, there’s nothing to do', 'If it says <b>Testing</b>, press <b>Publish app</b>, then <b>Confirm</b>', 'If it says <b>Get started</b>, press that, pick <b>External</b>, and fill in the rest'], why: 'Otherwise Google signs you out every week.' },
-  { ...STEPS.at(-1), todo: ['Check that the same project shows at the top', ...STEPS.at(-1).todo] },
+  { title: 'Pick a project you have', page: `${G}projectselector2/apis/library/drive.googleapis.com`, todo: ['In the list of projects, pick one. One that already uses Google Drive is best', 'Press <b>Enable</b>. If it says <b>Manage</b> instead, it’s already on'], why: 'Google will show that project’s app name when you sign in. Your rooms still get their own folder.' },
+  { title: 'Check that it’s open', page: `${G}auth/audience`, todo: ['If it says <b>In production</b>, there’s nothing to do', 'If it says <b>Testing</b>, press <b>Publish app</b>, then <b>Confirm</b>', 'If it says <b>Get started</b>, press that, pick <b>External</b>, and fill in the rest'], why: 'Otherwise Google signs you out every week.' },
+  STEPS.at(-1),
 ];
 const KEY = 'room-ideas-setup', PATH = 'room-ideas-setup-reuse', list = () => (localStorage.getItem(PATH) ? REUSE : STEPS);
 /** Switches to a project they already have, or back to making one. */
