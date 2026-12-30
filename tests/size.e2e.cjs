@@ -9,7 +9,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
   };
   const open = async (p, url) => { await p.goto('about:blank'); await p.goto(url); await p.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); await p.waitForTimeout(900); };
   const items = (p) => p.evaluate(async () => (await (await import('/src/room/keep.js')).listRooms())[0].items), shot = (p, n) => p.screenshot({ path: path.join(out, `size-${n}.png`) });
-  const find = async (p, words, spots) => { for (const [x, y] of spots) { await p.mouse.click(x, y); await p.waitForTimeout(350); if (words.test(await p.locator('#panel').innerText())) return; } throw new Error(`${words} not found`); };
+  const find = async (p, words, spots) => { for (const [x, y] of spots) { if (await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#looking'), [x, y])) continue; await p.mouse.click(x, y); await p.waitForTimeout(350); if (words.test(await p.locator('#panel').innerText())) return; } throw new Error(`${words} not found`); };
   const grid = (x0, x1, y0, y1, s) => { const l = []; for (let y = y1; y >= y0; y -= s) for (let x = x0; x <= x1; x += s) l.push([x, y]); return l; };
   const phone = await device(true), pc = await device(false); await phone.goto(base);
   const link = await phone.evaluate(async () => {
