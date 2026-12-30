@@ -1,9 +1,9 @@
 // What to hang on a stretch of wall: which kinds of thing suit it, how large, how high and in which colors.
 // All of it is worked out from the room each time. The room only remembers what was picked and about where,
 // so what hangs there follows when furniture moves or the colors change.
-import { curtainOn, curtains, feet, footprint, horizontal, ITEMS, trimOf, wallLength } from './plan.js';
+import { curtains, feet, footprint, horizontal, ITEMS, trimOf, veils, wallLength } from './plan.js';
 import { apart, chroma, colorName, fromLab, toLab } from './colors.js';
-import { choice } from './style.js';
+import { choice, seenCurtains } from './style.js';
 
 const EYE = 58, SPACE = 3; // middle of a picture on an empty wall, for people standing; space between the pieces of a set
 const inch = (v) => `${Math.round(v)}″`, low = (s) => s[0].toLowerCase() + s.slice(1), clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -13,8 +13,8 @@ const ROUND = [36, 32, 30, 28, 24, 20, 18];
 const along = (f, wall) => (horizontal(wall) ? [f.x0, f.x1] : [f.y0, f.y1]), offWall = (room, f, wall) => [f.y0, room.size.w - f.x1, room.size.d - f.y1, f.x0][wall];
 /** Parts of a wall with nothing in the way from floor to ceiling: [from, to]. */
 function stretches(room, wall, high = 50) { // `high`: how tall a thing may be and still have something hang over it
-  const L = wallLength(room, wall), c = curtainOn(room, wall), own = (f) => along(f, wall), off = (f) => offWall(room, f, wall);
-  const cut = [[-9, 2], [L - 2, L + 9], ...(c ? [[c.from, c.to]] : []), ...room.openings.filter((o) => o.wall === wall).map((o) => [o.at - trimOf(room) - 1.4, o.at + o.width + trimOf(room) + 1.4]),
+  const L = wallLength(room, wall), own = (f) => along(f, wall), off = (f) => offWall(room, f, wall);
+  const cut = [[-9, 2], [L - 2, L + 9], ...veils(room, wall).map((c) => [c.from, c.to]), ...room.openings.filter((o) => o.wall === wall).map((o) => [o.at - trimOf(room) - 1.4, o.at + o.width + trimOf(room) + 1.4]),
     ...curtains(room).filter((q) => q.wall !== wall && off(q) < 4).map(own),
     ...room.items.filter((i) => (i.kind === 'tv' && i.turn === wall) || (i.kind !== 'tv' && i.h > (['lamp', 'plant'].includes(i.kind) ? Math.min(50, high) : high) && off(footprint(i)) < 14)).map((i) => own(footprint(i))).map(([a, b]) => [a - 2, b + 2])];
   let free = [[0, L]]; for (const [a, b] of cut) free = free.flatMap(([p, q]) => (b <= p || a >= q ? [[p, q]] : [[p, a], [b, q]])).filter(([p, q]) => q - p >= 14);
@@ -103,13 +103,13 @@ export function placeAt(room, wall, at) {
 
 /** Three color schemes for what hangs here, from what the room already has: [{ id, name, colors, why }]. */
 export function schemes(room) {
-  const p = (k) => choice(k, room.set[k]), wall = p('walls').c, bed = room.items.some((i) => i.kind === 'bed'), have = [...(bed ? [['bedding', p('bedding').c], ['pillows', p('bedding').front]] : []), ['rug’s edge', p('rug').edge], ['curtains', p('curtains').c], ['rug', p('rug').none ? null : p('rug').c], ['furniture', p('wood').c]].filter(([, c]) => c);
+  const p = (k) => choice(k, room.set[k]), wall = p('walls').c, bed = room.items.some((i) => i.kind === 'bed'), have = [...(bed ? [['bedding', p('bedding').c], ['pillows', p('bedding').front]] : []), ['rug’s edge', p('rug').edge], ['curtains', seenCurtains(room).c], ['rug', p('rug').none ? null : p('rug').c], ['furniture', p('wood').c]].filter(([, c]) => c);
   const pick = []; for (const [n, c] of have) if (!pick.some(([, q]) => apart(toLab(q), toLab(c)) < 0.09)) pick.push([n, c]);
   const lively = [...have].sort((a, b) => chroma(toLab(b[1])) - chroma(toLab(a[1])))[0] ?? ['walls', wall], pale = (hex, l) => { const c = toLab(hex); return fromLab([l, c[1] * 0.5, c[2] * 0.5]); };
   const near = pick.slice(0, 3), blue = have.some(([, c]) => { const q = toLab(c); return chroma(q) > 0.03 && q[2] < 0; }), other = blue ? ['#b9623c', '#dcae78'] : ['#3f5f80', '#93a9b8'];
   return [
     { id: 'match', name: 'Matches the room', colors: near.map(([, c]) => c), why: `These repeat your ${list(near.map(([n]) => n))}, so it looks chosen for this room.` },
-    { id: 'quiet', name: 'Quiet', colors: [pale(p('curtains').c, 0.9), p('curtains').c, p('wood').c], why: 'Soft, light colors with one dark line. It stays in the background, which suits a room to sleep in.' },
+    { id: 'quiet', name: 'Quiet', colors: [pale(seenCurtains(room).c, 0.9), seenCurtains(room).c, p('wood').c], why: 'Soft, light colors with one dark line. It stays in the background, which suits a room to sleep in.' },
     { id: 'bold', name: 'Stands out', colors: [...other, lively[1]], why: `${blue ? 'Warm rust next to the blue you already have' : 'Blue, which nothing else here has'}. This becomes the thing you notice first.` },
   ];
 }
@@ -206,7 +206,7 @@ const CALLED = { frame: 'picture', mirror: 'mirror', cloth: 'wall hanging', ligh
 /** Whether the picture that comes with a look hangs over the bed: not where a window is, or something picked. */
 export function lookArt(room) {
   const bed = room.items.find((i) => i.kind === 'bed');
-  return !!bed && !choice('art', room.set.art).none && !overBed(room) && !(room.openings.some((o) => o.wall === bed.turn && o.kind === 'window') && curtainOn(room, bed.turn));
+  return !!bed && !choice('art', room.set.art).none && !overBed(room) && !(room.openings.some((o) => o.wall === bed.turn && o.kind === 'window'));
 }
 /** All that hangs on the walls, simply: [{ key, what, many, wall, at, W, T }], in the order of `hanging`. `key` stays the same when furniture moves. */
 export function pictures(room) {
@@ -232,5 +232,5 @@ export function startWith(room) {
 /** Why nothing is suggested for a wall. */
 export function bareWhy(room, wall, place) {
   if (place) return room.items.find((i) => i.kind === 'bed')?.turn === wall && choice('feature', room.set.feature).kind === 'paper' ? 'The wallpaper is already the picture here. Leave this wall bare.' : 'Too little height is left above what stands here. Leave it bare.';
-  return curtainOn(room, wall) ? 'Curtains cover most of this wall. Leave the rest bare, so they stand out.' : 'There’s no free stretch here wide enough for anything. Leave it bare.';
+  return veils(room, wall).length ? 'Curtains cover most of this wall. Leave the rest bare, so they stand out.' : 'There’s no free stretch here wide enough for anything. Leave it bare.';
 }

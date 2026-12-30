@@ -1,7 +1,7 @@
 // Small pictures of looks and choices, drawn as SVG and CSS so they show at once.
-import { choice, SLOTS } from './style.js';
+import { choice, ownCover, SLOTS } from './style.js';
 import { standing } from './wallart.js';
-import { footprint, onWall } from './plan.js';
+import { coverOn, footprint, oneByOne, onWall } from './plan.js';
 
 const shade = (hex, k) => `#${[1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('')}`;
 const LEAVES = [[14, 10, 40], [22, 22, -30], [12, 34, 40], [24, 46, -30], [44, 8, -30], [36, 20, 40], [46, 32, -30], [34, 44, 40], [66, 12, 40], [76, 24, -30], [64, 36, 40], [96, 10, -30], [88, 22, 40], [98, 34, -30], [118, 12, 40], [126, 26, -30]];
@@ -38,6 +38,19 @@ function cover(o, x, w, h) {
 /** One way of covering a window wall, as a card. */
 export const coverCard = (room, o) => `<svg viewBox="0 0 100 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="78" fill="${choice('walls', room.set.walls).c}"/>${cover(o, 6, 88, 68)}<rect y="68" width="100" height="10" fill="${choice('floor', room.set.floor).c}"/></svg>`;
 
+/** One way of covering a single window or door, as a card. */
+export function ownCard(room, o, { id, c, c2, c3 }) {
+  const box = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`, door = o.kind === 'blocked', [x, y, w, h] = door ? [33, 9, 34, 59] : [24, 14, 52, 32], a = x - 3, b = w + 6, end = h + 4;
+  let s = box(0, 0, 100, 78, choice('walls', room.set.walls).c) + box(0, 68, 100, 10, choice('floor', room.set.floor).c) + box(x - 2, y - 2, w + 4, door ? h + 2 : h + 4, '#f6f0e4') + box(x, y, w, h, door ? '#e4dccb' : '#3c4557');
+  s += door ? `<path d="M38 14h10v20H38zM52 14h10v20H52zM38 39h10v24H38zM52 39h10v24H52z" fill="none" stroke="#c9bfab"/><circle cx="36" cy="41" r="1.300" fill="#a89c86"/>` : box(x + w / 2 - 0.7, y, 1.4, h, '#f6f0e4') + box(x, y + h / 2 - 0.7, w, 1.4, '#f6f0e4');
+  if (id === 'drapes') { s += box(a - 2, 5, b + 4, 61.5, c); for (let i = a; i < a + b; i += 6) s += box(i, 5, 2.6, 61.5, shade(c, 0.84)); s += box(a - 4, 3.6, b + 8, 1.8, '#b98d4a'); }
+  if (id === 'shade' || id === 'edge') { s += box(a, y - 3, b, end - (door ? 3 : 0), c); for (let i = y + 6; i < y + h - 2; i += 9) s += box(a, i, b, 0.8, shade(c, 0.88)); if (id === 'edge') s += box(a + 2.5, y - 3, 2.4, end - (door ? 3 : 0), c2) + box(a + b - 4.9, y - 3, 2.4, end - (door ? 3 : 0), c2); }
+  if (id === 'shoji') { const t = end - (door ? 3 : 0), n = door ? 2 : 3; s += box(a, y - 3, b, t, '#f3ead6'); for (let i = 1; i < n * 2; i++) s += box(a + b * i / n / 2 - (i % 2 ? 0.4 : 1), y - 3, i % 2 ? 0.8 : 2, t, c); for (let i = 1; i < (door ? 6 : 3); i++) s += box(a, y - 3 + t * i / (door ? 6 : 3), b, 0.8, c); s += `<rect x="${a + 0.8}" y="${y - 2.2}" width="${b - 1.6}" height="${t - 1.6}" fill="none" stroke="${c}" stroke-width="1.800"/>`; }
+  if (id === 'weave') { s += box(a, y - 3, b, 53, c); for (const [p, q, f] of [[2, 1.5, c3], [8, 1, c2], [11, 1, c2], [22, 2.5, c3], [25.5, 4, c2], [30.5, 2.5, c3], [40, 1, c2], [48, 5, c2]]) s += box(a, y - 3 + p, b, q, f); for (let i = a + 0.5; i < a + b; i += 2) s += box(i, y + 50, 1, 4, c); s += box(a - 3, y - 4.500, b + 6, 1.8, '#5a3a29'); }
+  return `<svg viewBox="0 0 100 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`;
+}
+export const ownDye = ({ c, c2, c3 }) => `background:${c2 ? `linear-gradient(90deg, ${c} 0 ${c3 ? 45 : 62}%, ${c2} 0 ${c3 ? 72 : 100}%${c3 ? `, ${c3} 0` : ''})` : stripes(c, 14)}`;
+
 /** One kind of thing for a part of the room, as a card. */
 export function kindCard(room, slot, o) {
   if (slot === 'curtains') return coverCard(room, o);
@@ -59,7 +72,7 @@ export function kindCard(room, slot, o) {
 export function planCard(room, items, set) {
   const { w, d } = room.size, of = (k) => choice(k, set[k]), wood = of('wood').c, b = of('bedding'), r = (x, y, a, e, fill, more = '') => `<rect x="${x}" y="${y}" width="${a}" height="${e}" fill="${fill}"${more}/>`, line = ` stroke="${shade(wood, 0.6)}" stroke-width="1.5"`;
   let s = r(-5, -5, w + 10, d + 10, '#57463a') + r(0, 0, w, d, shade(of('floor').c, 1.12));
-  for (const o of room.openings) { const p = onWall(room, o.wall, o.at, -5), q = onWall(room, o.wall, o.at + o.width, 0); s += r(Math.min(p[0], q[0]), d - Math.max(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), o.shut || o.kind === 'blocked' ? of('curtains').c : { door: '#fffaf2', closet: '#cbb79c', window: '#a9c6d6' }[o.kind]); }
+  for (const o of room.openings) { const p = onWall(room, o.wall, o.at, -5), q = onWall(room, o.wall, o.at + o.width, 0); s += r(Math.min(p[0], q[0]), d - Math.max(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), coverOn({ ...room, set }, o) ? ownCover(coverOn({ ...room, set }, o)).c ?? '#fffaf2' : (o.shut || o.kind === 'blocked') && !oneByOne({ ...room, set }, o.wall) ? of('curtains').c : o.kind === 'blocked' ? '#fffaf2' : { door: '#fffaf2', closet: '#cbb79c', window: '#a9c6d6' }[o.kind]); }
   for (const i of items) {
     const f = footprint(i), a = f.x1 - f.x0, e = f.y1 - f.y0, x = f.x0, y = d - f.y1; if (i.kind === 'table') { const up = i.turn % 2 === 0, W = i.w, D = i.d; s += `<g transform="translate(${x + a / 2} ${y + e / 2}) rotate(${up ? 0 : 90}) translate(${-W / 2} ${-D / 2})">${[W / 4, W * 3 / 4].map((u) => [1, D - 16].map((v) => r(u - 9, v, 18, 15, '#b99a78', ' rx="3"' + line)).join('')).join('')}${r(0, 12, W, D - 24, wood, ' rx="2"' + line)}</g>`; continue; }
     if (i.kind !== 'bed') { s += i.kind === 'plant' ? `<circle cx="${x + a / 2}" cy="${y + e / 2}" r="${a / 2}" fill="#7f9a6c"/>` : r(x, y, a, e, i.kind === 'petbed' ? '#e2d3bb' : ['chair', 'bench', 'sofa'].includes(i.kind) ? '#b99a78' : i.kind === 'lamp' ? '#ffe2b0' : wood, `${i.kind === 'petbed' ? ' rx="8"' : ' rx="1.5"'}${line}`); continue; }
@@ -106,9 +119,9 @@ export function wallCard(room, place, idea, colors) {
   return `<svg viewBox="0 ${h - tall} ${W} ${tall}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`;
 }
 
+const stripes = (c, w = 9) => `repeating-linear-gradient(90deg, ${shade(c, 0.82)} 0, ${c} ${w * 0.45}px, ${shade(c, 1.08)} ${w * 0.6}px, ${shade(c, 0.82)} ${w}px)`;
 /** The background of a choice's button. */
 export function swatch(slot, o) {
-  const stripes = (c, w = 9) => `repeating-linear-gradient(90deg, ${shade(c, 0.82)} 0, ${c} ${w * 0.45}px, ${shade(c, 1.08)} ${w * 0.6}px, ${shade(c, 0.82)} ${w}px)`;
   if (o.none) return 'background:linear-gradient(135deg, transparent 48.500%, #b4a898 48.500% 51.500%, transparent 51.500%), #f4ecdf';
   if (slot === 'feature') return `background:url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 78 78">${wallArt(o, '#e6d8c0')}</svg>`)}") center/cover`;
   if (slot === 'curtains' && o.fabric === 'wood') return `background:repeating-linear-gradient(90deg, ${o.c} 0 9px, ${shade(o.c, 0.8)} 9px 11px)`;

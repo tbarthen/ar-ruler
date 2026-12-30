@@ -1,10 +1,10 @@
 // Turns a room and its choices into shapes, materials and lamps.
 import { Shapes, dice, smooth } from './shapes.js';
 import { FLAG } from './light.js';
-import { ARTS, choice, rgb, SLOTS, PAINTS } from './style.js';
+import { ARTS, choice, ownCover, rgb, SLOTS, PAINTS } from './style.js';
 import { hanging, lookArt } from './wallart.js';
 import { inksFrom } from './colors.js';
-import { onWall, drawerRows, openDrawers, trimOf, wallLength, curtainOn, daylight, horizontal, mainOf, rugPlace } from './plan.js';
+import { onWall, drawerRows, openDrawers, trimOf, wallLength, coverOn, coverSpan, curtainOn, oneByOne, daylight, horizontal, mainOf, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
 
 const O = Object.fromEntries(Object.entries(SLOTS).map(([k, v]) => [k, v.object]));
@@ -165,7 +165,7 @@ export function build(room, open = new Set()) {
   let mirror = null, sky = 0;
   for (const o of room.openings) {
     const { wall: k, at: a, width: w, top, bottom } = o, b = a + w, sunny = day && !o.shut;
-    s.as({ object: o.kind === 'window' ? O.curtains : O.trim }, () => {
+    s.as({ object: ['window', 'blocked'].includes(o.kind) ? O.curtains : O.trim }, () => {
       const c = trimW;
       wallBox(k, a - c, a, 0, 1, bottom ? bottom - c : 0, top + c, trim, { r: 0.25 }); wallBox(k, b, b + c, 0, 1, bottom ? bottom - c : 0, top + c, trim, { r: 0.25 }); wallBox(k, a, b, 0, 1, top, top + c, trim, { r: 0.25 });
       if (o.kind === 'window') {
@@ -197,12 +197,41 @@ export function build(room, open = new Set()) {
     });
   }
 
+  // ---- a covering of its own, for one window or one door that is never used ----
+  const OFF = 3.6; // clear of the trim and a door knob
+  function coverOne(o, { kind, c, c2, c3, fabric }, { from, to, lo, hi }, sunny, { k, hang, lit }) {
+    const cloth = (h) => mat(`own${h}${fabric}`, () => (fabric === 'velvet' ? { colour: rgb(h), ...VELVET, rough: 0.9, sheen: 1.1 } : { colour: rgb(h), ...LINEN, tilt: 1.3, rough: 0.95, sheen: 0.25 })), timber = (a, b) => mat(`frame${a}`, () => ({ colour: rgb(a), second: rgb(b), ...WOOD, rough: 0.5 }));
+    const pole = (z, r, m) => { const p = onWall(room, k, from - 0.4, 4), q = onWall(room, k, to + 0.4, 4); s.tube([[...p, z], [...q, z]], r, m, { n: 10 }); for (const e of [p, q]) s.ball(...e, z, r * 1.8, m, { n: 12 }); }, wide = to - from;
+    if (kind.id === 'drapes') {
+      const mid = (from + to) / 2, side = Math.max(9, wide * 0.17), seed = Math.round(o.at) + k; // by day pulled to the sides
+      hang(from + 0.6, sunny ? from + side : mid + 0.3, 3 + seed, 3.7, { cloth: cloth(c), wave: false, top: hi - 1.4, full: sunny ? 0.55 : 1 }); hang(sunny ? to - side : mid - 0.3, to - 0.6, 8 + seed, 4, { cloth: cloth(c), wave: false, top: hi - 1.4, full: sunny ? 0.55 : 1 }); pole(hi, 0.62, M.brass());
+    } else if (kind.id === 'shade' || kind.id === 'edge') {
+      const m = cloth(c), low = sunny ? Math.max(lo, hi - Math.max(11, (hi - lo) * 0.24)) : lo, n = Math.max(2, Math.round((hi - low) / (sunny ? 3 : 9.5))), out = sunny ? 0.9 : 0.35; // by day drawn up into folds
+      const face = (a, b, m2, more) => s.grid(2, n * 8, (u, v, i, j) => { const [x, y] = onWall(room, k, a + (b - a) * u, OFF + 0.3 + more + out * Math.sin(Math.PI * (j % 8) / 8) ** 0.6); return { p: [x, y, low + (hi - low) * v] }; }, m2, { side: k < 2 ? -1 : 1 });
+      wallBox(k, from, to, 0.2, OFF + 0.5, hi - 1.6, hi, m, { r: 0.3 }); face(from, to, m, 0); if (kind.id === 'edge') for (const [a, b] of [[from + 2, from + 3.6], [to - 3.6, to - 2]]) face(a, b, cloth(c2), 0.07);
+      for (const a of [from, to - 0.3]) wallBox(k, a, a + 0.3, 0.2, OFF + 0.3, low, hi, m); wallBox(k, from, to, OFF - 0.1, OFF + 0.7, low - 0.2, low + 1.1, m, { r: 0.3 });
+    } else if (kind.id === 'shoji') {
+      const m = timber(c, c2), paper = sunny ? lit('paper', '#eee5d2') : mat('shojipaper', () => ({ colour: rgb('#eee5d2'), ...LINEN, stain: 0.5, tilt: 0.6, rough: 0.95 })), f = from + 0.8, t = to - 0.8, top = hi - 1.8, n = Math.max(1, Math.round((t - f) / 21)), w = (t - f) / n, rows = Math.max(2, Math.round((top - lo) / 11));
+      wallBox(k, from, to, 0.2, OFF + 1.3, top, hi, m, { r: 0.2, grain: 1 }); for (const a of [from, t]) wallBox(k, a, a + 0.8, 0.2, OFF + 1.3, lo, top, m, { grain: 2 });
+      s.as({ casts: !sunny }, () => { for (let l = 0; l < n; l++) {
+        const p = f + l * w, q = p + w, a = p + 1.5, b = q - 1.5, x = (a + b) / 2;
+        wallBox(k, p, q, OFF, OFF + 0.25, lo, top, paper); for (const [e, g] of [[p, a], [b, q]]) wallBox(k, e, g, OFF, OFF + 1.1, lo, top, m, { grain: 2, r: 0.12 }); for (const [e, g] of [[lo, lo + 2.4], [top - 2, top]]) wallBox(k, a, b, OFF, OFF + 1.1, e, g, m, { r: 0.12 });
+        wallBox(k, x - 0.25, x + 0.25, OFF, OFF + 0.65, lo + 2.4, top - 2, m, { grain: 2, detail: 0.6 }); for (let i = 1; i < rows; i++) { const z = lo + 2.4 + (top - lo - 4.4) * i / rows; wallBox(k, a, b, OFF, OFF + 0.6, z - 0.25, z + 0.25, m, { detail: 0.6 }); }
+      } });
+    } else if (kind.id === 'weave') {
+      const woven = (h) => mat(`woven${h}`, () => ({ colour: rgb(h), pattern: 'weave', scale: 7, rough: 0.96, bump: 0.18 })), low = lo + 7, high = hi - 0.6, H2 = high - low; pole(hi, 0.6, M.wood());
+      for (const [a, b, h] of [[0, 0.08, c2], [0.08, 0.1, c], [0.1, 0.12, c3], [0.12, 0.26, c], [0.26, 0.272, c2], [0.272, 0.298, c], [0.298, 0.31, c2], [0.31, 0.49, c], [0.49, 0.53, c3], [0.53, 0.545, c], [0.545, 0.595, c2], [0.595, 0.61, c], [0.61, 0.65, c3], [0.65, 0.8, c], [0.8, 0.812, c2], [0.812, 0.838, c], [0.838, 0.85, c2], [0.85, 0.92, c], [0.92, 0.94, c3], [0.94, 1, c]]) wallBox(k, from, to, OFF, OFF + 0.4, low + H2 * a, low + H2 * b, woven(h), { detail: 0.8 });
+      const n = Math.round(wide / 1.1); for (let i = 0; i < n; i++) { const x = from + (i + 0.5) * wide / n; wallBox(k, x - 0.3, x + 0.3, OFF + 0.05, OFF + 0.35, low - 4.6 + (i % 3) * 0.25, low, woven(c), { detail: 0.3 }); }
+      for (const x of [from, to - 0.3]) wallBox(k, x, x + 0.3, 0.4, OFF + 0.3, low, high, woven(c));
+    }
+  }
+
   // ---- curtains ----
   const cu = pick.curtains, glow = cu.hang === 'glow';
   s.as({ object: O.curtains, finer: 1.15 }, () => {
     for (let k = 0; k < 4; k++) {
-      const c = curtainOn(room, k); if (!c) continue;
-      const sunny = day && room.openings.some((o) => o.wall === k && o.kind === 'window' && !o.shut); // a window kept covered stays so by day
+      const own = oneByOne(room, k), c = own ? { from: 0, to: wallLength(room, k) } : curtainOn(room, k); if (!c) continue;
+      const sunny = day && room.openings.some((o) => o.wall === k && o.kind === 'window' && !o.shut) && !own; // a window kept covered stays so by day
       const cloth = (name, colour, more) => mat(name, () => (cu.fabric === 'velvet' ? { colour: rgb(colour), ...VELVET, rough: 0.9, sheen: 1.1 } : { colour: rgb(colour), ...LINEN, tilt: 1.3, rough: 0.95, sheen: 0.25, ...more }));
       const lit = (name, colour) => mat(`${name}lit`, () => ({ colour: mixed(rgb(colour), [1, 1, 1], 0.45), glow: 1.5, rough: 0.95 })); // thin cloth or paper with the day behind it
       const timber = () => mat('screen', () => ({ colour: rgb(cu.c), second: rgb(cu.c2 ?? cu.c), ...WOOD, rough: 0.5 }));
@@ -224,6 +253,7 @@ export function build(room, open = new Set()) {
           const [px, py] = onWall(room, k, y, Math.max(0.7, x)); return { p: [px, py, z] };
         }, made, { side: k < 2 ? -1 : 1 });
       };
+      if (own) { for (const o of room.openings) if (o.wall === k && coverSpan(room, o)) coverOne(o, ownCover(coverOn(room, o)), coverSpan(room, o), day && o.kind === 'window' && !o.shut, { k, hang, lit }); continue; }
       // By day they open just for the window: a door that is never used stays behind them.
       const hidden = room.openings.filter((o) => o.wall === k && o.kind === 'blocked'), lo = Math.min(...sash.map((q) => q[0])), hi = Math.max(...sash.map((q) => q[1]));
       const left = !sunny ? mid + 2 : hidden.some((o) => o.at + o.width <= lo + 4 && o.at + o.width > c.from) ? lo - 1 : c.from + wide * rolled, right = !sunny ? mid - 2 : hidden.some((o) => o.at >= hi - 4 && o.at < c.to) ? hi + 1 : c.to - wide * rolled;

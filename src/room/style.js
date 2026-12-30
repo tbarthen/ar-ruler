@@ -2,6 +2,7 @@
 // choice per slot. Ids are stored in saved rooms and shared links, so never rename one.
 
 import { colorName, inksFrom } from './colors.js';
+import { coverOn, oneByOne, ownCovers, withCovers } from './plan.js';
 
 /** '#rrggbb' to the linear colours light works with. */
 export const rgb = (hex) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -268,6 +269,54 @@ export function surprise(now, keep = [], random = Math.random) {
   return out;
 }
 
+// ---- a window, or a door nobody uses, with a covering of its own ----
+
+/** Ways to cover one opening. `c`, `c2`, `c3`: the colors it starts in. `door`: for doors only, since a window has to open to the day. */
+export const OWN = [
+  { id: 'drapes', name: 'Drapes', c: '#d6c3a4', why: 'A pair on a brass rod, down to the floor and a little past the trim on both sides.' },
+  { id: 'shade', name: 'Fabric shade', c: '#d6c3a4', why: 'A flat Roman shade in one color, mounted over the trim. Neat, and it takes no floor.' },
+  { id: 'edge', name: 'Shade with a border', c: '#d6c3a4', c2: '#2c3b59', why: 'A flat Roman shade with a band of a second color down each side.' },
+  { id: 'shoji', name: 'Shoji panels', c: '#472c22', c2: '#331d16', why: 'Paper-look panels in a wood frame, over the trim.' },
+  { id: 'weave', name: 'Woven hanging', c: '#dccbaa', c2: '#2c3b59', c3: '#a4583a', door: true, why: 'A striped weave on a wood rod, so the door turns into something to look at.' },
+  { id: 'bare', name: 'Nothing' },
+];
+export const ownKinds = (o) => OWN.filter((k) => o.kind === 'blocked' || !k.door);
+const ownId = (k, ...c) => [k, ...c.filter(Boolean).map((q) => q.slice(1))].join('-');
+/** What `room.set` holds for one opening, such as 'edge-d6c3a4-2c3b59': { id, kind, c, c2, c3, fabric }. */
+export function ownCover(id) {
+  const [name, ...own] = String(id).split('-'), kind = OWN.find((k) => k.id === name) ?? OWN.at(-1), [c, c2, c3] = own.map((q) => (/^[0-9a-f]{6}$/i.test(q) ? `#${q.toLowerCase()}` : null));
+  return { id, kind, c: c ?? kind.c, c2: c2 ?? (kind.id === 'shoji' && c ? c : kind.c2), c3: c3 ?? kind.c3, fabric: kind.id === 'drapes' && CURTAINS.find((q) => q.hang === 'rod' && q.c === c)?.fabric === 'velvet' ? 'velvet' : 'linen' };
+}
+/** The colors one kind comes in: [{ id, name, c, c2, c3 }]. */
+export function ownColors(kind) {
+  const cloth = CURTAINS.filter((q) => q.hang === 'rod').map((q) => ({ name: plainName(q), c: q.c })), of = (n) => cloth.find((q) => q.name === n).c, put = (list) => list.map((q) => ({ ...q, id: ownId(kind.id, q.c, q.c2, q.c3) }));
+  if (kind.id === 'drapes' || kind.id === 'shade') return put(cloth);
+  if (kind.id === 'edge') return put([['Natural', 'Navy'], ['Natural', 'Rust'], ['Natural', 'Chocolate'], ['Ivory', 'Sage'], ['Ivory', 'Navy'], ['Oatmeal', 'Forest'], ['Navy', 'Ivory'], ['Chocolate', 'Oatmeal']].map(([a, b]) => ({ name: `${a}, ${b.toLowerCase()} border`, c: of(a), c2: of(b) })));
+  if (kind.id === 'shoji') return put(WOODS.map(({ name, c, c2 }) => ({ name, c, c2 })));
+  if (kind.id === 'weave') return put([['Navy and rust', '#dccbaa', '#2c3b59', '#a4583a'], ['Sage and clay', '#e2d6bf', '#7f8c6c', '#b9785a'], ['Brown and honey', '#e0d0b2', '#5b3a2a', '#c2924f'], ['Rose and brown', '#eadccb', '#a9746a', '#6d4c39'], ['Cream on navy', '#2f3f5c', '#e2d3b5', '#b9623c']].map(([name, c, c2, c3]) => ({ name, c, c2, c3 })));
+  return [];
+}
+/** Another kind, keeping the cloth's color where both have one. */
+export function ownAs(id, to) {
+  const now = ownCover(id), k = OWN.find((q) => q.id === to), cloth = ['drapes', 'shade', 'edge']; if (now.kind === k) return id; if (k.id === 'bare') return 'bare';
+  if (!cloth.includes(k.id) || !cloth.includes(now.kind.id)) return ownId(k.id, k.c, k.c2, k.c3);
+  return ownId(k.id, now.c, k.c2 && (pale(now.c) ? k.c2 : '#e6dcc9'));
+}
+/** The same covering in any color the person picked. */
+export const ownIn = (id, c) => { const o = ownCover(id); return o.kind.id === 'shoji' ? ownId('shoji', c) : ownId(o.kind.id, c, o.c2, o.c3); };
+/** What an opening starts with once a wall is no longer covered from end to end: the nearest thing to the curtains there are. */
+export function ownFrom(curtains) {
+  const q = choice('curtains', curtains); if (['shoji', 'slat', 'shutter'].includes(q.hang)) return ownId('shoji', q.c, q.c2);
+  return ownId(['panel', 'vane'].includes(q.hang) ? 'shade' : 'drapes', q.c);
+}
+/** In words: 'Drapes: Navy'. */
+export function ownWords(id) { const o = ownCover(id), n = ownColors(o.kind).find((q) => q.id === id)?.name ?? (o.kind.c ? colorName(o.c) : ''); return n ? `${o.kind.name}: ${n}` : o.kind.name; }
+/** The curtains that show in a room, for matching colors: those of single openings where no wall is covered from end to end. */
+export function seenCurtains(room) {
+  const q = choice('curtains', room.set.curtains), windows = room.openings.filter((o) => o.kind === 'window'); if (!windows.length || windows.some((o) => !oneByOne(room, o.wall))) return q;
+  const own = room.openings.map((o) => coverOn(room, o)).filter((id) => id && id !== 'bare').map(ownCover)[0]; return own ? { ...q, c: own.c, fabric: own.fabric } : q;
+}
+
 // ---- what stays as it is ----
 
 /**
@@ -277,6 +326,10 @@ export function surprise(now, keep = [], random = Math.random) {
 export function dress(room, set) {
   const out = { ...room.set, ...set }, keep = room.keep ?? [];
   for (const k of keep) out[k] = room.now?.[k] ?? room.set[k];
+  if (keep.includes('curtains')) { const only = withCovers(out, room.now); for (const k in out) if (!(k in only)) delete out[k]; Object.assign(out, only); }
+  else if (set.curtains && set.curtains !== room.set.curtains) { // coverings of single openings stay what they are, and take the color of the look's curtains
+    const { c, fabric } = choice('curtains', set.curtains); if (fabric !== 'wood') for (const [k, id] of Object.entries(ownCovers(out))) if (id === room.set[k] && ['drapes', 'shade', 'edge'].includes(ownCover(id).kind.id)) { const o = ownCover(id); out[k] = ownId(o.kind.id, c, o.c2 && (pale(o.c2) === pale(c) ? (pale(c) ? '#2c3b59' : '#e6dcc9') : o.c2)); }
+  }
   if (keep.includes('walls')) {
     out.trim = room.now?.trim ?? 'white';
     const accent = `lime${set.walls}`;

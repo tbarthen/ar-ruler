@@ -1,5 +1,5 @@
 // The room from above, for moving things: drag furniture, doors and windows with a finger. Beside it is a strip for what is out of the way.
-import { INWARD, ITEMS, WALK, CURTAIN, curtains, feet, footprint, gapsRound, horizontal, onWall, troubles, wallLength, curtainOn } from './plan.js';
+import { INWARD, ITEMS, WALK, curtains, feet, footprint, gapsRound, horizontal, onWall, troubles, wallLength } from './plan.js';
 import { buzz, cannot, carry, judge, middle, setAside } from './moving.js';
 import { pictures } from './wallart.js';
 
@@ -43,7 +43,7 @@ export class FloorPlan {
     const rect = (f, at) => el('rect', { x: f.x0, y: this.y(f.y1), width: Math.max(0, f.x1 - f.x0), height: Math.max(0, f.y1 - f.y0), ...at });
     const text = (x, y, s, at = {}) => { const t = el('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central', ...at }); t.textContent = s; return t; };
     const out = [el('rect', { x: -5, y: -5, width: w + 10, height: d + 10, class: 'walls' }), el('rect', { x: 0, y: 0, width: w, height: d, class: 'floor' })];
-    for (let k = 0; k < 4; k++) { const c = curtainOn(this.room, k); if (c) { const a = onWall(this.room, k, c.from, 1), b = onWall(this.room, k, c.to, CURTAIN); out.push(rect(box(a, b), { class: 'curtain' })); } }
+    for (const c of curtains(this.room)) out.push(rect(c, { class: 'curtain' }));
     for (const o of openings) {
       const a = onWall(this.room, o.wall, o.at, -5), b = onWall(this.room, o.wall, o.at + o.width, 0), g = el('g', { 'data-opening': o.id, class: `opening ${o.kind}${this.picked === o.id ? ' picked' : ''}` });
       g.append(rect(box(a, b), {}));

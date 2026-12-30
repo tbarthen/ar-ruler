@@ -2,7 +2,7 @@
 // Every tip must hold a number or a name from the room. If there is nothing of that kind to say, it says nothing.
 import { BEDS, curtainOn, feet, footprint, gapBeside, horizontal, ITEMS, keepClear, openDrawers, overlap, rugPlace, STAND, WALK, wallLength } from './plan.js';
 import { apart, chroma, colorName, toLab } from './colors.js';
-import { choice, SLOTS, COVERS } from './style.js';
+import { choice, COVERS, seenCurtains, SLOTS } from './style.js';
 
 const inch = (v) => `${Math.round(v)}″`, low = (s) => s[0].toLowerCase() + s.slice(1), L = (hex) => toLab(hex)[0], alike = (a, b, d = 0.1) => apart(toLab(a), toLab(b)) < d;
 const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
@@ -147,6 +147,7 @@ const PIECE = {
 /** [{ good, text, set }], ideas first. `set` holds choices to show the idea with. Things that stay are not advised away. */
 export function tipsFor(room, slot, item) {
   const p = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, choice(k, room.set[k])])), bed = room.items.find((i) => i.kind === 'bed'), ideas = [], fine = [], keep = room.keep ?? [];
+  p.curtains = { ...p.curtains, ...(slot === 'curtains' ? {} : seenCurtains(room)) };
   const idea = (text, set) => { if (set && Object.keys(set).some((k) => keep.includes(k))) { if (!keep.includes(slot)) return; set = null; } ideas.push({ good: false, text, set: set ?? null }); }, good = (text) => fine.push({ good: true, text, set: null });
   const tell = item ? PIECE[item.kind] ?? PIECE.chest : ABOUT[slot]; if (!tell || (!item && p[slot]?.none)) return [];
   tell({ room, p, bed, item, idea, good });

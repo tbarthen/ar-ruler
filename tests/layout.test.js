@@ -77,7 +77,7 @@ test('what is drawn stays within the floor it was given, and the curtains within
     for (let v = 0; v < P.length / 3; v++) {
       const x = P[v * 3], y = P[v * 3 + 1], o = T[v * 4 + 1]; if (P[v * 3 + 2] > 80) continue;
       if (o >= 20) { const i = r.items[o - 20]; if (i.kind === 'plant') continue; const f = footprint(i, i.kind === 'desk' ? 22 : 0), out = Math.max(f.x0 - x, x - f.x1, f.y0 - y, y - f.y1); if (out > (worst[i.kind] ?? 0)) worst[i.kind] = out; }
-      if (o === 3) { const out = Math.min(...[0, 1, 2, 3].filter((k) => curtainOn(r, k)).map((k) => [y, r.size.w - x, r.size.d - y, x][k])) - CURTAIN; if (out > (worst.curtain ?? 0)) worst.curtain = out; }
+      if (o === 3) { const out = Math.min(...[0, 1, 2, 3].filter((k) => curtainOn(r, k) || r.openings.some((q) => q.wall === k && q.kind === 'blocked')).map((k) => [y, r.size.w - x, r.size.d - y, x][k])) - CURTAIN; if (out > (worst.curtain ?? 0)) worst.curtain = out; }
     }
     for (const [k, v] of Object.entries(worst)) assert.ok(v < (k === 'curtain' ? 0.75 : 2), `${s}: ${k} sticks out ${v.toFixed(1)}″`);
   }

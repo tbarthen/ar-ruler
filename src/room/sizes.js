@@ -1,6 +1,6 @@
 // Measurements over the room: what there is to say, and which of it fits on the screen from where one looks.
 // Nothing here draws the room or changes it. A tilde stands before whatever the app worked out; what a person entered has none.
-import { curtainOn, CURTAIN, drawerRows, feet, footprint, gapsRound, horizontal, ITEMS, onWall, openDrawers, OPENINGS, trimOf, TV_LOW, wallLength } from './plan.js';
+import { drawerRows, feet, footprint, gapsRound, horizontal, ITEMS, onWall, openDrawers, OPENINGS, trimOf, TV_LOW, veils, wallLength } from './plan.js';
 import { bareWalls, inches } from './walls.js';
 
 /** Whether a person entered this side of a piece ('w', 'd' or 'h'). `hand` is kept once the camera had a part in it. */
@@ -21,9 +21,9 @@ export function sizesOf(room, open = new Set()) {
   const { w, d, h } = room.size, out = [], hand = (k) => !!room.taped?.includes(k), t = trimOf(room);
   const add = (id, kind, rank, name, n, sure, lines, { long = false, word = '', beside = false } = {}) => { if (n > 0.5) out.push({ id, kind, rank, beside, name, sure, text: say(n, sure, long), word, lines }); };
   /** A line on a wall, before its curtains if it has them there. */
-  const on = (wall, p, q, z0, z1 = z0) => { const c = curtainOn(room, wall), off = c && Math.max(p, q) > c.from && Math.min(p, q) < c.to ? CURTAIN + 1 : 1.2; return { a: [...onWall(room, wall, p, off), z0], b: [...onWall(room, wall, q, off), z1], wall }; };
+  const on = (wall, p, q, z0, z1 = z0) => { const off = Math.max(1.2, ...veils(room, wall).filter((c) => Math.max(p, q) > c.from && Math.min(p, q) < c.to).map((c) => c.deep + 1)); return { a: [...onWall(room, wall, p, off), z0], b: [...onWall(room, wall, q, off), z1], wall }; };
   /** Whether curtains hang before most of a stretch of wall. */
-  const veiled = (wall, b) => { const c = curtainOn(room, wall); return !!c && Math.min(c.to, b.to) - Math.max(c.from, b.from) > (b.to - b.from) / 2; };
+  const veiled = (wall, b) => { return veils(room, wall).some((c) => Math.min(c.to, b.to) - Math.max(c.from, b.from) > (b.to - b.from) / 2); };
   for (const [k, name, walls] of [['w', 'Room, one way', [0, 2]], ['d', 'Room, the other way', [1, 3]]]) for (const wall of walls) add(`room.${k}.${wall}`, 'room', 0, name, room.size[k], hand(k), [on(wall, 1, wallLength(room, wall) - 1, h - 5), on(wall, 1, wallLength(room, wall) - 1, 1.5)], { long: true });
   add('room.h', 'room', 1, 'Ceiling height', h, hand('h'), [0, 1, 2, 3].flatMap((k) => [on(k, 3, 3, 0.5, h - 0.5), on(k, wallLength(room, k) - 3, wallLength(room, k) - 3, 0.5, h - 0.5)]), { long: true });
 

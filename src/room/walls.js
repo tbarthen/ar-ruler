@@ -1,6 +1,6 @@
 // The bare wall between doors, closets, windows and corners, and the trim round them. Whether a thing beside a door
 // looks right hangs on these few inches, so the app says which of them nobody has measured, and takes the real ones.
-import { curtainOn, footprint, horizontal, trimOf, wallLength } from './plan.js';
+import { footprint, horizontal, trimOf, veils, wallLength } from './plan.js';
 
 const SAME = 0.6; // a measured stretch counts as long as nothing beside it has moved more than this
 /**
@@ -50,8 +50,8 @@ export const trimGuessed = (room) => !room.casing || room.openings.some((o) => o
 /** The bare wall a piece stands at, if a door or closet is so near that a few inches show; else null. */
 export function wallBehind(room, item) {
   if (!item || item.kind === 'tv') return null; const f = footprint(item), k = item.turn, off = [f.y0, room.size.w - f.x1, room.size.d - f.y1, f.x0][k]; if (off > 12) return null;
-  const [a, b] = horizontal(k) ? [f.x0, f.x1] : [f.y0, f.y1], c = curtainOn(room, k), shared = (s) => Math.min(b, s.to) - Math.max(a, s.from);
-  const best = bareWalls(room, k).sort((p, q) => shared(q) - shared(p))[0]; if (!best || shared(best) < 4 || (c && a < c.to && b > c.from)) return null;
+  const [a, b] = horizontal(k) ? [f.x0, f.x1] : [f.y0, f.y1], shared = (s) => Math.min(b, s.to) - Math.max(a, s.from);
+  const best = bareWalls(room, k).sort((p, q) => shared(q) - shared(p))[0]; if (!best || shared(best) < 4 || veils(room, k).some((c) => a < c.to && b > c.from)) return null;
   return (best.left && best.left.kind !== 'window' && a - best.from < 8) || (best.right && best.right.kind !== 'window' && best.to - b < 8) ? best : null;
 }
 /** How a piece this wide sits on a stretch, in words. `between`: trim on both sides. */

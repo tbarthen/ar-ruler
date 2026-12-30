@@ -95,12 +95,35 @@ export const drawersMeet = (a, b) => { const p = drawersOf(a), q = drawersOf(b);
 /** Whether the room itself ends before the drawers are out. */
 const cramped = (room, a) => { const z = drawersOf(a); return !!z && (z.x0 < -1 || z.y0 < -1 || z.x1 > room.size.w + 1 || z.y1 > room.size.d + 1); };
 
-/** The stretch of wall that curtains cover, or null. Wall to wall, unless a door or closet in use is in the way. */
 /** Whether any daylight comes in: only through a window that isn't kept covered. */
 export const daylight = (room) => room.openings.some((o) => o.kind === 'window' && !o.shut);
+// A window, or a door nobody uses, can have a covering of its own instead of curtains from wall to wall. Which one is in `room.set`
+// under `on_` and the opening's id, so that versions, undo, links and backups hold it like any other choice (`ownCover` in style.js reads it).
+export const coverKey = (o) => `on_${o.id}`, coverable = (o) => o.kind === 'window' || o.kind === 'blocked';
+export const coverOn = (room, o) => (coverable(o) && room.set?.[coverKey(o)]) || null;
+/** Whether the openings of a wall are covered one by one. One without a covering of its own is bare there. */
+export const oneByOne = (room, wall) => room.openings.some((o) => o.wall === wall && coverOn(room, o));
+export const ownCovers = (set) => Object.fromEntries(Object.entries(set ?? {}).filter(([k]) => k.startsWith('on_')));
+/** Choices with other coverings of their own: those in `from`, and no others. */
+export const withCovers = (set, from) => ({ ...Object.fromEntries(Object.entries(set).filter(([k]) => !k.startsWith('on_'))), ...ownCovers(from) });
+/** Where an opening's own covering hangs: { from, to, lo, hi, deep }, or null. Coverings on one wall end at the same height. */
+export function coverSpan(room, o) {
+  const kind = coverOn(room, o)?.split('-')[0]; if (!kind || kind === 'bare') return null;
+  const t = trimOf(room), a = o.at - t, b = a + o.width + 2 * t, L = wallLength(room, o.wall), here = room.openings.filter((q) => q.wall === o.wall && q !== o), drapes = kind === 'drapes', want = drapes ? 5 : 1.4;
+  const left = Math.max(0, ...here.filter((q) => q.at < o.at).map((q) => q.at + q.width + t)), right = Math.min(L, ...here.filter((q) => q.at > o.at).map((q) => q.at - t));
+  const side = (gap, end) => Math.max(0, Math.min(want, end ? gap - 1.2 : gap * 0.3)), top = Math.max(...room.openings.filter((q) => q.wall === o.wall && coverSpanKind(room, q)).map((q) => q.top)) + t;
+  return { from: a - side(a - left, left === 0), to: b + side(right - b, right === L), lo: drapes ? 0.4 : o.bottom ? o.bottom - t - 1.5 : 1.5, hi: Math.min(room.size.h - 7, top + (drapes ? 5.5 : 3)), deep: drapes ? CURTAIN : 5 };
+}
+const coverSpanKind = (room, o) => { const c = coverOn(room, o); return c && c !== 'bare'; };
+/** Everything that hangs before a wall: [{ from, to, deep }]. */
+export function veils(room, wall) {
+  const c = curtainOn(room, wall); if (c) return [{ ...c, deep: CURTAIN }];
+  return room.openings.filter((o) => o.wall === wall).map((o) => coverSpan(room, o)).filter(Boolean);
+}
+/** The stretch of wall that curtains cover, or null. Wall to wall, unless a door or closet in use is in the way. */
 export function curtainOn(room, wall) {
   const here = room.openings.filter((o) => o.wall === wall), windows = here.filter((o) => o.kind === 'window');
-  if (!windows.length) return null;
+  if (!windows.length || oneByOne(room, wall)) return null;
   const stops = here.filter((o) => o.kind === 'door' || o.kind === 'closet').map((o) => [o.at - trimOf(room) - 0.4, o.at + o.width + trimOf(room) + 0.4]);
   let from = 1, to = wallLength(room, wall) - 1; const at = windows[0].at + windows[0].width / 2;
   for (const [a, b] of stops) { if (b <= at) from = Math.max(from, b); else if (a >= at) to = Math.min(to, a); }
@@ -108,8 +131,7 @@ export function curtainOn(room, wall) {
 }
 /** How far off the wall furniture must stand. */
 export function gapAt(room, wall, from, to) {
-  const c = curtainOn(room, wall);
-  return c && from < c.to && to > c.from ? CURTAIN : 1;
+  return Math.max(1, ...veils(room, wall).filter((c) => from < c.to && to > c.from).map((c) => c.deep));
 }
 
 /** Floor that must stay free: where doors swing, and in front of closets. */
@@ -123,7 +145,7 @@ export function keepClear(room) {
 
 /** The floor under the curtains, which run along the wall in front of whatever else is there. */
 export function curtains(room) {
-  return [0, 1, 2, 3].flatMap((k) => { const c = curtainOn(room, k); return c ? [{ ...between(onWall(room, k, c.from), onWall(room, k, c.to, CURTAIN)), wall: k, curtain: true }] : []; });
+  return [0, 1, 2, 3].flatMap((k) => veils(room, k).map((c) => ({ ...between(onWall(room, k, c.from), onWall(room, k, c.to, c.deep)), wall: k, curtain: true })));
 }
 const between = (a, b) => ({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) });
 /** The nearest spot to `along` a wall, `off` it, where a piece is inside the room and clear of the curtains: [x, y]. */
@@ -172,7 +194,7 @@ export function rugPlace(room) {
   }
   if (!bed) return { w: W * 0.6, y0: D * 0.22, y1: D * 0.78, along: W / 2 };
   const h = horizontal(bed.turn), long = wallLength(room, bed.turn), deep = h ? D : W, b = footprint(bed), from = (f) => [f.y0, W - f.x1, D - f.y1, f.x0][bed.turn], foot = from(b) + bed.d, y0 = 30, mid = h ? bed.x : bed.y;
-  const [lo, hi] = h ? [3, 1] : [0, 2], edges = [lo, hi].map((k) => (curtainOn(room, k) ? CURTAIN + 1 : 6)), room2 = long - edges[0] - edges[1], at = (w) => Math.max(edges[0] + w / 2, Math.min(long - edges[1] - w / 2, mid));
+  const [lo, hi] = h ? [3, 1] : [0, 2], edges = [lo, hi].map((k) => Math.max(6, ...veils(room, k).map((c) => c.deep + 1))), room2 = long - edges[0] - edges[1], at = (w) => Math.max(edges[0] + w / 2, Math.min(long - edges[1] - w / 2, mid));
   const stop = (w) => Math.min(deep - 10, ...room.items.filter((i) => ['tall', 'low', 'wide', 'shelf', 'desk'].includes(i.kind)).map((i) => footprint(i)).filter((f) => { const [p, q] = h ? [f.x0, f.x1] : [f.y0, f.y1]; return from(f) >= foot - 2 && p < at(w) + w / 2 && q > at(w) - w / 2; }).map((f) => from(f) - 1));
   const ok = ([s, w]) => w <= room2 && y0 + s <= stop(w), wanted = RUGS.filter(([, w]) => (w - bed.w) / 2 <= 33), fit = wanted.filter(ok).at(-1), [s, w, name] = fit ?? RUGS[0], bigger = wanted[wanted.findIndex((r) => r[2] === name) + 1], wide = Math.min(w, room2), y1 = Math.min(y0 + s, deep - 6), along = at(wide), [x, y] = onWall(room, bed.turn, along, y0);
   return { w: wide, y0, y1, along, foot, name, fits: !!fit, place: footprint({ x, y, turn: bed.turn, w: wide, d: y1 - y0 }), next: fit && bigger ? { name: bigger[2], why: bigger[1] > room2 ? 'reach the walls' : stop(bigger[1]) < deep - 10 ? 'run under the furniture across from the bed' : 'nearly reach the wall across from the bed' } : null };
@@ -538,6 +560,7 @@ export const makeBed = (bedSize) => ({ ...makeItem('bed'), bed: bedSize, w: BEDS
 export function startingDesign(room) {
   const { base } = room, r = { ...room, set: { ...base.set }, items: structuredClone(base.items), hung: structuredClone(base.hung) };
   for (const k of room.keep ?? []) if (room.now?.[k]) r.set[k] = room.now[k];
+  if (room.keep?.includes('curtains')) r.set = withCovers(r.set, room.now);
   r.aside = structuredClone(base.aside ?? []); const out = room.aside ?? [];
   for (const i of [...room.items, ...out].filter((q) => q.real)) { // a real piece is never lost: what has no place in this design is kept aside
     const kept = r.aside.find((q) => q.id === i.id); if (kept) { Object.assign(kept, { w: i.w, d: i.d, h: i.h, real: true, hand: i.hand, ...(i.top ? { top: i.top } : {}), ...(i.bed ? { bed: i.bed } : {}) }); continue; }

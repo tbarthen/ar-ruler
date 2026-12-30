@@ -2,7 +2,7 @@
 import { Painter } from './light.js';
 import { build, loadDuvet, ITEM, HUNG } from './build.js';
 import { SLOTS, choice } from './style.js';
-import { curtainOn, footprint, horizontal, onWall } from './plan.js';
+import { footprint, horizontal, onWall, veils } from './plan.js';
 import { carry, judge, middle } from './moving.js';
 import { pictures } from './wallart.js';
 
@@ -152,7 +152,7 @@ export class Studio {
     this.dirty = true;
     const slot = Object.keys(SLOTS).find((k) => SLOTS[k].object === object), item = this.room.items[object - ITEM];
     if (!slot && !item) return;
-    this.highlight(object); this.on.onTap?.({ slot, item, at: ['walls', 'feature', 'art'].includes(slot) ? this.wallAt((x - r.x) / r.width, (y - r.y) / r.height) : null });
+    this.highlight(object); this.on.onTap?.({ slot, item, at: ['walls', 'feature', 'art', 'curtains'].includes(slot) ? this.wallAt((x - r.x) / r.width, (y - r.y) / r.height) : null });
   }
   /** Which wall is behind a point of the picture, and how far along it: { wall, along }. */
   wallAt(x, y) {
@@ -287,7 +287,7 @@ export function roundTheRoom(room) {
 /** The best corner to first see the room from: across from the head of the bed, on the side that shows the curtains too. */
 function standpoint(room) {
   const { w, d, h } = room.size, z = Math.min(62, h - 24), bed = room.items.find((i) => i.kind === 'bed') ?? room.items.find((i) => i.kind === 'sofa'), m = 12;
-  const corners = [[m, m], [w - m, m], [w - m, d - m], [m, d - m]], hung = [0, 1, 2, 3].filter((k) => curtainOn(room, k));
+  const corners = [[m, m], [w - m, m], [w - m, d - m], [m, d - m]], hung = [0, 1, 2, 3].filter((k) => veils(room, k).length);
   const away = ([x, y], wall) => [y, w - x, d - y, x][wall]; // how far a spot is from a wall
   const head = bed?.turn ?? 0, aim = bed ? [bed.x + [0, -1, 0, 1][head] * 24, bed.y + [1, 0, -1, 0][head] * 24] : [w / 2, d / 2];
   const tall = room.items.filter((i) => i.kind !== 'bed' && i.kind !== 'tv' && i.h > 22).map((i) => footprint(i));
