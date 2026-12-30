@@ -177,3 +177,19 @@ test('what goes wrong with Claude is told apart', () => {
   assert.equal(kind(401, 'invalid x-api-key'), 'key'); assert.equal(kind(400, 'Your credit balance is too low to access the Anthropic API.'), 'credit'); assert.equal(kind(402, ''), 'credit'); assert.equal(kind(429, 'You have reached your API usage limits', 'enforced_spend_limit_reached'), 'limit');
   assert.equal(kind(429, 'rate'), 'busy'); assert.equal(kind(529, ''), 'busy'); assert.equal(kind(400, 'bad'), 'other'); assert.equal(problem(500, null).kind, 'busy');
 });
+
+test('each kind is shown once in one color, and comes in colors of its own that last', async () => {
+  const { KINDS, kindAs, kindColors, kindOf, kindSample } = await import('../src/room/style.js');
+  for (const [slot, kinds] of Object.entries(KINDS)) {
+    for (const o of SLOTS[slot].list) assert.ok(kindOf(slot, o.id), `${slot} ${o.id} is of some kind`);
+    assert.equal(new Set(kinds.map((k) => kindSample(slot, k)).filter((o) => !o.none && o.kind !== 'plain').map((o) => o.c)).size, 1, `${slot} in one color`);
+    for (const k of kinds) {
+      const list = kindColors(slot, k); assert.equal(new Set(list.map((q) => q.id)).size, list.length);
+      for (const q of list) {
+        const c = choice(slot, q.id); assert.ok(q.id.length <= 48 && kindOf(slot, q.id) === k, q.id); assert.equal(c.c, q.c); if (q.front) assert.equal(c.front, q.front); assert.ok(!/undefined|NaN/.test(JSON.stringify(c)));
+        for (const to of kinds) assert.equal(kindOf(slot, kindAs(slot, q.id, to.id)), to);
+      }
+    }
+  }
+  assert.equal(kindAs('curtains', 'navy', 'cornice'), 'cornice-2c3b59'); assert.equal(kindAs('curtains', 'shoji-472c22-331d16', 'rod'), 'linen');
+});

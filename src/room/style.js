@@ -85,7 +85,8 @@ const plainName = (q) => q.name.replace(/ (linen|velvet)$/, '');
 /** The same color in another way of covering, as far as it can be. */
 export function coverAs(id, to) {
   const now = choice('curtains', id), o = COVERS.find((q) => q.id === to), first = CURTAINS.find((q) => q.id === o.base);
-  if (now.hang === to) return id; if ((now.fabric === 'wood') !== (first.fabric === 'wood') || now.hang === 'shutter' || to === 'shutter') return o.base;
+  if (now.hang === to) return id; if (first.fabric !== 'wood' && now.fabric === 'wood') return coverAs('linen', to); // from wood, every cloth starts in the same linen
+  if ((now.fabric === 'wood') !== (first.fabric === 'wood') || now.hang === 'shutter' || to === 'shutter') return o.base;
   return covered(o, now.c, to === 'twotone' ? (pale(now.c) ? '#2c3b59' : '#e6dcc9') : first.fabric === 'wood' ? now.c2 : undefined);
 }
 
@@ -154,10 +155,65 @@ export function choice(slot, id = '') {
   if (slot === 'feature' && o.kind === 'plain') return { ...o, id, kind: 'lime', name: colorName(colours[0]), c: colours[0] };
   const made = { ...o, id, own: true, name: ownName(slot, o, colorName(colours[0])), c: colours[0] };
   if (slot === 'art') return o.inks ? { ...made, inks: inksFrom(colours, o.inks) } : made;
+  if (slot === 'bedding' && o.pattern && colours[3]) return { ...made, c2: colours[1], c3: colours[2], front: colours[3] };
+  if (slot === 'feature' && o.paper && colours[1]) made.name = `${KINDS.feature.find((q) => q.id === o.paper).name}, ${colorName(pale(colours[0]) ? colours[1] : colours[0]).toLowerCase()}`;
   if (slot === 'bedding' && !o.pattern) return { ...made, ...(colours[1] ? { front: colours[1] } : {}), ...(colours[2] ? { back: colours[2] } : {}) };
   if (o.edge && colours[1]) return { ...made, edge: colours[1] };
   return { ...made, ...(colours[1] ? { c2: colours[1] } : {}), ...(colours[2] ? { c3: colours[2] } : {}) };
 }
+// ---- first what kind of thing, then its color ----
+
+const kind = (id, base, name) => ({ id, base, name });
+/** The kinds of thing a part of the room can have. Each is shown once, all in one color; its colors come after. `base` is the choice a kind starts from. */
+export const KINDS = {
+  curtains: COVERS,
+  feature: [kind('same', 'same', 'Same as the walls'), kind('lime', 'limesage', 'Painted'), kind('planks', 'planks', 'Wood planks'), kind('slats', 'slats', 'Wood slats'), kind('panels', 'panels', 'Classic panels'), kind('vine', 'vinesage', 'Flowering vine'), kind('branches', 'branchgreen', 'Leafy branches'), kind('arches', 'arches', 'Soft arches'), kind('stripe', 'stripe', 'Fine stripe'), kind('grass', 'grass', 'Woven grass')],
+  bedding: [kind('plain', 'cream', 'Plain'), kind('stripes', 'navystripe', 'Stripes'), kind('ticking', 'ticking', 'Ticking stripe'), kind('plaid', 'navyplaid', 'Plaid'), kind('sprigs', 'sprigs', 'Little sprigs'), kind('quilt', 'quilt', 'Stitched quilt')],
+  rug: [kind('plain', 'cream', 'Plain'), kind('edge', 'creamnavy', 'With an edge'), kind('boucle', 'oat', 'Thick and looped'), kind('weave', 'jute', 'Woven'), kind('round', 'round', 'Round'), kind('none', 'none', 'No rug')],
+  lamps: [kind('table', 'tablecream', 'Table lamps'), kind('globe', 'globe', 'Glowing globes'), kind('hang', 'hang', 'Hanging globes'), kind('wall', 'wall', 'Wall lights'), kind('none', 'none', 'No lamps')],
+};
+const kindId = { curtains: (o) => o.hang, feature: (o) => (o.kind === 'plain' ? 'same' : o.paper ?? o.kind), bedding: (o) => o.pattern ?? 'plain', rug: (o) => (o.none ? 'none' : o.round ? 'round' : o.pattern ?? (o.edge ? 'edge' : 'plain')), lamps: (o) => (o.none ? 'none' : o.kind) };
+/** The kind a choice is of. */
+export const kindOf = (slot, id) => { const k = kindId[slot](choice(slot, id)); return KINDS[slot].find((q) => q.id === k); };
+// Colors that go together, for every wallpaper and every patterned bedding alike, so that none comes in one color only.
+const PAPERS = [['Sage', 'vinesage'], ['Blue', 'vineblue'], ['Green', 'branchgreen'], ['Rose', 'branchrose'], ['Navy', 'vinenavy'], ['Night green', 'branchdark']].map(([name, id]) => ({ ...FEATURES.find((o) => o.id === id), name }));
+const CLOTHS = [['Navy', '#e8dfcf', '#33425f', '#8a5d3c', '#2a3854'], ['Blue', '#ebe4d6', '#5e7088', '#d8b08c', '#5e7088'], ['Sage', '#ede5d6', '#8a9878', '#d19c88', '#a9b097'], ['Rose', '#eee3d8', '#b9857a', '#8a9878', '#c79a8b'], ['Terracotta', '#ece0cd', '#a9623f', '#c9a06a', '#b0714f'], ['Brown', '#e6dac6', '#6d4c39', '#a8835f', '#7d5236']].map(([name, c, c2, c3, front]) => ({ name, c, c2, c3, front }));
+const RUG_DYES = [['Cream', '#d9ccb4'], ['Oatmeal', '#b7a282'], ['Honey', '#b8935c'], ['Soft grey', '#aaa59b'], ['Sage', '#98a187'], ['Dusty rose', '#bd9184'], ['Rust', '#a35d3a'], ['Navy', '#35435f'], ['Brown', '#6d4c39']].map(([name, c]) => ({ name, c }));
+const bare = (...l) => l.filter(Boolean).map((c) => c.slice(1)).join('-');
+/** The colors one kind comes in, named by color alone: { id, name, c, ... }. Empty where there is nothing to choose. */
+export function kindColors(slot, k) {
+  if (slot === 'curtains') return coverColors(k);
+  if (['same', 'panels', 'none'].includes(k.id) || (slot === 'lamps' && k.id !== 'table')) return [];
+  const base = SLOTS[slot].list.find((o) => o.id === k.base), listed = SLOTS[slot].list.filter((o) => kindId[slot](o) === k.id), add = (list, id) => list.map((o) => ({ ...base, ...o, id: `${k.base}-${id(o)}` }));
+  const hue = (o) => ({ ...o, name: PAPERS.find((q) => q.id === o.id)?.name ?? SHORT[`${slot}.${o.id}`] ?? o.name });
+  let more = [];
+  if (slot === 'feature' && base.paper) more = add(PAPERS, (o) => bare(o.c, o.c2, o.c3));
+  else if (slot === 'feature' && k.id !== 'lime') more = add(WOODS.filter((w) => !listed.some((o) => (o.id.endsWith('white') && w.id === 'white') || (o.id.endsWith('pale') && w.id === 'pale'))), (o) => bare(o.c, o.c2));
+  else if (slot === 'bedding' && k.id === 'quilt') more = add(PAINTS.filter((p) => ['white', 'blush', 'mist', 'clay', 'navy', 'mocha'].includes(p.id)).map((p) => ({ name: p.name, c: p.c, front: p.c })), (o) => bare(o.c, o.c, o.c, o.c));
+  else if (slot === 'bedding' && base.pattern) more = add(CLOTHS, (o) => bare(o.c, o.c2, o.c3, o.front));
+  else if (slot === 'rug' && k.id !== 'edge') more = add(RUG_DYES, (o) => bare(o.c));
+  const seen = new Set(), look = (o) => o.name.toLowerCase();
+  return [...listed.map(hue), ...more].filter((o) => !seen.has(look(o)) && seen.add(look(o)));
+}
+const SHORT = {
+  'feature.planks': 'Warm oak', 'feature.planksdark': 'Dark brown', 'feature.plankspale': 'Pale', 'feature.plankswhite': 'White', 'feature.slats': 'Warm oak', 'feature.slatspale': 'Pale', 'feature.arches': 'Sand', 'feature.stripe': 'Soft grey', 'feature.grass': 'Straw',
+  'bedding.navystripe': 'Navy', 'bedding.navyplaid': 'Navy', 'bedding.ticking': 'Blue', 'bedding.sprigs': 'Sage', 'bedding.sprigsblue': 'Blue', 'bedding.quilt': 'Cream', 'bedding.quiltsage': 'Sage',
+  'rug.oat': 'Oatmeal', 'rug.jute': 'Honey', 'rug.round': 'Cream', 'rug.navy': 'Navy with cream edge', 'lamps.tablecream': 'Cream', 'lamps.tablenavy': 'Navy', 'lamps.tablesage': 'Sage', 'lamps.tableclay': 'Terracotta', 'lamps.tablerose': 'Rose',
+};
+/** Another kind, in the color there is now where it comes in that. */
+export function kindAs(slot, id, to) {
+  if (slot === 'curtains') return coverAs(id, to);
+  const now = kindOf(slot, id), k = KINDS[slot].find((q) => q.id === to); if (now.id === to) return id;
+  const was = kindColors(slot, now).find((o) => o.id === id), c = choice(slot, id).c, list = kindColors(slot, k);
+  return (list.find((o) => was && o.name === was.name) ?? list.find((o) => c && o.c === c && slot === 'rug'))?.id ?? k.base;
+}
+/** A kind in the one color that all kinds are shown in, so that only the kind differs. */
+export function kindSample(slot, k) {
+  const one = '#d6c3a4', deep = '#a58e6a', o = choice(slot, k.base); if (o.none || o.kind === 'plain') return o;
+  if (slot === 'curtains') return { ...o, c: one, ...(o.c2 ? { c2: k.id === 'layers' ? '#efe8da' : deep } : {}) };
+  return { ...o, c: one, ...(slot === 'bedding' ? { front: one, back: '#efe7d8' } : {}), ...(o.c2 ? { c2: deep } : {}), ...(o.c3 ? { c3: slot === 'bedding' ? '#bfa984' : '#efe8da' } : {}), ...(o.edge ? { edge: deep } : {}) };
+}
+
 /** What a choice in a color of its own is called, so that a shopping list says what to look for. */
 function ownName(slot, o, color) {
   const small = o.name[0].toLowerCase() + o.name.slice(1);
