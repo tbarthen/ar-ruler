@@ -38,6 +38,23 @@ function cover(o, x, w, h) {
 /** One way of covering a window wall, as a card. */
 export const coverCard = (room, o) => `<svg viewBox="0 0 100 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="78" fill="${choice('walls', room.set.walls).c}"/>${cover(o, 6, 88, 68)}<rect y="68" width="100" height="10" fill="${choice('floor', room.set.floor).c}"/></svg>`;
 
+/** One kind of thing for a part of the room, as a card. */
+export function kindCard(room, slot, o) {
+  if (slot === 'curtains') return coverCard(room, o);
+  const wall = choice('walls', room.set.walls).c, svg = (s) => `<svg viewBox="0 0 100 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}</svg>`, back = (c) => `<rect width="100" height="78" fill="${c}"/>`, no = '<path d="M34 23l32 32M66 23L34 55" stroke="#b4a898" stroke-width="3" stroke-linecap="round"/>';
+  if (slot === 'feature') return svg(wallArt(o, wall));
+  if (slot === 'bedding') return `<i class="as" style='${swatch(slot, o)}'></i>`;
+  if (slot === 'rug') {
+    const floor = back(choice('floor', room.set.floor).c), id = `k${o.id}`, dots = o.none ? '' : o.pattern === 'boucle' ? `<circle cx="2.5" cy="2.5" r="1.7" fill="${shade(o.c, 0.86)}"/>` : `<path d="M0 1.2h2.500M2.500 3.700h2.500" stroke="${shade(o.c, 0.76)}" stroke-width="1.300"/>`;
+    if (o.none) return svg(floor + no);
+    const at = o.round ? 'M50 8a31 31 0 1 0 .01 0z' : 'M10 12h80v54h-80z';
+    return svg(`${o.pattern ? `<defs><pattern id="${id}" width="5" height="5" patternUnits="userSpaceOnUse">${dots}</pattern></defs>` : ''}${floor}<path d="${at}" fill="${o.c}"/>${o.pattern ? `<path d="${at}" fill="url(#${id})"/>` : ''}${o.edge ? `<path d="M16 18h68v42h-68z" fill="none" stroke="${o.edge}" stroke-width="3"/>` : ''}`);
+  }
+  const stand = `<rect x="28" y="60" width="44" height="18" fill="${choice('wood', room.set.wood).c}"/>`, glow = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r * 1.7}" fill="#ffe2ae" opacity=".55"/><circle cx="${x}" cy="${y}" r="${r}" fill="#fff6e2" stroke="#e6cfa4"/>`, shaded = (x, y, a, b, h) => `<ellipse cx="${x}" cy="${y + h / 2}" rx="${b * 1.7}" ry="${h}" fill="#ffe2ae" opacity=".55"/><path d="M${x - a} ${y}h${a * 2}l${b - a} ${h}h${-b * 2}z" fill="#fff6e2" stroke="#e6cfa4"/>`;
+  const lamp = { table: () => `${shaded(50, 14, 10, 14, 19)}<path d="M48.500 33h3q0 4 6 9 5 9-2 18h-11q-7-9-2-18 6-5 6-9z" fill="${o.c}"/>`, globe: () => `<rect x="45" y="56" width="10" height="4" fill="#b98d4a"/>${glow(50, 46, 11)}`, hang: () => `<path d="M50 0v27" stroke="#2a2724" stroke-width="1.200"/>${glow(50, 34, 9)}`, wall: () => `<path d="M50 30v14" stroke="#b98d4a" stroke-width="5"/>${shaded(50, 14, 8, 8, 20)}` }[o.kind];
+  return svg(`${back(wall)}${lamp ? lamp() : no}${stand}`);
+}
+
 /** A layout seen from above, in the colors the room has in it. */
 export function planCard(room, items, set) {
   const { w, d } = room.size, of = (k) => choice(k, set[k]), wood = of('wood').c, b = of('bedding'), r = (x, y, a, e, fill, more = '') => `<rect x="${x}" y="${y}" width="${a}" height="${e}" fill="${fill}"${more}/>`, line = ` stroke="${shade(wood, 0.6)}" stroke-width="1.5"`;

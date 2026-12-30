@@ -157,9 +157,11 @@ dialog:focus-visible { outline: none; } dialog [data-do=addInspo] { position: st
   :is(.top, .zoom) .round:is(:hover, :focus-visible)::after { opacity: 1; } .top .round:last-child::after { left: auto; right: 0; transform: none; } .top .round:first-child::after { left: 0; transform: none; } .zoom .round::after { top: 50%; left: auto; right: calc(100% + 8px); transform: translateY(-50%); }
 }
 
-/* Ways to cover the window wall, above their colors. */
-.covers .look { width: 104px; } .covers .look svg { height: 78px; } .covers .look span { font-size: 13px; line-height: 1.2; white-space: normal; text-align: center; } .covers .look { display: flex; flex-direction: column; justify-content: flex-start; } .covers + .where { margin-top: 0; }
-@media (min-width: 900px) { #panel .covers.strip { flex: 1 1 50%; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } #panel .covers .look { width: auto; } #panel .covers .look svg { width: 100%; height: auto; } }
+/* The kinds of a thing, all in one color. Their colors come after one is picked. */
+.covers .look { width: 104px; } .covers .look svg { height: 78px; } .covers .look span { font-size: 13px; line-height: 1.2; white-space: normal; text-align: center; } .covers .look { display: flex; flex-direction: column; justify-content: flex-start; } .covers .look .as { width: 100%; height: 78px; } #panel .where { margin-bottom: 8px; }
+.recolor { display: flex; align-items: center; gap: 12px; flex: none; width: calc(100% - 32px); margin: 2px 16px 8px; padding: 8px 14px 8px 10px; min-height: 52px; border-radius: 18px; background: var(--go); color: #fff; font-weight: 700; text-align: left; } .recolor > svg { width: 18px; height: 18px; margin-left: auto; } .recolor .colors { gap: 0; } .recolor .colors i { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; margin-left: -10px; } .recolor .colors i:first-child { margin-left: 0; }
+@media (hover: hover) { .recolor:hover { filter: brightness(1.15); } }
+@media (min-width: 900px) { #panel .covers.strip { flex: 0 1 auto; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); } #panel .covers .look { width: 100%; } #panel .covers .look :is(svg, .as) { width: 100%; height: auto; aspect-ratio: 100/78; } }
 #panel .closed { margin: 0 16px 10px; }
 /* Layouts first, then the colors of the one that was picked. */
 .tabs { display: flex; flex: none; gap: 4px; padding: 4px; border-radius: 999px; background: var(--card); } .tabs button { padding: 8px 16px; min-height: 40px; border-radius: 999px; background: none; font-size: 16px; font-weight: 700; color: var(--soft); white-space: nowrap; } .tabs [aria-selected="true"] { background: var(--go); color: #fff; }

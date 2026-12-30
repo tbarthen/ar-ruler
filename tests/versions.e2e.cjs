@@ -18,9 +18,9 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   // The sample is not one of the person's rooms.
   await click('[data-do=sample]'); await ready();
   // Its window wall: another way to cover it, then a color of that, and back again.
-  const box = await page.locator('#view').boundingBox(), wallNow = async () => (await rooms())[0].set.curtains; for (const [x, y] of [[0.85, 0.4], [0.9, 0.5], [0.75, 0.45]]) { await page.mouse.click(box.x + box.width * x, box.y + box.height * y); await wait(400); if (await count('[data-cover]')) break; }
-  assert.equal(await count('[data-cover]'), 10); const was = await wallNow(); await click('[data-cover=slat]'); await wait(300); assert.equal(await wallNow(), 'slat'); await page.locator('[data-choice^="slat-"]').first().click(); await wait(300); assert.match(await wallNow(), /^slat-/);
-  await click('[data-cover=panel]'); await wait(300); assert.equal(await wallNow(), 'panel'); await shot('window-wall'); for (let i = 0; i < 3; i++) { await click('[data-do=undo]'); await wait(250); } assert.equal(await wallNow(), was);
+  const box = await page.locator('#view').boundingBox(), wallNow = async () => (await rooms())[0].set.curtains; for (const [x, y] of [[0.85, 0.4], [0.9, 0.5], [0.75, 0.45]]) { await page.mouse.click(box.x + box.width * x, box.y + box.height * y); await wait(400); if (await count('[data-kindof]')) break; }
+  assert.equal(await count('[data-kindof]'), 10); const was = await wallNow(); await click('[data-kindof=curtains][data-to=slat]'); await wait(300); assert.equal(await wallNow(), 'slat'); assert.equal(await count('#panel [data-choice]'), 0, 'colors come after'); await click('[data-do=recolor]'); assert.equal(await count('[data-kindof]'), 0); await page.locator('[data-choice^="slat-"]').first().click(); await wait(300); assert.match(await wallNow(), /^slat-/);
+  await click('[data-do=kinds]'); await click('[data-kindof=curtains][data-to=panel]'); await wait(300); assert.equal(await wallNow(), 'panel-d6c3a4'); await shot('window-wall'); for (let i = 0; i < 3; i++) { await click('[data-do=undo]'); await wait(250); } assert.equal(await wallNow(), was);
   await home(); assert.equal(await count('.room'), 0); assert.ok(await page.isVisible('.hero'));
 
   // Trying things out changes nothing for next time, and one undo brings it back.
