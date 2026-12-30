@@ -53,7 +53,16 @@ export function footprint(item, grow = 0) {
 export const overlap = (a, b, slack = 0.5) => a.x0 < b.x1 - slack && b.x0 < a.x1 - slack && a.y0 < b.y1 - slack && b.y0 < a.y1 - slack;
 const reach = (item) => ITEMS[item.kind].front ?? 0;
 /** The floor over which a piece's drawers slide out, or null if it has none. Two pieces may share it: one opens at a time. */
-const PULL = { tall: 16, low: 16, wide: 16, nightstand: 11 }, STAND = 14; // and how much more floor a person needs behind an open dresser drawer
+const PULL = { tall: 16, low: 16, wide: 16, nightstand: 11 }; // with an inch to spare
+export const STAND = 15; // how much more floor is comfortable for a person at an open dresser drawer
+/** How far the drawers of a piece slide out, in inches. 0 if it has none. */
+export const pullOf = (item) => Math.max(0, Math.min(PULL[item.kind] ?? 0, item.d - 2) - 1);
+const ROWS = { nightstand: [[1, 1], [1, 1]], tall: [[1.25, 1], [1.25, 1], [1.2, 1], [0.95, 2], [0.95, 2]], low: [[1, 1], [1, 1], [1, 1]], wide: [[1, 2], [1, 2], [0.8, 3]] }; // from the bottom: [share of height, number across]
+/** The rows of drawers in a piece, from the bottom: { n, z0, z1, out }. `out` is how far each comes, as a share: the lowest all the way, those above it less, so that one sees into them all. */
+export function drawerRows(item) {
+  const rows = ROWS[item.kind] ?? [], foot = Math.min(4.5, item.h * 0.16), all = rows.reduce((t, r) => t + r[0], 0), space = item.h - 1.3 - foot - 1.6; let z = foot + 1;
+  return rows.map(([share, n], k) => { const z0 = z; z += space * share / all; return { n, z0, z1: z - 0.7, out: 1 - 0.55 * k / (rows.length - 1) }; });
+}
 export function drawersOf(item) {
   const pull = Math.min(PULL[item.kind] ?? 0, item.d - 2); if (pull <= 0) return null; const [ix, iy] = INWARD[item.turn];
   return footprint({ ...item, x: item.x + ix * item.d, y: item.y + iy * item.d, d: pull });
@@ -65,12 +74,24 @@ const inTheWay = (a, others) => others.some((b) => b.id !== a.id && (stops(a, b)
  * The free floor a piece needs to be used, in inches, whatever room it is in: to stand at an open drawer, for the legs of
  * who sits there, to pull out a chair. `short` is how much of it is missing. 0 if it is fine, or for anything else.
  */
-const DRESSERS = ['tall', 'low', 'wide'], NEEDS = { sofa: 18, chair: 18, table: 26, ...Object.fromEntries(DRESSERS.map((k) => [k, PULL[k] + STAND])) };
+const DRESSERS = ['tall', 'low', 'wide'], NEEDS = { sofa: 18, chair: 18, table: 26 }, needs = (i) => (DRESSERS.includes(i.kind) ? pullOf(i) + STAND : NEEDS[i.kind] ?? 0);
 const frontOf = (room, a, items) => {
   const others = items.filter((i) => i.id !== a.id && !['tv', 'petbed', ...(a.kind === 'sofa' || a.kind === 'chair' ? ['coffee'] : [])].includes(i.kind)), g = gapBeside(room, a, (a.turn + 2) % 4, others);
   if (a.kind !== 'table') return g; const back = gapBeside(room, a, a.turn, others); return back.gap < g.gap ? back : g; // chairs on both sides
 };
-const short = (room, a, items) => (NEEDS[a.kind] ? Math.max(0, NEEDS[a.kind] - frontOf(room, a, items).gap) : 0);
+const short = (room, a, items) => (needs(a) ? Math.max(0, needs(a) - frontOf(room, a, items).gap) : 0);
+/**
+ * What opening the drawers of a piece does to the floor before it: { pull, full, left, thing, a, b, c }. They come out `pull` inches, less than `full` if `thing`
+ * is in the way, and `left` is what remains between them and `thing`. On the floor that is from a (the piece) to b (the drawers) to c. Null for a piece without drawers.
+ */
+export function openDrawers(room, item) {
+  const full = pullOf(item); if (!full) return null;
+  const { gap, thing, where } = frontOf(room, item, room.items), pull = Math.max(0, Math.min(full, gap)), left = Math.max(0, gap - full), [ix, iy] = INWARD[item.turn], f = footprint(item);
+  const mid = !where ? (ix ? item.y : item.x) : ix ? (Math.max(f.y0, where.y0) + Math.min(f.y1, where.y1)) / 2 : (Math.max(f.x0, where.x0) + Math.min(f.x1, where.x1)) / 2;
+  const at = (out) => (ix ? [item.x + ix * (item.d + out), mid] : [mid, item.y + iy * (item.d + out)]); return { pull, full, left, thing, a: at(0), b: at(pull), c: at(pull + left) };
+}
+/** Whether the open drawers of two pieces would be in each other's way. */
+export const drawersMeet = (a, b) => { const p = drawersOf(a), q = drawersOf(b); return !!p && !!q && overlap(p, q, 1); };
 /** Whether the room itself ends before the drawers are out. */
 const cramped = (room, a) => { const z = drawersOf(a); return !!z && (z.x0 < -1 || z.y0 < -1 || z.x1 > room.size.w + 1 || z.y1 > room.size.d + 1); };
 
@@ -196,10 +217,10 @@ export function troubles(room, items = room.items, { ways = true } = {}) { // `w
     if (cramped(room, a)) out.push({ kind: 'drawer', items: [a.id], place: drawersOf(a), text: `No room to open the drawers of the ${name(a)}` });
     for (const b of solid) if (stops(a, b) && !overlap(foot.get(a), foot.get(b))) out.push({ kind: ITEMS[b.kind].loose ? 'tight' : 'drawer', items: [a.id, b.id], place: meet(drawersOf(a), foot.get(b)), text: `The ${name(b)} stops the drawers of the ${name(a)} from opening` });
   }
-  for (const a of solid.filter((i) => (NEEDS[i.kind] || i.kind === 'shelf') && !out.some((t) => t.kind === 'drawer' && t.items[0] === i.id))) { // room to stand in front
+  for (const a of solid.filter((i) => (needs(i) || i.kind === 'shelf') && !out.some((t) => t.kind === 'drawer' && t.items[0] === i.id))) { // room to stand in front
     const { gap, thing } = frontOf(room, a, items), left = Math.max(0, Math.round(gap));
-    if (NEEDS[a.kind]) { const lack = short(room, a, items); if (lack > 0.5) out.push({ kind: 'tight', stand: true, lack, items: [a.id], gap, place: footprint(a), text: DRESSERS.includes(a.kind) ? `Only ${Math.max(0, left - PULL[a.kind] + 1)}″ to stand at an open drawer of the ${name(a)}` : a.kind === 'table' ? `Only ${left}″ to pull out the chairs` : `Only ${left}″ for your legs in front of the ${name(a)}` }); }
-    else if (gap < PASS && thing !== 'bed') out.push({ kind: 'tight', items: [a.id], gap, place: footprint(a), text: `Only ${left}″ in front of the ${name(a)}` });
+    if (needs(a)) { const lack = short(room, a, items); if (lack > 0.5) out.push({ kind: 'tight', stand: true, lack, items: [a.id], gap, place: footprint(a), text: DRESSERS.includes(a.kind) ? `With a drawer of the ${name(a)} open, you have ${Math.max(0, Math.round(gap - pullOf(a)))}″ to stand in. ${STAND}″ is comfortable` : `There’s ${left}″ ${a.kind === 'table' ? 'to pull out the chairs' : `for your legs in front of the ${name(a)}`}. ${needs(a)}″ is comfortable` }); }
+    else if (gap < PASS && thing !== 'bed') out.push({ kind: 'tight', items: [a.id], gap, place: footprint(a), text: `There’s only ${left}″ in front of the ${name(a)}` });
   }
   // Narrow ways past the bed.
   const bed = items.find((i) => i.kind === 'bed');
@@ -212,7 +233,7 @@ export function troubles(room, items = room.items, { ways = true } = {}) { // `w
         const place = { ...b };
         if (side === 0) { place.y1 = b.y0; place.y0 = b.y0 - gap; } if (side === 2) { place.y0 = b.y1; place.y1 = b.y1 + gap; } if (side === 1) { place.x0 = b.x1; place.x1 = b.x1 + gap; } if (side === 3) { place.x1 = b.x0; place.x0 = b.x0 - gap; }
         if (where) { if (h) { place.x0 = Math.max(b.x0, where.x0); place.x1 = Math.min(b.x1, where.x1); } else { place.y0 = Math.max(b.y0, where.y0); place.y1 = Math.min(b.y1, where.y1); } }
-        out.push({ kind: 'tight', lack: WALK - gap, items: [bed.id], place, gap, text: gap < 4 ? `No way past the bed by the ${thing}` : `Only ${Math.round(gap)}″ to walk between the bed and the ${thing}` });
+        out.push({ kind: 'tight', lack: WALK - gap, items: [bed.id], place, gap, text: gap < 4 ? `No way past the bed by the ${thing}` : `There’s ${Math.round(gap) < WALK ? '' : 'just under '}${Math.round(gap)}″ to walk between the bed and the ${thing}. ${WALK}″ is comfortable` });
       }
     }
   }
@@ -338,7 +359,7 @@ function findSpot(room, item, taken, clear, bedAt, b, standing, only) { // `only
       if (cramped(room, p) || inTheWay(p, near)) continue;
       // A pet bed may lie before a dresser, but nobody would put it there.
       if (item.kind === 'petbed' && near.some((i) => { const z = drawersOf(i); return z && overlap(z, f, 1); })) continue;
-      const all = [...near, p], lacks = (item.kind === 'petbed' && near.some((i) => DRESSERS.includes(i.kind) && overlap(footprint(i, PULL[i.kind] + STAND), f, 1))) || all.some((i) => (i === p || NEEDS[i.kind]) && short(room, i, all) > 0.5 && (i === p || short(room, i, near) <= 0.5)); // room to stand at every dresser
+      const all = [...near, p], lacks = (item.kind === 'petbed' && near.some((i) => DRESSERS.includes(i.kind) && overlap(footprint(i, needs(i)), f, 1))) || all.some((i) => (i === p || needs(i)) && short(room, i, all) > 0.5 && (i === p || short(room, i, near) <= 0.5)); // room to stand at every dresser
       const hides = room.openings.some((o) => o.wall === w && o.at < a + item.w / 2 && o.at + o.width > a - item.w / 2 && (o.kind !== 'blocked') && item.kind !== 'petbed');
       const exit = room.openings.some((o) => o.wall === w && o.at < a + item.w / 2 && o.at + o.width > a - item.w / 2 && o.kind === 'blocked');
       let s = -(hides ? 25 : 0) - (exit ? (atExit(room, [p]).length ? 40 : 14) : 0) - (off > 2 ? 6 : 0) - (lacks ? 45 : 0);

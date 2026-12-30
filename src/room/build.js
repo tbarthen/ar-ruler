@@ -4,7 +4,7 @@ import { FLAG } from './light.js';
 import { ARTS, choice, rgb, SLOTS, PAINTS } from './style.js';
 import { hanging, lookArt } from './wallart.js';
 import { inksFrom } from './colors.js';
-import { onWall, trimOf, wallLength, curtainOn, daylight, horizontal, mainOf, rugPlace } from './plan.js';
+import { onWall, drawerRows, openDrawers, trimOf, wallLength, curtainOn, daylight, horizontal, mainOf, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
 
 const O = Object.fromEntries(Object.entries(SLOTS).map(([k, v]) => [k, v.object]));
@@ -67,7 +67,8 @@ function hangAll(list) {
 }
 const INKS = ARTS.find((a) => a.id === 'sunset').inks;
 
-export function build(room) {
+/** `open`: the ids of the pieces whose drawers are out. */
+export function build(room, open = new Set()) {
   const up = hanging(room), [pictures, picture] = layPictures(up.length ? 2048 : 640), fine = up.reduce((t, o) => t + o.idea.pieces.length, 0) > 12 ? 9 : 14; // `fine`: dots for an inch of picture
   const s = new Shapes(), { w: W, d: D, h: H } = room.size, day = !!room.day && daylight(room);
   const pick = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, choice(k, room.set[k])]));
@@ -85,6 +86,7 @@ export function build(room) {
   const trim = mat('trim', () => ({ colour: trimColour, rough: 0.68 }));
   const M = {
     wood: () => mat('wood', () => ({ colour: rgb(wood.c), second: rgb(wood.c2), ...WOOD, rough: 0.36 })),
+    inside: () => mat('inside', () => ({ colour: rgb('#c9a77c'), second: rgb('#b8925f'), ...WOOD, rough: 0.7 })), hollow: () => mat('hollow', () => ({ colour: [0.012, 0.01, 0.008], rough: 1 })),
     nickel: () => mat('nickel', () => ({ colour: [0.75, 0.7, 0.63], rough: 0.28, flags: FLAG.metal })),
     brass: () => mat('brass', () => ({ colour: rgb('#c49a55'), rough: 0.3, flags: FLAG.metal })),
     black: () => mat('black', () => ({ colour: [0.02, 0.018, 0.016], rough: 0.45 })),
@@ -296,19 +298,21 @@ export function build(room) {
   // ---- furniture ----
   const goes = (item) => room.items.indexOf(item) + 1;
   function legs(w, d, h, m, inset = 2, size = 1) { for (const x of [-w / 2 + inset, w / 2 - inset]) for (const y of [inset, d - inset]) strip(x - size, x + size, y - size, y + size, 0, h, m, { grain: 2 }); }
-  function drawers({ w, d, h }, rows, m) { // rows from the bottom: [share of height, number across]
-    const foot = Math.min(4.5, h * 0.16), deep = d - 1.1;
+  function drawers(item, m) {
+    const { w, d, h } = item, pull = open.has(item.id) ? openDrawers(room, item).pull : 0, foot = Math.min(4.5, h * 0.16), deep = d - 1.1;
     s.box(-w / 2 + 0.6, w / 2 - 0.6, 0.4, deep, foot, h - 1.2, m, { r: 0.3, grain: 0 }); s.box(-w / 2, w / 2, 0, d, h - 1.3, h, m, { r: 0.45, grain: 0 });
     legs(w - 1.2, deep, foot + 0.5, m);
-    const all = rows.reduce((t, r) => t + r[0], 0), space = h - 1.3 - foot - 1.6; let z = foot + 1;
-    for (const [share, n] of rows) {
-      const tall = space * share / all, wide = (w - 2.4) / n;
+    for (const { n, z0: z, z1, out: share } of drawerRows(item)) {
+      const tall = z1 - z + 0.7, wide = (w - 2.4) / n, out = pull * share, face = deep + out;
       for (let i = 0; i < n; i++) {
-        const x = -w / 2 + 1.2 + i * wide; s.box(x + 0.35, x + wide - 0.35, deep - 0.4, deep + 0.75, z, z + tall - 0.7, m, { r: 0.35, grain: 0, light: false });
-        if (wide > 26 && w > 38) for (const c of n === 1 ? [-w * 0.22, w * 0.22] : [x + wide / 2]) { strip(c - 2.4, c + 2.4, deep + 1.35, deep + 1.75, z + tall / 2 - 0.5, z + tall / 2 - 0.1, M.nickel(), { r: 0.18 }); for (const g of [-2, 2]) strip(c + g - 0.2, c + g + 0.2, deep + 0.7, deep + 1.5, z + tall / 2 - 0.5, z + tall / 2 - 0.1, M.nickel()); }
-        else s.ball(x + wide / 2, deep + 1.35, z + tall / 2 - 0.3, 0.72, M.nickel(), { n: 12 });
+        const x = -w / 2 + 1.2 + i * wide; s.box(x + 0.35, x + wide - 0.35, face - 0.4, face + 0.75, z, z1, m, { r: 0.35, grain: 0, light: false });
+        if (out > 0.5) { // the empty drawer behind its front, and the dark it came out of
+          const l = x + 0.9, r = x + wide - 0.9, top = z + (z1 - z) * 0.8; s.quad([r, deep + 0.04, z + 0.2], [l - r, 0, 0], [0, 0, z1 - z - 0.4], M.hollow(), { detail: 0.3 });
+          strip(l, r, deep, face - 0.3, z + 0.7, z + 1.1, M.inside(), { grain: 1 }); for (const q of [l, r - 0.5]) strip(q, q + 0.5, deep, face - 0.3, z + 0.4, top, M.inside(), { grain: 1 });
+        }
+        if (wide > 26 && w > 38) for (const c of n === 1 ? [-w * 0.22, w * 0.22] : [x + wide / 2]) { strip(c - 2.4, c + 2.4, face + 1.35, face + 1.75, z + tall / 2 - 0.5, z + tall / 2 - 0.1, M.nickel(), { r: 0.18 }); for (const g of [-2, 2]) strip(c + g - 0.2, c + g + 0.2, face + 0.7, face + 1.5, z + tall / 2 - 0.5, z + tall / 2 - 0.1, M.nickel()); }
+        else s.ball(x + wide / 2, face + 1.35, z + tall / 2 - 0.3, 0.72, M.nickel(), { n: 12 });
       }
-      z += tall;
     }
   }
   function pillow(w, { h, t, y, z, tilt, sag }, m, x, seed) {
@@ -366,10 +370,7 @@ export function build(room) {
         xs.forEach((x, i) => { const up = (p) => ({ ...p, z: p.z + lift }); pillow(pw, up(PILLOWS.back), plain('back', b.back), x, 11 + i); pillow(pw - 1.5, up(PILLOWS.front), plain('front', b.front), x * 0.98, 21 + i); });
       });
     },
-    nightstand(item) { drawers(item, [[1, 1], [1, 1]], M.wood()); },
-    tall(item) { drawers(item, [[1.25, 1], [1.25, 1], [1.2, 1], [0.95, 2], [0.95, 2]], M.wood()); },
-    low(item) { drawers(item, [[1, 1], [1, 1], [1, 1]], M.wood()); },
-    wide(item) { drawers(item, [[1, 2], [1, 2], [0.8, 3]], M.wood()); },
+    nightstand(item) { drawers(item, M.wood()); }, tall(item) { drawers(item, M.wood()); }, low(item) { drawers(item, M.wood()); }, wide(item) { drawers(item, M.wood()); },
     shelf({ w, d, h }) {
       const m = M.wood(), n = Math.max(2, Math.round(h / 14)), r = dice(4);
       s.box(-w / 2, -w / 2 + 0.9, 0, d, 0, h, m, { grain: 2, light: false }); s.box(w / 2 - 0.9, w / 2, 0, d, 0, h, m, { grain: 2, light: false }); strip(-w / 2, w / 2, 0, 0.4, 0, h, m, { grain: 2 });

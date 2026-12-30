@@ -1,6 +1,6 @@
 // Measurements over the room: what there is to say, and which of it fits on the screen from where one looks.
 // Nothing here draws the room or changes it. A tilde stands before whatever the app worked out; what a person entered has none.
-import { curtainOn, CURTAIN, feet, footprint, gapsRound, ITEMS, onWall, OPENINGS, trimOf, TV_LOW, wallLength } from './plan.js';
+import { curtainOn, CURTAIN, drawerRows, feet, footprint, gapsRound, horizontal, ITEMS, onWall, openDrawers, OPENINGS, trimOf, TV_LOW, wallLength } from './plan.js';
 import { bareWalls, inches } from './walls.js';
 
 /** Whether a person entered this side of a piece ('w', 'd' or 'h'). `hand` is kept once the camera had a part in it. */
@@ -13,12 +13,13 @@ const LOOSE = ['lamp', 'plant'], SEAT = { sofa: 18, chair: 18 };
 const frontHeight = (i) => (i.kind === 'bed' ? i.top ?? 26 : SEAT[i.kind] ?? i.h);
 
 /**
- * Everything worth measuring in a room, what matters most first: { id, kind, name, text, word, sure, rank, lines }. `word` goes before `text` where there is room. `kind` is 'room', 'thing'
+ * Everything worth measuring in a room, what matters most first: { id, kind, name, text, word, sure, rank, lines }. `word` goes before `text` where there is room. With `beside` the number may stand next to a line too short to carry it. `kind` is 'room', 'thing'
  * or 'space'. Each of `lines` is a place where it could be shown: { a, b, wall, item }, with `wall` the wall it is on, if any.
+ * `open`: the ids of the pieces whose drawers are out. The floor before those is told as what the drawers take and what is left.
  */
-export function sizesOf(room) {
+export function sizesOf(room, open = new Set()) {
   const { w, d, h } = room.size, out = [], hand = (k) => !!room.taped?.includes(k), t = trimOf(room);
-  const add = (id, kind, rank, name, n, sure, lines, { long = false, word = '' } = {}) => { if (n > 0.5) out.push({ id, kind, rank, name, sure, text: say(n, sure, long), word, lines }); };
+  const add = (id, kind, rank, name, n, sure, lines, { long = false, word = '', beside = false } = {}) => { if (n > 0.5) out.push({ id, kind, rank, beside, name, sure, text: say(n, sure, long), word, lines }); };
   /** A line on a wall, before its curtains if it has them there. */
   const on = (wall, p, q, z0, z1 = z0) => { const c = curtainOn(room, wall), off = c && Math.max(p, q) > c.from && Math.min(p, q) < c.to ? CURTAIN + 1 : 1.2; return { a: [...onWall(room, wall, p, off), z0], b: [...onWall(room, wall, q, off), z1], wall }; };
   /** Whether curtains hang before most of a stretch of wall. */
@@ -46,6 +47,13 @@ export function sizesOf(room) {
   }
   // The free floor. It follows from where things stand, so nobody ever measured it.
   const told = new Set();
+  for (const i of room.items) {
+    const o = open.has(i.id) && openDrawers(room, i); if (!o || o.pull < 1) continue; const front = (i.turn + 2) % 4, z = drawerRows(i)[0].z1 + 0.4, across = horizontal(i.turn) ? 0 : 1, name = ITEMS[i.kind].name;
+    const edge = (s, h) => { const p = [[...o.a, h], [...o.b, h]]; for (const q of p) q[across] = (across ? i.y : i.x) + s * (i.w / 2 + 0.7); return { a: p[0], b: p[1] }; }, level = Math.max(26, ...room.items.filter((q) => ITEMS[q.kind].name.toLowerCase() === o.thing).map(frontHeight)) + 0.6;
+    add(`${i.id}.pull`, 'thing', 0.4, `${name}, open drawer`, o.pull, false, [edge(1, z), edge(-1, z), edge(1, 0.6), edge(-1, 0.6)], { word: 'Drawer', beside: true });
+    add(`${i.id}.left`, 'space', 0.3, `Open drawer to the ${o.thing}`, o.left, false, [0.6, z, Math.min(level, 40)].map((h) => ({ a: [...o.b, h], b: [...o.c, h] })), { word: `To the ${o.thing}`, beside: true });
+    for (const g of gapsRound(room, i)) if (g.side === front) told.add([i.id, g.to ?? `wall${g.side}`].sort().join('.'));
+  }
   for (const i of room.items) if (!LOOSE.includes(i.kind) && !['tv', 'nightstand', 'petbed'].includes(i.kind)) gapsRound(room, i).forEach((g, n) => {
     const key = [i.id, g.to ?? `wall${g.side}`].sort().join('.'); if (told.has(key)) return; told.add(key);
     add(`gap.${key}`, 'space', 2.5 + (n > 1 ? 0.2 : 0), 'Free floor', g.n, false, [{ a: [...g.a, 0.6], b: [...g.b, 0.6] }]);
@@ -54,11 +62,12 @@ export function sizesOf(room) {
 }
 
 /** What stands in the way of seeing, as boxes: [x0, x1, y0, y1, z0, z1]. A little smaller than the pieces, so that a line along one shows. */
-function boxesOf(room, hide) {
+function boxesOf(room, hide, open) {
   return room.items.flatMap((i, n) => {
     if (LOOSE.includes(i.kind) || (hide >> n) & 1) return []; const f = footprint(i), b = (g, z0, z1) => [g.x0 + 0.3, g.x1 - 0.3, g.y0 + 0.3, g.y1 - 0.3, z0, z1 - 0.3], low = frontHeight(i);
     if (i.kind === 'tv') return [b(f, TV_LOW, TV_LOW + i.h)]; if (i.kind === 'table') return [b(f, i.h - 4, i.h)];
-    return [b(f, 0, low), ...(low < i.h ? [b(footprint({ ...i, d: i.kind === 'bed' ? 4 : 8 }), 0, i.h)] : [])];
+    const o = open.has(i.id) && openDrawers(room, i), out = o ? drawerRows(i).map((r) => b(footprint(i, o.pull * r.out), r.z0, r.z1)) : [];
+    return [...out, b(f, 0, low), ...(low < i.h ? [b(footprint({ ...i, d: i.kind === 'bed' ? 4 : 8 }), 0, i.h)] : [])];
   });
 }
 function hits(box, eye, p) {
@@ -76,10 +85,10 @@ const STEPS = 20, HIGH = 23, apart = (a, b) => a.x1 < b.x0 || b.x1 < a.x0 || a.y
  * `before` is what this gave last time: that is kept where it can be, so that nothing flickers while the view turns.
  */
 export function placeSizes(room, view, { taken = [], before = [], wide = (s) => s.length * 8 } = {}) {
-  const { eye, seen, width, height, hide = 0 } = view, boxes = boxesOf(room, hide), was = new Map(before.map((s) => [s.id, s])), gone = new Set(room.items.filter((_, n) => (hide >> n) & 1).map((i) => i.id));
+  const { eye, seen, width, height, hide = 0, open = new Set() } = view, boxes = boxesOf(room, hide, open), was = new Map(before.map((s) => [s.id, s])), gone = new Set(room.items.filter((_, n) => (hide >> n) & 1).map((i) => i.id));
   const inside = [eye[1] > 0, eye[0] < room.size.w, eye[1] < room.size.d, eye[0] > 0], out = [], full = [...taken];
   const shows = (p) => { const [x, y, far] = seen(p); return far > 5 && x > 0.005 && x < 0.995 && y > 0.005 && y < 0.995 && !boxes.some((b) => hits(b, eye, p)) ? [x * width, y * height] : null; };
-  const list = sizesOf(room).map((s) => ({ ...s, rank: s.rank - (was.has(s.id) ? 0.6 : 0) })).sort((a, b) => a.rank - b.rank);
+  const list = sizesOf(room, open).map((s) => ({ ...s, rank: s.rank - (was.has(s.id) ? 0.6 : 0) })).sort((a, b) => a.rank - b.rank);
   for (const s of list) {
     const old = was.get(s.id), texts = (s.word ? [`${s.word} ${s.text}`, s.text] : [s.text]).map((text) => ({ text, w: wide(text) + 16 })), runs = [];
     s.lines.forEach((l, n) => {
@@ -90,11 +99,12 @@ export function placeSizes(room, view, { taken = [], before = [], wide = (s) => 
     });
     runs.sort((a, b) => b.score - a.score);
     place: for (const { text, w } of texts) for (const l of runs) {
-      if (l.dx < w + 8 && l.dy < HIGH + 12) continue; // the line has to show beside its number
-      for (const t of [...(old?.n === l.n ? [old.t] : []), 0.5, 0.36, 0.64, 0.22, 0.78]) {
-        const x = l.p[0] + (l.q[0] - l.p[0]) * t, y = l.p[1] + (l.q[1] - l.p[1]) * t, box = { x0: x - w / 2 - 3, x1: x + w / 2 + 3, y0: y - HIGH / 2 - 3, y1: y + HIGH / 2 + 3 };
+      const fits = l.dx >= w + 8 || l.dy >= HIGH + 12; if (!fits && (!s.beside || Math.hypot(l.dx, l.dy) < 12)) continue; // the line has to show beside its number
+      const long = Math.hypot(l.dx, l.dy), ux = (l.q[1] - l.p[1]) / long, uy = (l.p[0] - l.q[0]) / long, away = Math.abs(ux) * w / 2 + Math.abs(uy) * HIGH / 2 + 5; // across the line, clear of it
+      for (const [t, off] of fits ? [...(old?.n === l.n && !old.off ? [old.t] : []), 0.5, 0.36, 0.64, 0.22, 0.78].map((v) => [v, 0]) : [...(old?.n === l.n && old.off ? [Math.sign(old.off)] : []), 1, -1].map((v) => [0.5, v * away])) {
+        const x = l.p[0] + (l.q[0] - l.p[0]) * t + ux * off, y = l.p[1] + (l.q[1] - l.p[1]) * t + uy * off, box = { x0: x - w / 2 - 3, x1: x + w / 2 + 3, y0: y - HIGH / 2 - 3, y1: y + HIGH / 2 + 3 };
         if (box.x0 < 2 || box.x1 > width - 2 || box.y0 < 2 || box.y1 > height - 2 || full.some((b) => !apart(b, box))) continue;
-        full.push(box); out.push({ id: s.id, kind: s.kind, text, name: s.name, sure: s.sure, at: [x, y], w, h: HIGH, from: l.p, to: l.q, ends: [l.k0 === 0, l.k1 === STEPS], n: l.n, t }); break place;
+        full.push(box); out.push({ id: s.id, kind: s.kind, text, name: s.name, sure: s.sure, at: [x, y], w, h: HIGH, from: l.p, to: l.q, ends: [l.k0 === 0, l.k1 === STEPS], n: l.n, t, off }); break place;
       }
     }
   }

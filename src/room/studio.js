@@ -13,7 +13,7 @@ export class Studio {
   constructor(canvas, { onTap, onSettled, onProblem, onLook, onMove, onMoved, onDrawn }) {
     this.canvas = canvas; this.on = { onTap, onSettled, onProblem, onLook, onMove, onMoved, onDrawn }; this.grab = null; this.movable = false; this.under = 0; this.free = 0; this.freed = 0;
     this.yaw = 0; this.pitch = 0; this.zoom = 1; this.speed = 6; this.picked = 0; this.pick = -1; this.running = false;
-    this.fingers = new Map();
+    this.fingers = new Map(); this.open = new Set(); // the pieces whose drawers are out
     canvas.addEventListener('pointerdown', this.down); canvas.addEventListener('pointermove', this.move);
     for (const e of ['pointerup', 'pointercancel']) canvas.addEventListener(e, this.up);
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoomBy(Math.exp(-e.deltaY / 600)); }, { passive: false });
@@ -30,7 +30,7 @@ export class Studio {
   show(room, { stay = true } = {}) {
     const moved = !this.room || this.room.id !== room.id || !stay;
     this.room = room; this.grab = this.gliding = null;
-    this.scene = build(room);
+    this.scene = build(room, this.open);
     this.painter.setScene(this.scene, Studio.quality);
     this.ring = roundTheRoom(room);
     if (moved) { this.spot = standpoint(room); this.stand(); }
@@ -56,6 +56,13 @@ export class Studio {
     if (Math.abs(turn) > wide * 0.45) for (let i = 0; i < 24; i++) { const e = this.eyeAt(this.yaw + turn); turn += 0.4 * turned(Math.atan2(y - e[1], x - e[0]) - this.yaw - turn); } // the eye moves along while turning
     const by = Math.abs(turn) > wide * 0.45 ? turn - Math.sign(turn) * wide * 0.15 : 0, tilt = up > 0.25 ? up - 0.2 : up < -0.45 ? up + 0.4 : 0; if (!by && !tilt) return;
     this.turning = null; const start = performance.now(); let done = 0; const step = () => { const t = Math.min(1, (performance.now() - start) / 500), e = t * t * (3 - 2 * t); if (this.fingers.size || this.turning) return; this.turnBy(by * (e - done), tilt * (e - done)); done = e; if (t < 1) requestAnimationFrame(step); }; step();
+  }
+  /** Turns to the nearest way of looking for which `good(sight)` is highest, unless this one is as good. */
+  turnTo(good) {
+    const { yaw, pitch } = this, from = this.turning?.to ?? yaw, ways = Array.from({ length: 25 }, (_, n) => (n % 2 ? 1 : -1) * Math.ceil(n / 2) * Math.PI / 12).flatMap((a) => [0, -0.3, -0.55].map((p) => [a, p ? Math.min(p, pitch) : pitch])); let best = -1, to;
+    for (const [a, p] of ways) { this.yaw = from + a; this.pitch = p; const n = good(this.sight()); if (n > best) { best = n; to = [from + a, p]; } }
+    this.yaw = yaw; this.pitch = pitch; if (to[0] === yaw && to[1] === pitch) return; this.turning = null;
+    const start = performance.now(); let done = 0; const step = () => { const t = Math.min(1, (performance.now() - start) / 700), e = t * t * (3 - 2 * t); if (this.fingers.size || this.turning) return; this.turnBy((to[0] - yaw) * (e - done), (to[1] - pitch) * (e - done)); done = e; if (t < 1) requestAnimationFrame(step); }; step();
   }
   /** Turns by an angle. */
   turnBy(x, y) { this.turning = null; this.yaw += x; this.pitch = clamp(this.pitch + y, -1.2, 0.9); this.dirty = true; }
@@ -164,7 +171,7 @@ export class Studio {
   /** What is on show, for drawing over it: { room, view }, the room with a piece in hand where it is held, and `view` as `placeSizes` in sizes.js takes it. */
   sight() {
     const lens = this.lens(), next = this.grab?.next, room = next ? { ...this.room, items: next.items } : this.room;
-    return { room, view: { eye: lens.eye, hide: lens.hide, seen: (p) => this.seen(p, lens), width: this.canvas.clientWidth, height: this.canvas.clientHeight } };
+    return { room, view: { open: this.open, eye: lens.eye, hide: lens.hide, seen: (p) => this.seen(p, lens), width: this.canvas.clientWidth, height: this.canvas.clientHeight } };
   }
   /** Where in the picture a point of the room is: [x, y, how far off]. */
   seen(p, { eye, dir, right, up, wide, tall, shift } = this.lens()) { const v = p.map((q, k) => q - eye[k]), on = (d) => v[0] * d[0] + v[1] * d[1] + v[2] * d[2], far = on(dir); return [(on(right) / far / wide + 1) / 2, (1 - shift - on(up) / far / tall) / 2, far]; }

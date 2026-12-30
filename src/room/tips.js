@@ -1,6 +1,6 @@
 // Advice on one thing in the room, worked out from this room: its sizes, what stands near, and the colors in use.
 // Every tip must hold a number or a name from the room. If there is nothing of that kind to say, it says nothing.
-import { BEDS, curtainOn, feet, footprint, gapBeside, horizontal, ITEMS, keepClear, overlap, rugPlace, WALK, wallLength } from './plan.js';
+import { BEDS, curtainOn, feet, footprint, gapBeside, horizontal, ITEMS, keepClear, openDrawers, overlap, rugPlace, STAND, WALK, wallLength } from './plan.js';
 import { apart, chroma, colorName, toLab } from './colors.js';
 import { choice, SLOTS, COVERS } from './style.js';
 
@@ -113,7 +113,7 @@ const PIECE = {
   nightstand({ item, bed, idea, good }) { const top = bed?.top ?? 24, d = item.h - top; (Math.abs(d) <= 4 ? good : idea)(`It’s ${inch(item.h)} tall. ${bed?.top ? `Your bed is ${inch(top)} high` : `A mattress is often about ${inch(top)} high`}, and level with it is easiest to reach${Math.abs(d) <= 4 ? '' : `. This one is ${inch(Math.abs(d))} ${d > 0 ? 'higher' : 'lower'}`}.`); },
   chest({ room, item, idea, good }) {
     const front = gapBeside(room, item, (item.turn + 2) % 4), name = low(ITEMS[item.kind].name);
-    if (['tall', 'low', 'wide'].includes(item.kind)) (front.gap < 36 ? idea : good)(`There’s ${inch(front.gap)} between it and the ${front.thing}. An open drawer and someone in front of it take about 36″.`);
+    if (['tall', 'low', 'wide'].includes(item.kind)) { const o = openDrawers(room, item); (o.left < STAND ? idea : good)(`With a drawer open, there’s ${inch(o.left)} to stand in between it and the ${o.thing}. ${STAND}″ is comfortable.`); }
     if (item.h >= 48) idea(`At ${inch(item.h)} tall and ${inch(item.d)} deep it can tip forward when drawers are open. Strap it to the wall.`);
     if (item.h < 40 && item.h > 25 && item.kind !== 'desk') good(`At ${inch(item.h)} its top is free for a lamp, and a mirror about ${inch(item.w * 0.7)} wide above it makes the room look bigger.`);
     const mate = room.items.find((i) => i !== item && i.turn === item.turn && ['tall', 'low', 'wide'].includes(i.kind)); if (mate && Math.abs(mate.h - item.h) > 6) good(`The ${low(ITEMS[mate.kind].name)} beside it is ${inch(Math.abs(mate.h - item.h))} ${mate.h > item.h ? 'taller' : 'lower'}. Something ${inch(Math.abs(mate.h - item.h))} high on the lower one, like a lamp or plant, evens them out.`);

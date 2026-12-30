@@ -318,7 +318,7 @@ test('no layout is offered where one cannot stand at an open drawer, and a layou
   const base = makeRoom({ size: { w: 170, d: 160, h: 96 }, openings: [{ kind: 'door', wall: 1, at: 110, width: 32, bottom: 0, top: 80 }], things: [], set: { ...NOW, ...LOOKS[0].set } }), tall = { ...makeItem('tall'), x: 0, y: 134, turn: 3 }, low = { ...makeItem('low'), x: 60, y: 160, turn: 2 };
   const near = [tall, low], away = [tall, { ...low, x: 110 }], stand = (now, asked) => troubles({ ...base, items: now }, asked).filter((t) => t.stand).map((t) => t.items[0]);
   for (const now of [near, away]) { assert.deepEqual(stand(now, near), [tall.id]); assert.deepEqual(stand(now, away), []); }
-  const v = judge({ ...base, items: away }, carry({ ...base, items: away }, low.id, [60, 150], 2), low.id); assert.equal(v.no, null); assert.match(v.tight.text, /to stand at an open drawer of the tall dresser/);
+  const v = judge({ ...base, items: away }, carry({ ...base, items: away }, low.id, [60, 150], 2), low.id); assert.equal(v.no, null); assert.match(v.tight.text, /With a drawer of the tall dresser open, you have \d+″ to stand in\. 15″ is comfortable/);
   for (const [w, d] of [[200, 170], [142.5, 137.3], [150, 170], [130, 150], [156, 144]]) for (const things of [['tall', 'low'], ['nightstand', 'nightstand', 'wide', 'plant'], ['tall', 'low', 'petbed', 'petbed']]) {
     const room = makeRoom({ size: { w, d, h: 96 }, openings: [{ kind: 'window', wall: 3, at: 60, width: 50, bottom: 36, top: 80 }, { kind: 'door', wall: 1, at: 95, width: 32, bottom: 0, top: 80 }], things, set: { ...NOW, ...LOOKS[0].set } }), work = findLayouts(room); let step; do step = work.next(); while (!step.done);
     for (const l of step.value.slice(1)) for (const a of l.items.filter((i) => ['tall', 'low', 'wide'].includes(i.kind))) {
@@ -361,7 +361,7 @@ test('a comfort rule bends a few inches at most, only where nothing comfortable 
   const { findLayouts, verdict } = await import('../src/room/layouts.js'); let tight = 0;
   for (let s = 1; s <= 40; s++) {
     const { room: r } = anyRoom(s + 300); if (!bedFits(r)) continue; const list = all(findLayouts(r)).slice(1);
-    for (const l of list) { const t = troubles(r, l.items), lack = t.reduce((n, q) => n + q.lack, 0); assert.ok(t.length <= 2 && lack <= 5 && t.every((q) => q.kind === 'tight' && q.lack <= 4), told({ ...r, items: l.items })); if (l.bent) { tight++; assert.match(l.note, /less than is comfortable|tight squeeze/); assert.ok(!list.some((q) => q.spot === l.spot && !q.bent), 'not next to a comfortable one'); } }
+    for (const l of list) { const t = troubles(r, l.items), lack = t.reduce((n, q) => n + q.lack, 0); assert.ok(t.length <= 2 && lack <= 5 && t.every((q) => q.kind === 'tight' && q.lack <= 4), told({ ...r, items: l.items })); if (l.bent) { tight++; assert.match(l.note, /is comfortable|tight squeeze/); assert.ok(!list.some((q) => q.spot === l.spot && !q.bent), 'not next to a comfortable one'); } }
   }
   assert.ok(tight > 0, 'some rooms need it');
   // By hand: 21 inches beside the bed will do, 18 will not.
@@ -381,7 +381,7 @@ test('any room is laid out by what stands in it: living room, dining room, entry
     const room = makeRoom({ size: { w, d, h: 96 }, openings, things, bed: null, set: LOOK }), list = all(findLayouts(room)), spots = new Set(list.map((l) => l.spot)); assert.equal(room.items.length, things.length, `${things}`); assert.ok(plans ? spots.size >= plans : spots.size === 1 && list[0].spot === null, `${things}: ${[...spots]}`); assert.ok(list.length <= 15);
     for (const l of list) { assert.deepEqual([cannot(room, l.items), brute({ ...room, items: l.items })], [[], []]); assert.ok(!troubles(room, l.items).some((t) => t.kind === 'path')); if (l.spot !== null) assert.equal(spotOf(room, l.items), l.spot); }
     for (const l of list) { const sofa = l.items.find((i) => i.kind === 'sofa'), low = l.items.find((i) => i.kind === 'coffee'); if (sofa && low) { const a = footprint(sofa), b = footprint(low), gap = Math.max(b.x0 - a.x1, a.x0 - b.x1, b.y0 - a.y1, a.y0 - b.y1); assert.ok(gap >= 13 && gap <= 19, `${gap} to the coffee table`); } }
-    assert.ok(namesOf(room, list.map((l) => l.items)).every(([a]) => a.length > 3)); const out = build({ ...room, set: LOOK }, { detail: 0.5 }); assert.ok(out);
+    assert.ok(namesOf(room, list.map((l) => l.items)).every(([a]) => a.length > 3)); const out = build({ ...room, set: LOOK }); assert.ok(out);
   }
 });
 test('one can walk from door to door, and is told when an unused door may be the only other way out', async () => {

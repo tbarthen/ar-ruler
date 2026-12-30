@@ -31,7 +31,7 @@ test('furniture is placed clear of doors, closets and other furniture', () => {
 test('a tight way past the bed is pointed out', () => {
   const r = room({ things: ['bench'] }), bed = r.items.find((i) => i.kind === 'bed'), bench = r.items.find((i) => i.kind === 'bench');
   bed.turn = 0; bed.x = 78; bed.y = 1; Object.assign(bench, { turn: 0, x: 78, y: footprint(bed).y1 + 14 });
-  assert.match(troubles(r)[0].text, /Only 14″ to walk between the bed and the bench/);
+  assert.match(troubles(r)[0].text, /There’s 14″ to walk between the bed and the bench\. 24″ is comfortable/);
 });
 test('other layouts each use another wall', () => { const l = arrange(room()); assert.ok(l.length > 1); assert.equal(new Set(l.map((o) => o.wall)).size, l.length); assert.ok(l[0].score >= l[1].score); });
 test('one more thing goes where there is room', () => {

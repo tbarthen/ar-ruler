@@ -22,7 +22,7 @@ const BEND = { each: 4, all: 5, times: 2 };
 export function verdict(room, items) {
   const t = troubles(room, items), no = t.find(cannot) ?? t.find((q) => q.kind === 'path') ?? t.find((q) => !(q.lack <= BEND.each)); if (no) return { no: no.text };
   const all = t.reduce((n, q) => n + q.lack, 0); if (t.length > BEND.times || all > BEND.all) return { no: t.sort((p, q) => q.lack - p.lack)[0].text };
-  const exit = atExit(room, items)[0]; return { bent: all, note: [...t.map((q) => (q.text.startsWith('A tight') ? q.text : `${q.text}, ${Math.max(1, Math.round(q.lack))}″ less than is comfortable`)), ...(exit ? [`The ${ITEMS[exit.kind].name.toLowerCase()} is in front of the unused door`] : [])].join('. ') };
+  const exit = atExit(room, items)[0]; return { bent: all, note: [...t.map((q) => q.text), ...(exit ? [`The ${ITEMS[exit.kind].name.toLowerCase()} is in front of the unused door`] : [])].join('. ') };
 }
 /** Whether everything the person wants to stay does. */
 export const keepsPins = (room, items) => (room.pins ?? []).every((p) => { const i = items.find((q) => q.id === p.id); return !i || (p.how === 'here' ? i.turn === p.turn && Math.hypot(i.x - p.x, i.y - p.y) < 1 : spotOf(room, [i]) === p.wall); });

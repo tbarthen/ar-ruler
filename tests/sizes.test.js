@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRoom, gapsRound, giveSize, makeRoom, startingDesign } from '../src/room/plan.js';
+import { checkRoom, gapsRound, giveSize, makeItem, makeRoom, openDrawers, troubles, startingDesign } from '../src/room/plan.js';
 import { fromLink, stamp, toLink } from '../src/room/keep.js';
 import { entered, placeSizes, say, sizesOf } from '../src/room/sizes.js';
 import { LOOKS } from '../src/room/style.js';
@@ -47,4 +47,14 @@ test('no two numbers cover each other, and nothing shows through furniture or fr
 });
 test('each stretch of free floor is said once', () => {
   const r = room(), ids = sizesOf(r).map((s) => s.id); assert.equal(new Set(ids).size, ids.length); assert.ok(gapsRound(r, r.items.find((i) => i.kind === 'bed')).length);
+});
+test('open drawers show how far they come out and what is left to the thing before them, the same as the note about it', () => {
+  const r = room(); r.openings = []; const bed = { ...r.items.find((i) => i.kind === 'bed'), x: 70, y: 0, turn: 0 }, tall = { ...makeItem('tall'), y: 60, turn: 1 }, at = (gap) => ({ ...r, items: [bed, { ...tall, x: bed.x + bed.w / 2 + gap + tall.d }] }), open = new Set([tall.id]);
+  const now = at(27), o = openDrawers(now, now.items[1]), list = sizesOf(now, open), of = (k) => list.find((s) => s.id === `${tall.id}.${k}`);
+  assert.deepEqual([o.pull, Math.round(o.left), o.thing], [15, 12, 'bed']); assert.equal(of('pull').text, '~15″'); assert.equal(of('left').text, '~12″'); assert.equal(of('left').word, 'To the bed');
+  now.size = { ...now.size, w: now.items[1].x }; assert.match(troubles(now).find((t) => t.stand).text, /you have 12″ to stand in\. 15″ is comfortable/);
+  for (const s of [of('pull'), of('left')]) for (const l of s.lines) assert.ok(Math.abs(Math.hypot(...l.a.map((v, k) => v - l.b[k])) - (s === of('pull') ? 15 : 12)) < 0.6);
+  assert.ok(sizesOf(now).some((s) => s.id.startsWith('gap.') && s.text === '~27″') && !list.some((s) => s.id.startsWith('gap.') && s.text === '~27″'), 'the same floor is not told twice');
+  const tight = at(6); assert.deepEqual([Math.round(openDrawers(tight, tight.items[1]).pull), openDrawers(tight, tight.items[1]).left], [6, 0]); assert.ok(!sizesOf(tight, open).some((s) => s.id === `${tall.id}.left`));
+  assert.equal(openDrawers(now, bed), null); assert.equal(openDrawers(now, { ...tall, d: 12, x: 130 }).full, 9, 'a shallow piece has short drawers');
 });
