@@ -17,7 +17,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs');
     assert.equal(await page.getAttribute('.note a', 'href'), 'https://shop.example/rug?a=1&b=2'); assert.match(await text('.note p'), /<b>wool<\/b>/);
     await page.fill('#note', 'https://lamps.example/one'); await click('[data-do=addNote]'); await page.waitForFunction(() => document.querySelectorAll('.note').length === 2); await shot('two');
     // Typed but not added, then closed: kept. The panel says how many there are.
-    await page.fill('#note', 'Curtain rod'); await click('[data-do=closeSheet]'); await has('#panel', 'Shopping notes (3)'); assert.equal((await notes())[0].text, 'Curtain rod');
+    await page.fill('#note', 'Curtain rod'); await click('[data-do=closeSheet]'); await has('#panel', 'Shopping notes (3)'); assert.equal((await notes())[0].text, 'Curtain rod'); await page.waitForSelector('[data-offer]'); assert.match(await text('#sheet'), /Notes saved, but only on/); await click('[data-do=closeSheet]');
     // Changed; and a change that is cancelled.
     await click('#panel [data-do=notes]'); await click('[data-note] >> nth=0'); await page.fill('#note', 'Black curtain rod'); await click('[data-do=addNote]'); await has('.note p', 'Black curtain rod');
     await click('[data-note] >> nth=0'); await page.fill('#note', 'Oops'); await click('[data-do=closeSheet]'); await page.waitForTimeout(300); assert.deepEqual((await notes()).map((i) => i.text.split('\n')[0]), ['Black curtain rod', 'https://lamps.example/one', 'Striped <b>wool</b> rug, ask about sizes']);

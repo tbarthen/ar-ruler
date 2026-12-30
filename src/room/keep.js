@@ -103,20 +103,60 @@ export async function beside(room, listFor) {
   for (const i of (room.inspo ?? []).filter((q) => q.photo)) all.push({ key: i.id, ...jpg('Inspiration', clean(ABOUT[i.of] ?? '', 'Photo')), data: await getPicture(i.id) });
   return all;
 }
-/** Saves to the Room Ideas folder on this device, laid out as in Google Drive (drive.js). It is picked once. `other`: pick another one. */
-export async function saveFolders(rooms, listFor, { quiet, other } = {}) {
+/** What is known of each room in the folder: { room id: { name, dir, print, mark } } as last written, or null if nothing was ever noted. `print` is of its file, `mark` of what is worth saving in the room. */
+const BOOK = 'room-ideas-folder', print = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const book = () => { try { return JSON.parse(localStorage.getItem(BOOK)); } catch { return null; } }, keepBook = (b) => localStorage.setItem(BOOK, JSON.stringify(b));
+/** Whether this room is saved in the folder. */
+export const inFolder = (id) => canUseFolders() && !!book()?.[id];
+/** Folders used before this was noted held every room. True if it is noted only now. */
+export const noteFolder = (ids) => { if (book()) return false; keepBook(Object.fromEntries(ids.map((id) => [id, {}]))); return true; };
+const readIn = async (dir, name) => { try { return await (await (await dir.getFileHandle(name)).getFile()).text(); } catch { return null; } }, parsed = (t) => { try { return JSON.parse(t); } catch { return null; } };
+let turn = Promise.resolve();
+/** Saves these rooms to the Room Ideas folder on this device, laid out as in Google Drive (drive.js). It is picked once. `other`: pick another one. `quiet`: ask nothing.
+    Other rooms in the folder stay as they are. A room that was changed there by another device is not written over, unless `force`: it is returned in `newer`. False if the folder can't be used without asking. */
+export function saveFolders(rooms, listFor, how = {}) { const go = () => intoFolder(rooms, listFor, how), done = turn.then(go, go); turn = done.catch(() => {}); return done; }
+async function intoFolder(rooms, listFor, { quiet, other, force }) {
   const write = async (dir, name, data) => { const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(data); await w.close(); };
   const known = other ? null : await knownFolder(); if (quiet && !known?.allowed) return false;
   const again = known && (known.allowed || (await known.dir.requestPermission({ mode: 'readwrite' })) === 'granted');
   const picked = again ? known.dir : await window.showDirectoryPicker({ mode: 'readwrite', id: 'room-ideas' }), top = picked.name === 'Room Ideas' ? picked : await picked.getDirectoryHandle('Room Ideas', { create: true });
-  await savePicture(FOLDER, top); await write(top, ALL, await backup(rooms)); const used = new Set();
+  const notes = again ? book() ?? {} : {}, newer = {}, here = await listRooms(), gone = Object.keys(notes).filter((id) => !here.some((r) => r.id === id)); for (const id of gone) delete notes[id];
+  await savePicture(FOLDER, top); let wrote = gone.length > 0;
   for (const r of rooms) {
-    const base = clean(r.name, 'Room'); let name = base; for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base} ${n}`; used.add(name.toLowerCase());
-    const dir = await top.getDirectoryHandle(name, { create: true }); await write(dir, 'Load in Room Ideas.json', await backup([r]));
+    const k = notes[r.id], mark = await print(stamp(r)), base = clean(r.name, 'Room'), taken = new Set(Object.entries(notes).filter(([id]) => id !== r.id).map(([, q]) => q.dir?.toLowerCase()));
+    let name = k?.dir && k.name === r.name ? k.dir : '', old = null;
+    for (let n = 1; !name; n++) { // a folder of its own: not one with another room in it
+      const t = n > 1 ? `${base} ${n}` : base; if (taken.has(t.toLowerCase())) continue;
+      const d = await top.getDirectoryHandle(t).catch(() => null), text = d && await readIn(d, FILE); if (!text || parsed(text)?.rooms?.[0]?.id === r.id) name = t;
+    }
+    for (const n of new Set([k?.dir, name])) if (!old && n) { const d = await top.getDirectoryHandle(n).catch(() => null), text = d && await readIn(d, FILE), there = text && parsed(text)?.rooms?.[0]; if (there?.id === r.id) old = { text, there, dir: n }; }
+    if (old && !force && (k?.print ? k.print !== await print(old.text) : (old.there.touched ?? 0) > (r.touched ?? 0))) { // somebody else wrote it
+      let same = false; try { same = stamp(checkRoom(old.there)) === stamp(r); } catch { /* it differs */ }
+      if (!same) { newer[r.id] = { folder: true, both: k?.mark !== mark, file: { modifiedTime: parsed(old.text).made }, text: old.text, dir: old.dir }; continue; }
+    }
+    if (quiet && old && old.dir === name && k?.mark === mark) continue; // nothing new
+    const dir = await top.getDirectoryHandle(name, { create: true }), text = await (await backup([r])).text(); await write(dir, FILE, text);
     for (const f of await beside(r, listFor)) if (f.data) await write(f.part ? await dir.getDirectoryHandle(f.part, { create: true }) : dir, f.name, f.data);
+    notes[r.id] = { name: r.name, dir: name, print: await print(text), mark }; wrote = true; keepBook(notes);
   }
-  return true;
+  keepBook(notes); const before = await readIn(top, ALL);
+  if (wrote || (!before && Object.keys(notes).length)) { // the file with all of them. What only another device has stays in it.
+    const mine = here.filter((r) => notes[r.id] && !newer[r.id]), all = parsed(await (await backup(mine)).text()), old = parsed(before);
+    for (const o of Array.isArray(old?.rooms) ? old.rooms : []) if (!gone.includes(o.id) && !mine.some((r) => r.id === o.id)) { all.rooms.push(o); for (const i of [o, ...(o.saved ?? []), ...(o.inspo ?? [])]) if (old.photos?.[i.id]) all.photos[i.id] = old.photos[i.id]; }
+    await write(top, ALL, JSON.stringify(all));
+  }
+  return { newer };
 }
+/** Which of these have changes that the folder doesn't. */
+export async function lacking(rooms) { const b = book() ?? {}, l = []; for (const r of rooms) if (b[r.id]?.mark !== await print(stamp(r))) l.push(r); return l; }
+/** Settles a room that is newer in the folder, with the same choices as in Google Drive. */
+export async function settleFolder(room, { text, dir }, how, listFor) {
+  if (how === 'mine') return saveFolders([room], listFor, { force: true });
+  if (how === 'both') await copyRoom(room, `${room.name.slice(0, 44)} (this device)`);
+  await restore(new File([text], FILE), [room.id]); const r = (await listRooms()).find((q) => q.id === room.id);
+  keepBook({ ...book(), [r.id]: { name: r.name, dir, print: await print(text), mark: await print(stamp(r)) } });
+}
+const FILE = 'Load in Room Ideas.json';
 const ALL = 'Backup of all rooms.txt';
 /** The file with all rooms from the folder used last time, or null. */
 export async function folderFile() {

@@ -62,7 +62,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   await click('[data-do=undo]'); await wait(300); assert.notDeepEqual(look((await rooms())[0]), begun); await home(); await click('[data-room]'); await ready(); await click('[data-tab=colors]'); await click('[data-look="look.meadow"]'); await wait(300);
 
   // Saved: a way back to it, but only inside the room.
-  await click('[data-do=save]'); await page.waitForSelector('[data-do=ideas]'); await wait(300); await shot('saved'); await home(); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i);
+  await click('[data-do=save]'); await page.waitForSelector('[data-offer]'); await click('[data-do=closeSheet]'); await page.waitForSelector('[data-do=ideas]'); await wait(300); await shot('saved'); await home(); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i);
   await click('[data-room]'); await ready(); assert.deepEqual(look((await rooms())[0]), begun); await click('[data-do=ideas]'); await wait(300); await shot('list'); await click('[data-idea]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
   await click('[data-do=ideas]'); await click('[data-do=restart]'); await wait(400); assert.deepEqual(look((await rooms())[0]), begun); await home();
 
