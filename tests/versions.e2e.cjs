@@ -1,4 +1,4 @@
-// One card for each room, always opening with its starting design. What was saved is under My versions, inside the room.
+// One card for each room, always opening with its starting design. Save changes the layout on show; only Save as new layout makes another.
 const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
 (async () => {
   const { base, browser } = await start(), errors = [], context = await browser.newContext({ viewport: { width: 412, height: 860 }, userAgent: PHONE, serviceWorkers: 'block' }), page = await context.newPage();
@@ -61,10 +61,26 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   }
   await click('[data-do=undo]'); await wait(300); assert.notDeepEqual(look((await rooms())[0]), begun); await home(); await click('[data-room]'); await ready(); await click('[data-tab=colors]'); await click('[data-look="look.meadow"]'); await wait(300);
 
-  // Saved: a way back to it, but only inside the room.
+  // Saved: the layout is from now on as it was changed. The first one is still there, inside the room.
   await click('[data-do=save]'); await page.waitForSelector('[data-offer]'); await click('[data-do=closeSheet]'); await page.waitForSelector('[data-do=ideas]'); await wait(300); await shot('saved'); await home(); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i);
-  await click('[data-room]'); await ready(); assert.deepEqual(look((await rooms())[0]), begun); await click('[data-do=ideas]'); await wait(300); await shot('list'); await click('[data-idea]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
-  await click('[data-do=ideas]'); await click('[data-do=restart]'); await wait(400); assert.deepEqual(look((await rooms())[0]), begun); await home();
+  await click('[data-room]'); await ready(); assert.deepEqual(look((await rooms())[0]), tried); await click('[data-do=ideas]'); await wait(300); await shot('list'); await click('[data-do=restart]'); await wait(400); assert.deepEqual(look((await rooms())[0]), begun);
+  await click('[data-do=ideas]'); await click('[data-idea]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
+
+  // However often it is saved, it stays one. A new one is made only when asked for: it has a name and a card of its own, and the one it came from stays.
+  const lay = async () => (await rooms())[0], cards = '#panel [data-of=layouts] [data-layout]', colors = async (n) => { await click('[data-tab=colors]'); await page.locator('[data-look]').nth(n).click(); await wait(300); }, layouts = async () => { await click('[data-tab=layouts]'); await page.waitForFunction(() => document.querySelectorAll('#panel [data-of=layouts] [data-layout]').length > 1); }, save = async () => { await click('[data-do=save]'); await wait(700); };
+  assert.equal(await count('[data-do=saveNew]'), 0, 'nothing changed'); for (const n of [2, 3]) { await colors(n); await save(); } assert.equal((await lay()).saved.length, 1); const orig = look(await lay()); assert.deepEqual((await lay()).saved[0].set, (await lay()).set);
+  await layouts(); const before = await count(cards); await colors(4); await layouts(); await shot('changed'); await click('[data-do=saveNew]'); await shot('name'); await page.fill('#newName', 'Movie night'); await click('[data-do=layoutNamed]'); await wait(900); const movie = look(await lay()); assert.deepEqual((await lay()).saved.map((i) => i.layout ?? i.name), ['Movie night', 'start']);
+  assert.equal(await count(cards), before + 1); assert.match(await page.innerText(`${cards}.on`), /^Movie night$/); await shot('new-layout'); await click(`${cards}[data-layout=start], ${cards}[data-plan]`); await wait(500); assert.deepEqual(look(await lay()), orig, 'the one it came from stayed');
+  await page.locator(cards, { hasText: 'Movie night' }).click(); await wait(500); assert.deepEqual(look(await lay()), movie); await colors(5); await save(); assert.equal((await lay()).saved.length, 2, 'a change to the new one is a change to that one'); const later = look(await lay()); assert.notDeepEqual(later, movie);
+  // Undone after it was saved, it is still that one.
+  await click('[data-do=undo]'); await wait(300); await save(); assert.equal((await lay()).saved.length, 2); assert.deepEqual(look(await lay()), movie);
+  await home(); await click('[data-room]'); await ready(); assert.deepEqual(look(await lay()), orig); await layouts(); await page.locator(cards, { hasText: 'Movie night' }).click(); await wait(500); assert.deepEqual(look(await lay()), movie, 'both are there next time');
+  // One of the app's other layouts, changed and saved, is so next time too.
+  await plansAll(); await page.locator(cards).nth(1).click(); await wait(500); const plain = look(await lay()); assert.equal(await count('[data-do=saveNew]'), 0); await colors(6); await save(); const mended = look(await lay()), key = (await lay()).layout; assert.notDeepEqual(mended, plain); assert.equal((await lay()).saved.length, 3); await home(); await click('[data-room]'); await ready(); await layouts(); const total = await count(cards); assert.equal(total, before + 1);
+  await page.locator(cards).nth(1).click(); await wait(500); assert.equal((await lay()).layout, key); assert.deepEqual(look(await lay()), mended);
+  // Renaming and deleting.
+  await click('[data-do=ideas]'); await click('[data-retitle]'); await page.fill('#newName', 'Film night'); await click('[data-do=layoutNamed]'); await wait(900); await click('dialog [data-do=closeSheet]'); await layouts(); assert.match(await page.innerText('#panel'), /Film night/); await shot('all');
+  await click('[data-do=ideas]'); await wait(300); await shot('my-layouts'); for (const left of [2, 1]) { await page.locator('[data-unsave]').first().click(); await wait(400); assert.equal((await lay()).saved.length, left); } await click('dialog [data-do=closeSheet]'); await home();
 
   // The same room made twice becomes one, and what was saved in either stays.
   await visit(first); await home(); assert.equal(await count('.room'), 2); await visit(both); let all = (await rooms()).filter((r) => r.name !== 'Sample room'); assert.deepEqual(all.map((r) => [r.id, r.name, r.saved.length]), [['roomone', 'Den', 1]]);

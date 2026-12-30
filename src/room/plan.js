@@ -605,6 +605,6 @@ export function checkRoom(r) {
   const design = (d) => ({ set: Object.fromEntries(Object.entries(d.set).filter(([k, v]) => /^\w+$/.test(k) && typeof v === 'string').map(([k, v]) => [k, v.slice(0, 48)])), ...both(d), hung: hung(d.hung) });
   if (r.base && typeof r.base.set === 'object' && r.base.set && Array.isArray(r.base.items)) room.base = design(r.base);
   const others = list(r.aka).filter((v) => typeof v === 'string').slice(0, 10); if (others.length) room.aka = others;
-  room.saved = list(r.saved).slice(0, 40).filter((s) => s && typeof s.set === 'object').map((s) => ({ id: text(s.id, newId()), name: text(s.name, 'Idea'), set: Object.fromEntries(Object.entries(s.set).filter(([, v]) => typeof v === 'string')), ...(s.items ? both(s) : {}), ...(s.hung ? { hung: hung(s.hung) } : {}) }));
+  room.saved = list(r.saved).slice(0, 40).filter((s) => s && typeof s.set === 'object').map((s) => ({ id: text(s.id, newId()), name: text(s.name, 'Idea'), set: Object.fromEntries(Object.entries(s.set).filter(([, v]) => typeof v === 'string')), ...(s.items ? both(s) : {}), ...(s.hung ? { hung: hung(s.hung) } : {}), ...(typeof s.layout === 'string' && s.layout ? { layout: s.layout.slice(0, 3000) } : {}), ...(list(s.dropped).length ? { dropped: list(s.dropped).filter((v) => typeof v === 'string').slice(0, 40) } : {}) }));
   return room;
 }

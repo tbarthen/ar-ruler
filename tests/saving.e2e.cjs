@@ -30,14 +30,14 @@ const ID = '123-abc.apps.googleusercontent.com', ME = 'someone@example.com';
     await again(); await add('Den'); await add('Loft'); await add('Attic'); await again();
 
     // ---- only in this browser: offered, declined once, and not asked again ----
-    await enter('Den'); await vary(2); await save(); await asks('Saved under My versions, but only on'); await shot('offer'); await click('[data-do=closeSheet]'); await said('only on this');
-    await vary(3); await save(); await said('Saved under My versions, only on this'); assert.equal(await page.evaluate(() => document.querySelector('#sheet').open), false);
+    await enter('Den'); await vary(2); await save(); await asks('Saved, but only on'); await shot('offer'); await click('[data-do=closeSheet]'); await said('only on this');
+    await vary(3); await save(); await said('Saved, only on this'); assert.equal(await page.evaluate(() => document.querySelector('#sheet').open), false);
 
     // ---- another room, taken to Google Drive: only that one, back in the room as it was ----
     await again(); await enter('Loft'); await vary(2); const set = await page.evaluate(async () => (await (await import('/src/room/keep.js')).listRooms())[0].set); await save(); await asks('but only on'); await click('[data-offer="drive|"]'); await said('also in Google Drive'); await page.waitForSelector('#studio:not([hidden])'); await shot('back');
     assert.equal(inDrive('Loft').saved.length, 1); assert.ok(!inDrive('Den') && !inDrive('Attic')); assert.deepEqual((await local()).find((r) => r.name === 'Loft').set, set); assert.equal(await page.evaluate(() => localStorage['room-ideas-main'] ?? 'null'), 'null');
     // From now on every save goes there, whatever kind it is.
-    await page.waitForFunction(() => document.querySelectorAll('[data-layout], [data-look]').length > 1); await vary(4); await save(); await said('Saved under My versions, also in Google Drive'); assert.equal(inDrive('Loft').saved.length, 2);
+    await page.waitForFunction(() => document.querySelectorAll('[data-layout], [data-look]').length > 1); await vary(4); await save(); await said('Saved, also in Google Drive'); assert.equal(inDrive('Loft').saved.length, 1, 'a save is no new version');
     await click('#panel [data-do=notes]'); await page.fill('#note', 'Wool rug'); await click('[data-do=closeSheet]'); await said('Notes saved, also in Google Drive'); assert.equal(inDrive('Loft').notes[0].text, 'Wool rug');
     await click('.top [data-do=share]'); await click('[data-do=rename]'); await page.fill('#newName', 'Big loft'); await click('[data-do=named]'); await said('Name saved, also in Google Drive'); assert.ok(inDrive('Big loft'));
     // A change without a save button follows by itself.
@@ -55,12 +55,12 @@ const ID = '123-abc.apps.googleusercontent.com', ME = 'someone@example.com';
 
     // ---- a folder: the room goes in, others don't, and saves follow ----
     await again(); await enter('Attic'); await vary(2); await save(); await asks('but only on'); await click('[data-offer="here|"]'); await said('also in your Room Ideas folder'); assert.deepEqual((await folder('Backup of all rooms.txt')).rooms.map((r) => r.name), ['Attic']);
-    await vary(3); await save(); await said('also in your Room Ideas folder'); assert.equal((await folder('Attic/Load in Room Ideas.json')).rooms[0].saved.length, 2); assert.equal((await folder('Backup of all rooms.txt')).rooms[0].saved.length, 2);
+    await vary(3); await save(); await said('also in your Room Ideas folder'); assert.equal((await folder('Attic/Load in Room Ideas.json')).rooms[0].saved.length, 1); assert.equal((await folder('Backup of all rooms.txt')).rooms[0].saved.length, 1);
     // Somebody else's room in it stays, and a newer copy isn't written over.
     await page.evaluate(async () => { const top = await (await navigator.storage.getDirectory()).getDirectoryHandle('Room Ideas'), edit = async (d, n, act) => { const h = await d.getFileHandle(n), j = JSON.parse(await (await h.getFile()).text()); act(j); const w = await h.createWritable(); await w.write(JSON.stringify(j)); await w.close(); };
       await edit(top, 'Backup of all rooms.txt', (j) => { j.rooms.push({ ...j.rooms[0], id: 'other1', name: 'Cabin' }); }); await edit(await top.getDirectoryHandle('Attic'), 'Load in Room Ideas.json', (j) => { j.rooms[0].name = 'Attic by the laptop'; }); });
     await vary(4); await save(); await asks('was changed in two places'); assert.match(await text('#sheet'), /The one in your folder/); assert.equal((await folder('Attic/Load in Room Ideas.json')).rooms[0].name, 'Attic by the laptop'); await click('[data-settle=mine]'); await said('Kept this one');
-    assert.equal((await folder('Attic/Load in Room Ideas.json')).rooms[0].saved.length, 3); assert.deepEqual((await folder('Backup of all rooms.txt')).rooms.map((r) => r.name).sort(), ['Attic', 'Cabin']);
+    assert.equal((await folder('Attic/Load in Room Ideas.json')).rooms[0].saved.length, 1); assert.deepEqual((await folder('Backup of all rooms.txt')).rooms.map((r) => r.name).sort(), ['Attic', 'Cabin']);
 
     // ---- Save on the first screen: each to its own place, then a choice for what is only here ----
     await page.evaluate(async () => { const k = await import('/src/room/keep.js'), r = (await k.listRooms()).find((q) => q.name === 'From the laptop'); r.name = 'Upstairs'; await k.saveRoom(r); }); await again(); await click('[data-do=saveRooms]'); await asks('are only on'); await shot('loose'); assert.ok(inDrive('Upstairs')); assert.ok(!inDrive('Den')); await click(`[data-place="drive|${ME}"]`); if (await page.getAttribute('[data-do=always]', 'aria-checked') === 'true') await click('[data-do=always]'); await click('[data-do=placeGo]'); await said('Saved to Google Drive'); assert.ok(inDrive('Den') && !inDrive('Attic'));
