@@ -177,11 +177,11 @@ dialog:focus-visible { outline: none; } dialog [data-do=addInspo] { position: st
 dialog .oops { color: #9a3412; font-weight: 600; } .primary:disabled { opacity: .6; }
 .answers { display: grid; gap: 10px; margin-top: 14px; } .answers button { display: flex; gap: 14px; align-items: center; padding: 8px; text-align: left; border-radius: 18px; } .answers svg { flex: none; width: 116px; height: 80px; border-radius: 12px; stroke: none; } .answers b { display: block; } .answers small { display: block; color: var(--soft); font-weight: 400; font-size: 14.5px; line-height: 1.35; margin-top: 2px; } .answers em { font-style: normal; font-weight: 600; }
 .busy { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 22px 0 8px; } .busy i { display: block; width: 35%; height: 100%; border-radius: 4px; background: var(--go); animation: busy 1.6s ease-in-out infinite alternate; } @keyframes busy { to { transform: translateX(186%); } }
-/* Going back from one plan's ways to all plans, and what a door is used for. */
-.strip[data-of="layouts"] .look.all { width: 92px; align-items: center; justify-content: center; text-align: center; color: var(--go); } .strip[data-of="layouts"] .look.all svg { width: 26px; height: 26px; padding: 0; flex: none; fill: none; stroke: currentColor; }
+/* The ways to set up the rest, below the cards. The row is always there, so that the cards never move when one is picked. */
+#panel .strip.ways { display: flex; flex: none; gap: 8px; align-items: center; min-height: 56px; padding-block: 6px; overflow: auto hidden; } .ways button { flex: none; min-height: 44px; padding: 8px 14px; border-radius: 999px; background: var(--card); font-size: 14px; font-weight: 600; white-space: nowrap; } .ways button.on { box-shadow: inset 0 0 0 2.5px var(--go); } .ways p { color: var(--soft); font-size: 14px; }
 .asks { display: grid; gap: 6px; } .asks b { font-weight: 600; } .asks small { color: var(--soft); font-size: 13.5px; line-height: 1.3; }
 .row:disabled { opacity: .55; }
-@media (min-width: 900px) { #panel .strip[data-of="layouts"] .look.all { width: auto; min-height: 90px; } #panel .strip[data-of="layouts"] .look.all svg { height: 26px; } }
+@media (min-width: 900px) { #panel .strip[data-of="layouts"] { flex: 0 1 auto; } #panel .strip.ways { flex-wrap: wrap; overflow: visible; } #panel .strip.ways ~ .lines { margin-top: auto; } }
 .strip + .where, .tips + .where { padding-bottom: 8px; } 
 #sheet .sits { margin-top: 14px; font-weight: 600; } #tools [data-bare] small { display: block; font-weight: 400; color: var(--soft); }
 #sheet .inphoto { margin-top: 16px; color: var(--soft); font-size: 15px; } #sheet .inphoto + .two .outline { display: flex; align-items: center; justify-content: center; gap: 8px; }
