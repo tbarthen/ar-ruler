@@ -91,6 +91,14 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   await click('[data-do=ideas]'); await click('[data-retitle]'); await page.fill('#newName', 'Film night'); await click('[data-do=layoutNamed]'); await wait(900); await click('dialog [data-do=closeSheet]'); await layouts(); assert.match(await page.innerText('#panel'), /Film night/); await shot('all');
   await click('[data-do=ideas]'); await wait(300); await shot('my-layouts'); for (const left of [2, 1]) { await page.locator('[data-unsave]').first().click(); await wait(400); assert.equal((await lay()).saved.length, left); } await click('dialog [data-do=closeSheet]'); await home();
 
+  // The one on show can be renamed and deleted from its own view, and undo brings it back.
+  await click('[data-room]'); await ready(); await colors(4); await click('[data-do=saveNew]'); await page.fill('#newName', 'Twice'); await click('[data-do=layoutNamed]'); await wait(900); await layouts(); const twice = look(await lay()), kept = (await lay()).saved.length; await shot('delete');
+  await click('.ways [data-retitle]'); await page.fill('#newName', 'Once'); await click('[data-do=layoutNamed]'); await wait(900); assert.equal(await page.evaluate(() => document.querySelector('#sheet').open), false); assert.equal(await page.innerText(`${choices}.on`), 'Once');
+  await click('.ways [data-forget]'); await wait(500); assert.equal((await lay()).saved.length, kept - 1); assert.equal((await lay()).layout, 'start'); assert.doesNotMatch(await page.innerText('#panel'), /Once/); await shot('deleted');
+  await click('[data-do=undo]'); await wait(500); assert.equal((await lay()).saved.length, kept); assert.deepEqual(look(await lay()), twice); assert.equal(await page.innerText(`${choices}.on`), 'Once'); await click('.ways [data-forget]'); await wait(500);
+  // One of the app's own goes back to how it was made.
+  assert.equal((await lay()).saved[0].layout, 'start'); await page.click('.ways [data-forget]'); await wait(500); assert.deepEqual(look(await lay()), begun); assert.equal((await lay()).saved.length, kept - 2); assert.equal(await count('.ways [data-forget]'), 0); await click('[data-do=undo]'); await wait(400); assert.equal((await lay()).saved.length, kept - 1); await home();
+
   // The same room made twice becomes one, and what was saved in either stays.
   await visit(first); await home(); assert.equal(await count('.room'), 2); await visit(both); let all = (await rooms()).filter((r) => r.name !== 'Sample room'); assert.deepEqual(all.map((r) => [r.id, r.name, r.saved.length]), [['roomone', 'Den', 1]]);
   await page.waitForSelector('[data-do=ideas]'); await home(); assert.equal(await count('.room'), 1); await visit(both); await home(); assert.equal(await count('.room'), 1); await shot('one');
