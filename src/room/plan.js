@@ -574,6 +574,8 @@ export function startingDesign(room) {
 export const CHECKED = 3;
 
 /** Anything read from a link or file: put right what can be, refuse what cannot. */
+/** How many shopping notes one room can hold. */
+export const NOTES = 200;
 export function checkRoom(r) {
   const n = (v, lo, hi, or) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : or), size = { w: n(r?.size?.w, 60, 480, 0), d: n(r?.size?.d, 60, 480, 0), h: n(r?.size?.h, 78, 168, 96) };
   if (!size.w || !size.d) throw new Error('That isn’t a room.');
@@ -596,6 +598,7 @@ export function checkRoom(r) {
   const pins = list(r.pins).slice(0, 40).filter((p) => ['here', 'wall'].includes(p?.how) && [0, 1, 2, 3, 4].includes(p.wall)).map((p) => ({ id: text(p.id, ''), how: p.how, wall: p.wall, x: n(p.x, 0, size.w, 0), y: n(p.y, 0, size.d, 0), turn: [0, 1, 2, 3].includes(p.turn) ? p.turn : 0 })); if (pins.length) room.pins = pins;
   const color = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
   room.inspo = list(r.inspo).slice(0, 30).filter((i) => i && /^(room|bedding|curtains|rug|lamps|light|art|feature|walls|wood)$/.test(i.of)).map((i) => ({ id: text(i.id, newId()), of: i.of, by: ['color', 'feel', 'both'].includes(i.by) ? i.by : 'both', photo: !!i.photo, palette: list(i.palette).filter(color).slice(0, 6), url: typeof i.url === 'string' && /^https?:\/\//i.test(i.url) ? i.url.slice(0, 1000) : '' }));
+  const notes = list(r.notes).slice(0, NOTES).filter((i) => typeof i?.text === 'string' && i.text.trim()).map((i) => ({ id: text(i.id, newId()), text: i.text.slice(0, 2000) })); if (notes.length) room.notes = notes;
   const hung = (v) => list(v).slice(0, 24).filter((h) => h && [0, 1, 2, 3].includes(h.wall) && /^[a-z]{2,8}$/.test(h.id)).map((h) => ({ wall: h.wall, at: n(h.at, 0, 480, 0), id: h.id, colors: ['match', 'quiet', 'bold'].includes(h.colors) ? h.colors : 'match' }));
   room.hung = hung(r.hung);
   const both = (d) => { const { items, aside } = checkRoom({ size, openings: [], items: d.items, aside: d.aside }); return { items, aside }; };

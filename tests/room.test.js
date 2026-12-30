@@ -193,3 +193,11 @@ test('each kind is shown once in one color, and comes in colors of its own that 
   }
   assert.equal(kindAs('curtains', 'navy', 'cornice'), 'cornice-2c3b59'); assert.equal(kindAs('curtains', 'shoji-472c22-331d16', 'rod'), 'linen');
 });
+
+test('shopping notes stay with the room, and out of links', async () => {
+  const { stamp } = await import('../src/room/keep.js'), { linksIn, wordsIn } = await import('../src/room/inspire.js'), r = room({}), before = stamp(r);
+  r.notes = []; assert.equal(stamp(r), before, 'rooms without notes are not saved anew'); r.notes = [{ id: 'n1', text: 'Rug https://shop.example/rug?a=1&b=2.' }]; assert.notEqual(stamp(r), before);
+  assert.deepEqual(checkRoom(JSON.parse(JSON.stringify(r))).notes, r.notes); assert.equal((await fromLink(await toLink(r))).room.notes, undefined);
+  assert.equal(checkRoom({ ...r, notes: [{ text: 5 }, null, { text: ' ' }] }).notes, undefined);
+  assert.deepEqual(linksIn('A https://a.example/x, and http://b.example/y'), ['https://a.example/x', 'http://b.example/y']); assert.equal(wordsIn('Blue rug\nhttps://a.example/x'), 'Blue rug'); assert.equal(wordsIn('https://a.example/x'), '');
+});

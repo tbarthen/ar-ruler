@@ -27,9 +27,9 @@ export async function saveRoom(room, loaded) {
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => [k, sorted(v[k])])) : typeof v === 'number' ? Math.round(v * 10) / 10 : v);
 const things = (r) => [...r.items, ...(r.aside ?? [])].map((i) => [i.id, i.kind, ...(i.real ? [i.w, i.d, i.h, i.top ?? 0] : []), ...(i.hand ? [i.hand.join()] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
 /** What a person did to a room and would miss. `touched` is when this last changed: not by opening it, trying a layout or color, or an update of the app. Rooms from before that was kept have no `touched`, and nothing is claimed about them. */
-const worth = (r) => JSON.stringify(sorted([r.name, r.size, ...(r.casing ? [r.casing] : []), ...(r.taped ? [r.taped.join()] : []), (r.openings ?? []).map(({ shut, ...o }) => o), [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved ?? [], things(r)]));
+const worth = (r) => JSON.stringify(sorted([r.name, r.size, ...(r.casing ? [r.casing] : []), ...(r.taped ? [r.taped.join()] : []), (r.openings ?? []).map(({ shut, ...o }) => o), [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved ?? [], things(r), ...(r.notes?.length ? [{ notes: r.notes }] : [])]));
 /** All that is worth saving again elsewhere. A room always opens with its starting design, so what is only being tried does not count. */
-export const stamp = (r) => JSON.stringify(sorted([r.name, r.size, ...(r.casing ? [r.casing] : []), ...(r.taped ? [r.taped.join()] : []), r.openings, [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved, r.base ?? null, things(r)]));
+export const stamp = (r) => JSON.stringify(sorted([r.name, r.size, ...(r.casing ? [r.casing] : []), ...(r.taped ? [r.taped.join()] : []), r.openings, [...(r.keep ?? [])].sort(), r.now ?? {}, r.inspo ?? [], r.saved, r.base ?? null, things(r), ...(r.notes?.length ? [{ notes: r.notes }] : [])]));
 /** The same room again as a room of its own, with its pictures. */
 export async function copyRoom(room, name) {
   const r = { ...structuredClone(room), id: newId(), name }, pic = async (from, to) => { const p = await getPicture(from); if (p) await savePicture(to, p); };

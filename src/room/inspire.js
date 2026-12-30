@@ -26,6 +26,9 @@ export async function together(roomPhoto, photos) {
 
 /** The first web address in some text, or ''. */
 export const findLink = (text) => /https?:\/\/[^\s<>"']+/i.exec(text ?? '')?.[0].replace(/[).,!]+$/, '').slice(0, 1000) ?? '';
+/** All web addresses in some text, and the text without them. */
+export const linksIn = (text) => (text.match(/https?:\/\/[^\s<>"']+/gi) ?? []).map((l) => l.replace(/[).,!]+$/, ''));
+export const wordsIn = (text) => linksIn(text).reduce((t, l) => t.replace(l, ' '), text).replace(/[^\S\n]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
 export const siteOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return 'A link'; } };
 
 // Android's Share menu hands things to sw.js, which leaves them here until the app has opened.
