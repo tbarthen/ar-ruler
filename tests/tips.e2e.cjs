@@ -8,7 +8,8 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
   assert.ok(await page.locator('#madeUp').isVisible(), 'the sample room says that it is one');
   const box = await page.locator('#stage, canvas').first().boundingBox(), seen = new Set();
   for (let y = 0.92; y > 0.15; y -= 0.13) for (let x = 0.08; x < 1; x += 0.21) {
-    await page.mouse.click(box.x + box.width * x, box.y + box.height * y); await page.waitForTimeout(250);
+    const at = [box.x + box.width * x, box.y + box.height * y]; if (await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#looking'), at)) continue; // that one opens a sheet, as it should
+    await page.mouse.click(...at); await page.waitForTimeout(250);
     assert.equal(await page.locator('dialog[open]').count(), 0, 'a tap opened a sheet');
     const line = page.locator('#panel [data-do=tips]'); if (await line.count()) seen.add(await line.innerText());
     if (await line.count() && /this rug/.test(await line.innerText()) && !seen.done) {

@@ -38,8 +38,11 @@ export async function copyRoom(room, name) {
 }
 export async function deleteRoom(room) {
   await run('rooms', 'readwrite', (s) => s.delete(room.id));
-  for (const id of [room.id, ...[...room.saved, ...(room.inspo ?? [])].map((i) => i.id)]) await run('pictures', 'readwrite', (s) => s.delete(id));
+  for (const id of [room.id, lookKey(room), ...[...room.saved, ...(room.inspo ?? [])].map((i) => i.id)]) await run('pictures', 'readwrite', (s) => s.delete(id));
 }
+/** Photos of the real room, to measure in: [{ file, corners, of, notes, boxes }]. They stay on this device: never in a link, a backup or Google Drive. */
+const lookKey = (room) => `look:${room.id}`;
+export const getLooks = async (room) => (await getPicture(lookKey(room))) ?? [], saveLooks = (room, list) => savePicture(lookKey(room), list);
 export const savePicture = (id, blob) => run('pictures', 'readwrite', (s) => s.put(blob, id));
 export const getPicture = (id) => run('pictures', 'readonly', (s) => s.get(id));
 export const deletePicture = (id) => run('pictures', 'readwrite', (s) => s.delete(id));

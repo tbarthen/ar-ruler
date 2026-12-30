@@ -1,5 +1,6 @@
 // Asking Claude from inside the app, with the person's own API key. There is no server of ours in between:
 // the key is kept in this browser and goes to Anthropic only. It is never part of a room, so it can't end up in a link, a backup or Google Drive.
+import { ITEMS } from './plan.js';
 import { brief, choice, LISTS, ORDER, SLOTS } from './style.js';
 
 const KEY = 'room-ideas-claude-key', API = 'https://api.anthropic.com/v1', MODEL = 'claude-opus-5-6', PRICE = { in: 4, out: 20 }; // dollars per million tokens
@@ -111,4 +112,20 @@ export async function ask({ room, photos = [], layouts = [], signal, ...about })
   let got = null; if (m.stop_reason === 'end_turn') try { got = readAnswer(JSON.parse(m.content.filter((b) => b.type === 'text').at(-1).text), layouts); } catch (e) { console.warn(e); }
   if (!got || (!got.reply && !got.ideas.length)) throw new AskError('other', 'Claude’s answer didn’t come through whole. Try again.');
   return { ...got, cents: ((m.usage?.input_tokens ?? 0) * PRICE.in + (m.usage?.output_tokens ?? 0) * PRICE.out) / 1e4 };
+}
+
+// ---- what stands in a photo of the room. Claude says what and where; how large it is, the app works out itself (sight.js). ----
+const KINDS = Object.keys(ITEMS).filter((k) => k !== 'tv');
+export const FOUND = things({ furniture: { type: 'array', items: things({ kind: { type: 'string', enum: KINDS }, left: { type: 'integer' }, top: { type: 'integer' }, right: { type: 'integer' }, bottom: { type: 'integer' } }) } });
+/** Claude's answer as [{ kind, box }] with the box from 0 to 1. What makes no sense is left out. */
+export function readFound(answer) {
+  const n = (v) => Math.max(0, Math.min(1, Number(v) / 1000));
+  return (Array.isArray(answer?.furniture) ? answer.furniture.slice(0, 16) : []).filter((f) => KINDS.includes(f?.kind)).map((f) => ({ kind: f.kind, box: [n(f.left), n(f.top), n(f.right), n(f.bottom)] })).filter(({ box: [a, b, c, d] }) => c - a > 0.02 && d - b > 0.02);
+}
+/** Asks Claude which furniture is in a photo, a Blob or canvas. */
+export async function findFurniture(photo) {
+  const long = AbortSignal.timeout(120000), list = KINDS.map((k) => `- ${k}: ${ITEMS[k].name}`).join('\n');
+  const m = await call('/messages', { signal: long, body: { model: MODEL, max_tokens: 6000, fallbacks: 'default', messages: [{ role: 'user', content: [await picture(photo), { type: 'text', text: `This is a photo of a room. List the furniture that stands in it, each piece once, as one of these kinds:\n${list}\n\nFor each piece give the box round all of it, legs included and without what lies on it, from 0 to 1000 across and down the photo. Leave out what is only seen in a mirror or picture, what is mostly hidden or cut off, and what is none of these kinds.` }] }], output_config: { effort: 'low', format: { type: 'json_schema', schema: FOUND } } } });
+  if (m.stop_reason !== 'end_turn') throw new AskError('other', 'Claude couldn’t tell this time. Tap a piece yourself.');
+  try { return readFound(JSON.parse(m.content.filter((b) => b.type === 'text').at(-1).text)); } catch { throw new AskError('other', 'Claude’s answer didn’t come through whole. Tap a piece yourself.'); }
 }
