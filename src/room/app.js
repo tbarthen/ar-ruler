@@ -552,13 +552,13 @@ function onMoved(next, v) {
 }
 
 // ---- measurements over the room, for as long as their button is lit ----
-let measuring = false, sizes = null;
+let measuring = false, sizes = null; const over = () => (sizes ??= new Sizes($('#sizes')));
 const covers = () => [...document.querySelectorAll('.top button:not([hidden]), #madeUp:not([hidden]), #modes > :not([hidden]), #studio .zoom button, #tip:not([hidden]), #bringBack, #studio:not(.away) #panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
 const covered = () => { const c = studio.canvas.getBoundingClientRect(); return covers().map((r) => ({ x0: r.left - c.left, x1: r.right - c.left, y0: r.top - c.top, y1: r.bottom - c.top })); };
 /** Draws them anew, whenever the view or the room did. */
 function drawSizes() {
   if (!measuring || !studio?.room) return; const { room: now, view } = studio.sight();
-  (sizes ??= new Sizes($('#sizes'))).draw(now, view, covered());
+  over().draw(now, view, covered());
 }
 /** The same in words, for who can't see them. */
 function tellSizes() { const all = sizesOf(room, ajar()); $('#sizes').setAttribute('aria-label', all.map((s) => `${s.name} ${s.text}`).join(', ')); return all; }
@@ -597,7 +597,7 @@ function drawers() {
   const i = piece(), open = ajar(); if (!i) return; const o = openDrawers(room, i);
   if (!open.delete(i.id)) { if (o.pull < 1) return toast(`The ${o.thing} is right in front, so the drawers can’t open`); if (moving) setMoving(false); for (const q of room.items) if (open.has(q.id) && drawersMeet(q, i)) open.delete(q.id); open.add(i.id); }
   show(); drawPanel(); tellSizes();
-  if (open.has(i.id)) { const taken = covered(); studio.turnTo(({ room: now, view }) => placeSizes(now, view, { taken }).reduce((n, s) => n + (s.id === `${i.id}.pull` || s.id === `${i.id}.left` ? (Math.abs(s.at[0] / view.width - 0.5) < 0.32 ? 1.5 : 1) : 0), 0)); }
+  if (open.has(i.id)) { settle(); /* the room as large as it stays, or the view is picked for another one */ const taken = covered(), wide = (s) => over().wide(s); studio.turnTo(({ room: now, view }) => placeSizes(now, view, { taken, wide }).reduce((n, s) => n + (s.id === `${i.id}.pull` || s.id === `${i.id}.left` ? (Math.abs(s.at[0] / view.width - 0.5) < 0.32 && s.at[1] / view.height < 0.8 ? 1.5 : 1) : 0), 0)); }
 }
 const drawerLine = () => { const i = piece(), o = i && ajar().has(i.id) && openDrawers(room, i); if (!o) return ''; const n = (v) => `~${Math.round(v)}″`; return `<p class="where" role="status">${o.pull < o.full - 0.5 ? `The drawers only come out ${n(o.pull)}. The ${o.thing} stops them.` : `The drawers come out ${n(o.pull)}. That leaves ${n(o.left)} to the ${o.thing}${i.kind === 'nightstand' ? '' : `, and ${STAND}″ is comfortable to stand in`}.`}</p>`; };
 // What can be done with a piece: one main button that stands out, and the others beside or below it.

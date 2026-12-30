@@ -59,7 +59,7 @@ export class Studio {
   }
   /** Turns to the nearest way of looking for which `good(sight)` is highest, unless this one is as good. */
   turnTo(good) {
-    const { yaw, pitch } = this, from = this.turning?.to ?? yaw, ways = Array.from({ length: 25 }, (_, n) => (n % 2 ? 1 : -1) * Math.ceil(n / 2) * Math.PI / 12).flatMap((a) => [0, -0.3, -0.55].map((p) => [a, p ? Math.min(p, pitch) : pitch])); let best = -1, to;
+    this.fit(); const { yaw, pitch } = this, from = this.turning?.to ?? yaw, ways = Array.from({ length: 25 }, (_, n) => (n % 2 ? 1 : -1) * Math.ceil(n / 2) * Math.PI / 12).flatMap((a) => [0, -0.3, -0.55].map((p) => [a, p ? Math.min(p, pitch) : pitch])); let best = -1, to;
     for (const [a, p] of ways) { this.yaw = from + a; this.pitch = p; const n = good(this.sight()); if (n > best) { best = n; to = [from + a, p]; } }
     this.yaw = yaw; this.pitch = pitch; if (to[0] === yaw && to[1] === pitch) return; this.turning = null;
     const start = performance.now(); let done = 0; const step = () => { const t = Math.min(1, (performance.now() - start) / 700), e = t * t * (3 - 2 * t); if (this.fingers.size || this.turning) return; this.turnBy((to[0] - yaw) * (e - done), (to[1] - pitch) * (e - done)); done = e; if (t < 1) requestAnimationFrame(step); }; step();

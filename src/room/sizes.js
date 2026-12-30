@@ -13,7 +13,7 @@ const LOOSE = ['lamp', 'plant'], SEAT = { sofa: 18, chair: 18 };
 const frontHeight = (i) => (i.kind === 'bed' ? i.top ?? 26 : SEAT[i.kind] ?? i.h);
 
 /**
- * Everything worth measuring in a room, what matters most first: { id, kind, name, text, word, sure, rank, lines }. `word` goes before `text` where there is room. With `beside` the number may stand next to a line too short to carry it. `kind` is 'room', 'thing'
+ * Everything worth measuring in a room, what matters most first: { id, kind, name, text, word, sure, rank, lines }. `word` goes before `text` where there is room. With `beside` the number may stand next to its line. Those come first, and only the view decides where they go, so that a view can be picked for them. `kind` is 'room', 'thing'
  * or 'space'. Each of `lines` is a place where it could be shown: { a, b, wall, item }, with `wall` the wall it is on, if any.
  * `open`: the ids of the pieces whose drawers are out. The floor before those is told as what the drawers take and what is left.
  */
@@ -50,8 +50,8 @@ export function sizesOf(room, open = new Set()) {
   for (const i of room.items) {
     const o = open.has(i.id) && openDrawers(room, i); if (!o || o.pull < 1) continue; const front = (i.turn + 2) % 4, z = drawerRows(i)[0].z1 + 0.4, across = horizontal(i.turn) ? 0 : 1, name = ITEMS[i.kind].name;
     const edge = (s, h) => { const p = [[...o.a, h], [...o.b, h]]; for (const q of p) q[across] = (across ? i.y : i.x) + s * (i.w / 2 + 0.7); return { a: p[0], b: p[1] }; }, level = Math.max(26, ...room.items.filter((q) => ITEMS[q.kind].name.toLowerCase() === o.thing).map(frontHeight)) + 0.6;
-    add(`${i.id}.pull`, 'thing', 0.4, `${name}, open drawer`, o.pull, false, [edge(1, z), edge(-1, z), edge(1, 0.6), edge(-1, 0.6)], { word: 'Drawer', beside: true });
-    add(`${i.id}.left`, 'space', 0.3, `Open drawer to the ${o.thing}`, o.left, false, [0.6, z, Math.min(level, 40)].map((h) => ({ a: [...o.b, h], b: [...o.c, h] })), { word: `To the ${o.thing}`, beside: true });
+    add(`${i.id}.pull`, 'thing', -2, `${name}, open drawer`, o.pull, false, [edge(1, z), edge(-1, z), edge(1, 0.6), edge(-1, 0.6)], { word: 'Drawer', beside: true });
+    add(`${i.id}.left`, 'space', -3, `Open drawer to the ${o.thing}`, o.left, false, [0.6, z, Math.min(level, 40)].map((h) => ({ a: [...o.b, h], b: [...o.c, h] })), { word: `To the ${o.thing}`, beside: true });
     for (const g of gapsRound(room, i)) if (g.side === front) told.add([i.id, g.to ?? `wall${g.side}`].sort().join('.'));
   }
   for (const i of room.items) if (!LOOSE.includes(i.kind) && !['tv', 'nightstand', 'petbed'].includes(i.kind)) gapsRound(room, i).forEach((g, n) => {
@@ -90,7 +90,7 @@ export function placeSizes(room, view, { taken = [], before = [], wide = (s) => 
   const shows = (p) => { const [x, y, far] = seen(p); return far > 5 && x > 0.005 && x < 0.995 && y > 0.005 && y < 0.995 && !boxes.some((b) => hits(b, eye, p)) ? [x * width, y * height] : null; };
   const list = sizesOf(room, open).map((s) => ({ ...s, rank: s.rank - (was.has(s.id) ? 0.6 : 0) })).sort((a, b) => a.rank - b.rank);
   for (const s of list) {
-    const old = was.get(s.id), texts = (s.word ? [`${s.word} ${s.text}`, s.text] : [s.text]).map((text) => ({ text, w: wide(text) + 16 })), runs = [];
+    const old = s.beside ? null : was.get(s.id), texts = (s.word ? [`${s.word} ${s.text}`, s.text] : [s.text]).map((text) => ({ text, w: wide(text) + 16 })), runs = [];
     s.lines.forEach((l, n) => {
       if ((l.wall !== undefined && !inside[l.wall]) || gone.has(l.item)) return;
       let run = null, long = null;
@@ -99,12 +99,13 @@ export function placeSizes(room, view, { taken = [], before = [], wide = (s) => 
     });
     runs.sort((a, b) => b.score - a.score);
     place: for (const { text, w } of texts) for (const l of runs) {
-      const fits = l.dx >= w + 8 || l.dy >= HIGH + 12; if (!fits && (!s.beside || Math.hypot(l.dx, l.dy) < 12)) continue; // the line has to show beside its number
+      const fits = l.dx >= w + 8 || l.dy >= HIGH + 12; if (!fits && !s.beside || (s.beside && Math.hypot(l.dx, l.dy) < 9)) continue; // the line has to show beside its number
       const long = Math.hypot(l.dx, l.dy), ux = (l.q[1] - l.p[1]) / long, uy = (l.p[0] - l.q[0]) / long, away = Math.abs(ux) * w / 2 + Math.abs(uy) * HIGH / 2 + 5; // across the line, clear of it
-      for (const [t, off] of fits ? [...(old?.n === l.n && !old.off ? [old.t] : []), 0.5, 0.36, 0.64, 0.22, 0.78].map((v) => [v, 0]) : [...(old?.n === l.n && old.off ? [Math.sign(old.off)] : []), 1, -1].map((v) => [0.5, v * away])) {
+      const on = fits ? [...(old?.n === l.n ? [old.t] : []), 0.5, 0.36, 0.64, 0.22, 0.78].map((v) => [v, 0]) : [], by = s.beside ? [0.5, 0, 1].flatMap((v) => [[v, away], [v, -away]]) : [];
+      for (const [t, off] of [...on, ...by]) {
         const x = l.p[0] + (l.q[0] - l.p[0]) * t + ux * off, y = l.p[1] + (l.q[1] - l.p[1]) * t + uy * off, box = { x0: x - w / 2 - 3, x1: x + w / 2 + 3, y0: y - HIGH / 2 - 3, y1: y + HIGH / 2 + 3 };
         if (box.x0 < 2 || box.x1 > width - 2 || box.y0 < 2 || box.y1 > height - 2 || full.some((b) => !apart(b, box))) continue;
-        full.push(box); out.push({ id: s.id, kind: s.kind, text, name: s.name, sure: s.sure, at: [x, y], w, h: HIGH, from: l.p, to: l.q, ends: [l.k0 === 0, l.k1 === STEPS], n: l.n, t, off }); break place;
+        full.push(box); out.push({ id: s.id, kind: s.kind, text, name: s.name, sure: s.sure, at: [x, y], w, h: HIGH, from: l.p, to: l.q, ends: [l.k0 === 0, l.k1 === STEPS], n: l.n, t }); break place;
       }
     }
   }
@@ -115,6 +116,7 @@ const FONT = '700 14px system-ui, sans-serif', INK = { room: ['#ffc46b', '#1c171
 /** Draws the measurements on a canvas of their own, which lies over the room. */
 export class Sizes {
   constructor(canvas) { this.canvas = canvas; this.pen = canvas.getContext('2d'); this.shown = []; }
+  wide(s) { this.pen.font = FONT; return this.pen.measureText(s).width; }
   clear() { this.shown = []; this.pen.setTransform(1, 0, 0, 1, 0, 0); this.pen.clearRect(0, 0, this.canvas.width, this.canvas.height); }
   draw(room, view, taken) {
     const { canvas: c, pen } = this, { width, height } = view, k = Math.min(devicePixelRatio || 1, 3), W = Math.round(width * k), H = Math.round(height * k); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
