@@ -41,3 +41,6 @@
 .in-room .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .in-room .ip-foot > button svg { width: 22px; height: 22px; vertical-align: -5px; margin-right: 8px; }
 .in-room .ip-steps { display: flex; justify-content: center; gap: 8px; } .in-room .ip-steps i { width: 9px; height: 9px; border-radius: 50%; background: #fff4; } .in-room .ip-steps .on { background: #ffdb40; } .in-room .ip-steps .past { background: #8fe3a6; }
 .in-room .ip-foot { max-height: 52dvh; overflow: auto; }
+/* An image of the person's own for the room (src/room/own.js). */
+.in-own .ip-kinds { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; } .in-own .ip-usual { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 3px 16px; } .in-own .ip-usual button { flex: none; } .in-own .ip-usual [aria-pressed="true"] { background: #f2f2ee; color: #17181c; }
+.in-own .ip-size input { width: 116px; text-align: center; } .in-own .ip-oops { text-align: center; } .in-own .ip-oops.ip-fine { color: #a9e6ba; } .in-own .ip-oops.ip-but { color: #ffdf9a; }

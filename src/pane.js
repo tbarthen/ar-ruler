@@ -60,8 +60,8 @@ export class Pane {
     const p = this.owner.marks().map((q) => this.at(q)), c = p.length ? middleOf(p) : [0, 0], w = area.clientWidth, h = area.clientHeight;
     p.forEach((q, i) => {
       const d = [q[0] - c[0], q[1] - c[1]], l = Math.hypot(...d) || 1, away = p.length === 4 ? [[-0.7, -0.7], [0.7, -0.7], [0.7, 0.7], [-0.7, 0.7]][i] : l > 1 ? d.map((v) => v / l) : [i ? 1 : -1, 0]; // corners keep their side, so their grips never meet
-      // Straight outwards, or as near to it as stays in view and clear of the zoom buttons.
-      const spots = [0, 45, -45, 90, -90, 135, -135, 180].map((a) => { const s = Math.sin(a * Math.PI / 180), o = Math.cos(a * Math.PI / 180); return [q[0] + (away[0] * o - away[1] * s) * OUT, q[1] + (away[0] * s + away[1] * o) * OUT]; });
+      // Straight outwards, or as near to it as stays in view and clear of the zoom buttons, farther out if nothing nearer is free.
+      const spots = [1, 2.2].flatMap((far) => [0, 45, -45, 90, -90, 135, -135, 180].map((a) => { const s = Math.sin(a * Math.PI / 180), o = Math.cos(a * Math.PI / 180); return [q[0] + (away[0] * o - away[1] * s) * OUT * far, q[1] + (away[0] * s + away[1] * o) * OUT * far]; }));
       const g = spots.find(([x, y]) => x > 24 && y > 24 && x < w - 24 && y < h - 24 && !(x > w - 90 && y > h - 146)) ?? spots[0];
       grips[i].style.left = `${g[0]}px`; grips[i].style.top = `${g[1]}px`; grips[i].spot = g;
     });

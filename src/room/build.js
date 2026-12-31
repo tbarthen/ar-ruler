@@ -6,6 +6,8 @@ import { hanging, lookArt } from './wallart.js';
 import { inksFrom } from './colors.js';
 import { onWall, drawerRows, openDrawers, trimOf, wallLength, coverOn, coverSpan, curtainOn, oneByOne, daylight, horizontal, mainOf, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
+import { mineOf } from './mine.js';
+import { atSize } from './images.js';
 
 const O = Object.fromEntries(Object.entries(SLOTS).map(([k, v]) => [k, v.object]));
 export const ITEM = 20; // furniture item i is tagged ITEM + i
@@ -53,12 +55,17 @@ function layPictures(high) { // the sheet's height is set beforehand, as it says
     const e = { key: `${kind},${inks.join()},${w},${h},${seed}`, kind, inks, w, h, seed, x: x + RIM, y: y + RIM }; x += w + RIM * 2; tall = Math.max(tall, h + RIM * 2); list.used = Math.max(list.used, y + tall); list.push(e);
     return (u, v) => [(e.x + u * w) / WIDE, 1 - (e.y + (1 - v) * h) / list.high];
   };
-  return [list, picture];
+  /** The same for an image of the person's own, already at the size it is drawn in. */
+  const place = (image, key, w, h) => { const at = picture('mine', [key], w, h); Object.assign(list.at(-1), { image }); return at; };
+  return [list, picture, place];
 }
+/** How long the longer side of each of `n` images of the person's own is on the sheet, in dots: all of them in at most half of it. */
+const longest = (n) => (n < 2 ? 1400 : Math.floor(WIDE / ([2, 3, 4].find((k) => n <= k * k) ?? 5)) - 2 * RIM);
 function hangAll(list) {
   return once('art', list.map((e) => `${e.x},${e.y},${e.key}`).join(';'), () => {
     const sheet = new OffscreenCanvas(WIDE, list.high), c = sheet.getContext('2d');
     for (const e of list) {
+      if (e.image) { if (!e.key.includes('-shape')) c.drawImage(e.image, e.x - RIM, e.y - RIM, e.w + 2 * RIM, e.h + 2 * RIM); c.clearRect(e.x, e.y, e.w, e.h); c.drawImage(e.image, e.x, e.y); continue; }
       if (!drawn.has(e.key)) { if (drawn.size > 40) drawn.clear(); drawn.set(e.key, drawArt(e.kind, e.inks.map(rgb), e.w, e.h, e.seed)); }
       const p = drawn.get(e.key); c.drawImage(p, e.x - RIM, e.y - RIM, e.w + 2 * RIM, e.h + 2 * RIM); c.drawImage(p, e.x, e.y);
     }
@@ -69,12 +76,14 @@ const INKS = ARTS.find((a) => a.id === 'sunset').inks;
 
 /** `open`: the ids of the pieces whose drawers are out. */
 export function build(room, open = new Set()) {
-  const up = hanging(room), [pictures, picture] = layPictures(up.length ? 2048 : 640), fine = up.reduce((t, o) => t + o.idea.pieces.length, 0) > 12 ? 9 : 14; // `fine`: dots for an inch of picture
+  const up = hanging(room), own = [...new Set([mineOf(room.set.rug), ...room.openings.filter((o) => coverSpan(room, o)).map((o) => mineOf(coverOn(room, o))), ...up.flatMap((o) => o.idea.pieces.map((p) => mineOf(p.own)))].filter(Boolean))].slice(0, 25), [pictures, picture, place] = layPictures(own.length ? 4096 : up.length ? 2048 : 640), fine = up.reduce((t, o) => t + o.idea.pieces.length, 0) > 12 ? 9 : 14; // `fine`: dots for an inch of picture
   const s = new Shapes(), { w: W, d: D, h: H } = room.size, day = !!room.day && daylight(room);
   const pick = Object.fromEntries(Object.keys(SLOTS).map((k) => [k, choice(k, room.set[k])]));
   const materials = [], names = new Map();
   /** The number of a material, made the first time it is asked for. */
   const mat = (name, spec) => { if (!names.has(name)) { names.set(name, materials.length); materials.push(spec()); } return names.get(name); };
+  const sheet = new Map(); // image of the person's own → where it is on the sheet, and how many dots an inch of it has
+  for (const m of own) { const k = longest(own.length) / Math.max(m.w, m.h), w = Math.max(8, Math.round(m.w * k)), h = Math.max(8, Math.round(m.h * k)), image = atSize(m.image, w, h, m.shape); if (image) sheet.set(m.ref, { at: place(image, `${m.image}${m.shape ? '-shape' : ''}`, w, h), dense: k }); }
   const lamps = [], wallColour = rgb(pick.walls.c), trimColour = pick.trim.match ? times(wallColour, 1.08) : rgb('#eee8dc');
   const wood = pick.wood, floor = pick.floor;
 
@@ -98,6 +107,8 @@ export function build(room, open = new Set()) {
     stem: () => mat('stem', () => ({ colour: rgb('#8a6b48'), rough: 0.9 })),
     leaf: () => mat('leaf', () => ({ colour: rgb('#5d7347'), pattern: 'leaf', scale: 6, rough: 0.55, sheen: 0.2 })),
     art: () => mat('art', () => ({ colour: rgb('#b9a68c'), flags: FLAG.art, rough: 0.7 })),
+    /** An image of the person's own as it lies or hangs, with threads that catch the light if it is `cloth`; its plain color where the image isn't on this device. */
+    mine: (m, cloth, rug) => { const i = sheet.get(m.ref), weave = rug ? { ...WEAVE, size: 13, tilt: 0.9, stain: 0.3 } : { ...WOVEN, tilt: 0.8, stain: 0.25 }; return mat(`mine${m.ref}${cloth}`, () => ({ colour: rgb(m.c), ...(cloth ? { ...weave, ...(i ? { size: weave.size * i.dense } : {}), rough: 0.97, sheen: i ? 0.12 : 0.3 } : { rough: 0.7 }), ...(i ? { flags: FLAG.art | (m.shape ? FLAG.shape : 0) } : {}) })); },
     frame: () => mat('frame', () => ({ colour: rgb('#9a6d42'), second: rgb('#7d5431'), ...WOOD, rough: 0.5 })),
     mount: () => mat('mount', () => ({ colour: rgb('#f3eee3'), rough: 0.9 })),
     basket: () => mat('basket', () => ({ colour: rgb('#b08a55'), pattern: 'weave', scale: 9, rough: 0.9, bump: 0.12 })),
@@ -199,7 +210,11 @@ export function build(room, open = new Set()) {
 
   // ---- a covering of its own, for one window or one door that is never used ----
   const OFF = 3.6; // clear of the trim and a door knob
-  function coverOne(o, { kind, c, c2, c3, fabric }, { from, to, lo, hi }, sunny, { k, hang, lit }) {
+  /** A cloth of the person's own on a wall, with a slight wave in it so that light plays over it. `at(u, v)`: a place on it, u from the left as one looks at it. */
+  function drapery(m, at, side) {
+    const i = sheet.get(m.ref); s.as({ casts: !(i && m.shape) }, () => s.grid(Math.max(8, Math.round(m.w / 3)), 10, (u, v) => ({ p: at(u, v, Math.sin(u * m.w / 7.5 + 1) * Math.sin(u * m.w / 17) * (0.35 + 0.65 * (1 - v))), ...(i ? { uv: i.at(u, v) } : {}) }), M.mine(m, true), { side, su: m.w, sv: m.h }));
+  }
+  function coverOne(o, { kind, c, c2, c3, fabric, mine }, { from, to, lo, hi }, sunny, { k, hang, lit }) {
     const cloth = (h) => mat(`own${h}${fabric}`, () => (fabric === 'velvet' ? { colour: rgb(h), ...VELVET, rough: 0.9, sheen: 1.1 } : { colour: rgb(h), ...LINEN, tilt: 1.3, rough: 0.95, sheen: 0.25 })), timber = (a, b) => mat(`frame${a}`, () => ({ colour: rgb(a), second: rgb(b), ...WOOD, rough: 0.5 }));
     const pole = (z, r, m) => { const p = onWall(room, k, from - 0.4, 4), q = onWall(room, k, to + 0.4, 4); s.tube([[...p, z], [...q, z]], r, m, { n: 10 }); for (const e of [p, q]) s.ball(...e, z, r * 1.8, m, { n: 12 }); }, wide = to - from;
     if (kind.id === 'drapes') {
@@ -218,6 +233,8 @@ export function build(room, open = new Set()) {
         wallBox(k, p, q, OFF, OFF + 0.25, lo, top, paper); for (const [e, g] of [[p, a], [b, q]]) wallBox(k, e, g, OFF, OFF + 1.1, lo, top, m, { grain: 2, r: 0.12 }); for (const [e, g] of [[lo, lo + 2.4], [top - 2, top]]) wallBox(k, a, b, OFF, OFF + 1.1, e, g, m, { r: 0.12 });
         wallBox(k, x - 0.25, x + 0.25, OFF, OFF + 0.65, lo + 2.4, top - 2, m, { grain: 2, detail: 0.6 }); for (let i = 1; i < rows; i++) { const z = lo + 2.4 + (top - lo - 4.4) * i / rows; wallBox(k, a, b, OFF, OFF + 0.6, z - 0.25, z + 0.25, m, { detail: 0.6 }); }
       } });
+    } else if (mine) { // cut out along its own edge it comes with the rod it had in the photo, if any
+      if (!mine.shape) pole(hi, 0.6, M.wood()); drapery(mine, (u, v, wave) => { const [x, y] = onWall(room, k, k < 2 ? to - wide * u : from + wide * u, OFF + 0.8 + wave * 0.35); return [x, y, lo + (hi - lo) * v]; }, 1);
     } else if (kind.id === 'weave') {
       const woven = (h) => mat(`woven${h}`, () => ({ colour: rgb(h), pattern: 'weave', scale: 7, rough: 0.96, bump: 0.18 })), low = lo + 7, high = hi - 0.6, H2 = high - low; pole(hi, 0.6, M.wood());
       for (const [a, b, h] of [[0, 0.08, c2], [0.08, 0.1, c], [0.1, 0.12, c3], [0.12, 0.26, c], [0.26, 0.272, c2], [0.272, 0.298, c], [0.298, 0.31, c2], [0.31, 0.49, c], [0.49, 0.53, c3], [0.53, 0.545, c], [0.545, 0.595, c2], [0.595, 0.61, c], [0.61, 0.65, c3], [0.65, 0.8, c], [0.8, 0.812, c2], [0.812, 0.838, c], [0.838, 0.85, c2], [0.85, 0.92, c], [0.92, 0.94, c3], [0.94, 1, c]]) wallBox(k, from, to, OFF, OFF + 0.4, low + H2 * a, low + H2 * b, woven(h), { detail: 0.8 });
@@ -466,8 +483,18 @@ export function build(room, open = new Set()) {
   });
 
   // ---- rug ----
-  if (!pick.rug.none) {
-    const p = pick.rug, f = mainOf(room.items);
+  const goesWith = mainOf(room.items);
+  if (pick.rug.mine) {
+    const m = pick.rug.mine, i = sheet.get(m.ref), r = rugPlace(room), { w, y0, y1, turned, along: c } = r, [x, y] = onWall(room, r.turn ?? 0, c, 0);
+    // The top of the image is towards the wall behind the bed, or its left side if the rug is turned.
+    const lie = (z, of) => s.quad([w / 2, y1, z], [-w, 0, 0], [0, y0 - y1, 0], of, { ...(i ? { uv: (u, v) => (turned ? i.at(v, 1 - u) : i.at(u, v)) } : {}) });
+    if (r.fits) s.as({ object: O.rug, group: goes(goesWith), finer: 1.2 }, () => s.at(x, y, (r.turn ?? 0) * 90, () => {
+      if (i && m.shape) s.as({ casts: false }, () => { for (const z of [0.14, 0.3, 0.46]) lie(z, M.mine(m, true, true)); });
+      else { const side = mat(`side${m.c}`, () => ({ colour: rgb(m.c), ...WEAVE, rough: 0.98, sheen: 0.2 })); s.box(-w / 2, w / 2, y0, y1, 0, 0.42, side, { r: 0.2, skip: '-z', light: false }); s.as({ casts: false }, () => lie(0.47, M.mine(m, true, true))); }
+      s.block(-w / 2, w / 2, y0, y1, 0, 0.4, M.mine(m, true, true));
+    }));
+  } else if (!pick.rug.none) {
+    const p = pick.rug, f = goesWith;
     const m = mat('rug', () => ({ colour: rgb(p.c), ...(p.pattern === 'weave' ? { ...WEAVE, size: 16, tilt: 1.6 } : p.pattern ? { pattern: p.pattern, scale: 20, bump: 0.32 } : PILE), rough: 0.98, sheen: 0.3 }));
     const { w, y0, y1, along: c } = rugPlace(room);
     /** Tufts standing above a pile: thin layers, each with only what reaches that high. */
@@ -538,6 +565,14 @@ export function build(room, open = new Set()) {
   for (const [k, { place, idea, scheme }] of up.entries()) for (const [n, p] of idea.pieces.entries()) s.as({ object: O.art, group: HUNG + k }, () => s.at(...onWall(room, place.wall, p.at, front(place.wall)), place.wall * 90, () => {
     const a = p.w / 2, b = p.h / 2, z = p.z, c = scheme.colors, border = (g, off, m) => { for (const [x0, x1, z0, z1] of [[-a, -a + g, z - b, z + b], [a - g, a, z - b, z + b], [-a + g, a - g, z - b, z - b + g], [-a + g, a - g, z + b - g, z + b]]) strip(x0, x1, off, off + 1.4, z0, z1, m, { r: 0.15 }); };
     if (p.ledge) { strip(-a, a, 0, 4, z - 0.8, z, M.wood(), { r: 0.15 }); strip(-a, a, 3.6, 4, z, z + 0.8, M.wood(), { r: 0.1 }); s.block(-a, a, 0, 4, z - 0.8, z, M.wood()); return; }
+    const m = mineOf(p.own), shown = m && sheet.get(m.ref);
+    if (idea.kind === 'own') {
+      const w = m.w / 2, h = m.h / 2, face = (off) => s.quad([w, off, z - h], [-m.w, 0, 0], [0, 0, m.h], M.mine(m, false), { detail: 0.8, ...(shown ? { uv: shown.at } : {}) });
+      if (m.cloth) { if (!m.shape) s.tube([[-w - 0.8, 1.1, z + h], [w + 0.8, 1.1, z + h]], 0.5, M.wood(), { n: 10, detail: 0.3 }); drapery(m, (u, v, wave) => [w - m.w * u, 0.75 + wave * 0.3, z - h + m.h * v], 1); }
+      else if (m.framed) { face(0.7); border(0.95, 0, M.frame()); } else if (shown && m.shape) s.as({ casts: false }, () => face(0.6));
+      else { s.box(-w, w, 0, 1.1, z - h, z + h, mat(`side${m.c}`, () => ({ colour: rgb(m.c), rough: 0.9 })), { skip: '-y', light: false, detail: 0.6 }); face(1.14); }
+      return;
+    }
     if (idea.kind === 'mirror') {
       // The first mirror in a room shows it truly. A second one shows the room as seen from its middle.
       const w = place.wall; if (!mirror) { const [ix, iy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][w], [px, py] = onWall(room, w, p.at, 1); mirror = Object.assign([ix, iy, 0, -(ix * px + iy * py)], { wall: w }); }
@@ -556,6 +591,7 @@ export function build(room, open = new Set()) {
       strip(-1.6, 1.6, 0, 0.7, z - 5.5, z + 0.5, M.brass(), { r: 0.3 }); s.tube([[0, 0.6, z - 3.5], [0, 3, z - 4.4], [0, 4.6, z - 3.4], [0, 4.6, z - 0.5]], 0.28, M.brass(), { n: 8, detail: 0.3 }); shade(0, 4.6, z - 0.6, 3.4, 2.4, 6.2); glowAt(0, 4.6, z + 2.4, 620, 1.6);
     } else { // a framed picture, with a pale border round it if it is large enough to have one
       const lean = p.lean ? 1.2 : 0, off = lean + 0.6, g = p.h > 18 || p.w > 18 ? 0.95 : 0.7, edge = p.lean || Math.min(p.w, p.h) < 14 ? 1.4 : Math.min(3.2, p.w * 0.09), iw = p.w - 2 * (g + edge), ih = p.h - 2 * (g + edge), kind = scheme.id === 'quiet' ? 'mist' : idea.id === 'one' && p.w > p.h ? (scheme.id === 'bold' ? 'shapes' : 'hills') : idea.id === 'gallery' && p.w > p.h ? 'hills' : ['grid', 'gallery'].includes(idea.id) || p.lean ? ['shapes', 'botanical', 'hills'][n % 3] : scheme.id === 'bold' || p.w < 15 ? 'shapes' : 'botanical';
+      if (shown) { const k = Math.min(iw / m.w, ih / m.h), w = m.w * k, h = m.h * k; s.quad([a - g, off, z - b + g], [-(p.w - 2 * g), 0, 0], [0, 0, p.h - 2 * g], M.mount(), { detail: 0.4 }); s.quad([w / 2, off + 0.08, z - h / 2], [-w, 0, 0], [0, 0, h], M.mine(m, false), { uv: shown.at, detail: 0.6 }); border(g, lean, M.frame()); return; } // all of it shows, with the pale border taking up the rest
       const uv = picture(kind, inksFrom(c, INKS), Math.round(iw * fine), Math.round(ih * fine), 8 + n);
       s.quad([a - g, off, z - b + g], [-(p.w - 2 * g), 0, 0], [0, 0, p.h - 2 * g], M.mount(), { detail: 0.4 }); s.quad([iw / 2, off + 0.08, z - ih / 2], [-iw, 0, 0], [0, 0, ih], M.art(), { uv, detail: 0.6 }); border(g, lean, M.frame());
     }
@@ -580,6 +616,6 @@ export function build(room, open = new Set()) {
   // How bright glowing shades look, next to the room they light.
   const total = lamps.reduce((t, l) => t + l.flux[1], 0), area = 2 * (W * D + W * H + D * H), usual = total * 4 * Math.PI / area * 2.2, dim = pick.trim.match || PAINTS.findIndex((p) => p.id === pick.walls.id) > 13;
   for (const m of materials) if (m.glow) m.glow *= usual * (day ? 1 : 7);
-  if (materials.length > 64) materials.length = 64;
+  if (materials.length > 128) materials.length = 128;
   return { shape: s.pack(build.mapSize ?? 1536), materials, lamps, size: [W, D, H], mirror, sky, paper, art, sheet: pictures, key: day ? 0.6 : dim ? 0.62 : 0.56 };
 }

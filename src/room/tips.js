@@ -18,7 +18,11 @@ function echoes(p, hex, not) {
 const ABOUT = {
   rug({ room, p, bed, idea, good }) {
     const r = rugPlace(room), rug = p.rug, floor = p.floor;
-    if (bed && !rug.round) {
+    if (rug.mine && !r.fits) { idea(`At ${r.name} it’s larger than this floor, so it isn’t shown. Tap Change its size and check it.`); return; }
+    if (rug.mine) {
+      const side = bed && (r.w - bed.w) / 2, end = bed && r.y1 - r.foot; if (bed) (side >= 18 || end >= 18 ? good : idea)(side > 1 ? `At ${r.name}, about ${inch(side)} shows on each side of the bed${end > 3 ? ` and ${inch(end)} past the foot` : ''}.` : `At ${r.name} it’s narrower than the bed, so it only shows ${end > 3 ? `${inch(end)} past the foot` : 'a little'}.`);
+      if (r.under.length) idea(`Its far end lies under the ${and([...new Set(r.under)].map((k) => low(ITEMS[k].name)))}. That’s fine for a flat rug. A thick one makes furniture lean.`);
+    } else if (bed && !rug.round) {
       const side = (r.w - bed.w) / 2, end = r.y1 - r.foot;
       (r.fits ? good : idea)(`A ${r.name} rug fits here, with its long side across the bed. About ${inch(side)} shows on each side${end > 3 ? ` and ${inch(end)} past the foot` : ''}, so you step out onto it.${r.next ? ` The next size, ${r.next.name}, would ${r.next.why}.` : ''}`);
       good(`Start it ${inch(r.y0)} from the wall behind the bed, so the nightstands stand flat on the floor.`);
@@ -27,6 +31,7 @@ const ABOUT = {
     const pets = room.items.filter((i) => i.kind === 'petbed').length, thick = rug.pattern === 'boucle' || rug.pattern === 'weave';
     if (pets && thick) idea(`With ${pets > 1 ? 'pets' : 'a pet'} in the room, ${rug.pattern === 'weave' ? 'woven jute stains and claws catch in it' : 'a thick, looped rug holds hair'}. A low, plain pile cleans up more easily.`, { rug: 'cream' });
     const edge = rug.edge && echoes(p, rug.edge, 'rug'), main = echoes(p, rug.c, 'rug'), accent = [p.bedding.c, p.bedding.front].find((c) => chroma(toLab(c)) > 0.035 && !alike(c, rug.c));
+    if (rug.mine) { if (main.length) good(`Its main color, ${low(colorName(rug.c))}, comes back in ${and(main.slice(0, 2))}.`); return; }
     if (alike(rug.c, floor.c, 0.09)) idea(`It’s close in color to your ${low(floor.name)} floor, so its edges get lost. A lighter one would frame the bed.`, { rug: L(floor.c) > 0.7 ? 'navy' : 'cream' });
     else good(`${colorName(rug.c)} stands out from your ${low(floor.name)} floor, so it frames the bed.`);
     if (edge?.length) good(`Its ${low(colorName(rug.edge))} edge picks up ${and(edge.slice(0, 2))}. That’s what ties it in.`);

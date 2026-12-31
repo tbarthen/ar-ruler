@@ -2,6 +2,7 @@
 import { choice, ownCover, ownWords } from './style.js';
 import { colorName } from './colors.js';
 import { hanging, named, overBed } from './wallart.js';
+import { mineOf } from './mine.js';
 import { BEDS, coverOn, coverSpan, curtainOn, feet, ITEMS, rugPlace, wallLength } from './plan.js';
 
 const upTo = (list, v) => list.find((n) => n >= v) ?? list.at(-1);
@@ -37,18 +38,21 @@ export function shopping(room) {
   }
   if (!have.has('curtains')) for (const o of openings) {
     const z = coverSpan(room, o); if (!z) continue; const id = coverOn(room, o), q = ownCover(id), wide = Math.round(z.to - z.from), tall = Math.round(z.hi - z.lo), what = o.kind === 'window' ? 'window' : 'unused door', color = colorName(q.c), name = `${ownWords(id)}, for the ${what}`;
+    if (q.mine) { add(name, `${wide}″ wide and ${tall}″ long, on a rod about ${wide + 2}″ long`, `tapestry wall hanging ${wide} x ${tall} inches`); continue; }
     if (q.kind.id === 'drapes') { const long = upTo([63, 72, 84, 90, 96, 108, 120, 144], z.hi - 2); add(name, `2 panels, each about ${Math.ceil(wide * 2 / 2 / 10) * 10}″ wide and ${long}″ long. Hem to ${Math.round(z.hi - 2)}″`, `${color} ${q.fabric} curtains ${long} inch`); add(`Curtain rod for the ${what}`, `${wide}″ long, with rings, ${Math.round(z.hi)}″ up`, `${wide} inch curtain rod with rings`); }
     else if (q.kind.id === 'weave') add(name, `About ${wide}″ wide and ${tall}″ long, on a rod ${wide + 2}″ long`, `large woven wall hanging ${wide} inch wide`);
     else add(name, `${wide}″ wide and ${tall}″ tall, mounted outside the trim${o.kind === 'window' ? '' : '. Set it about 3½″ off the wall, so it clears the knob'}`, q.kind.id === 'shoji' ? `custom shoji ${what === 'window' ? 'window' : 'door'} panels` : `custom flat roman shade ${color} linen${q.c2 ? ' with border' : ''} outside mount`);
   }
-  const r = p('rug'); if (!r.none && bed && !have.has('rug')) { const place = rugPlace(room), fit = place.name; add(`Rug: ${r.name}`, r.round ? `Round, about ${feet(Math.min(place.w, place.y1 - place.y0))} across` : `${fit}, long side across the bed`, `${r.name} rug ${r.round ? 'round' : fit.replace(/′/g, '').replace('×', 'x')}`); }
+  const r = p('rug'); if (r.mine && !have.has('rug')) { const { name, fits } = rugPlace(room); add('Your own rug', `${name}${fits ? '' : '. Too large for this floor'}`, `rug ${name.replace(/[′″]/g, '').replace('×', 'x')}`); } else if (!r.none && bed && !have.has('rug')) { const place = rugPlace(room), fit = place.name; add(`Rug: ${r.name}`, r.round ? `Round, about ${feet(Math.min(place.w, place.y1 - place.y0))} across` : `${fit}, long side across the bed`, `${r.name} rug ${r.round ? 'round' : fit.replace(/′/g, '').replace('×', 'x')}`); }
   const b = p('bedding'); if (bed && !have.has('bedding')) add(`Bedding: ${b.name}`, `${BEDS[bed.bed].name} duvet cover and pillow covers`, `${b.name} duvet cover ${BEDS[bed.bed].name}`);
   const l = p('lamps'), stands = items.filter((i) => i.kind === 'nightstand').length; if (!l.none && stands && !have.has('lamps')) add(`Bedside lamps: ${l.name}`, `${stands}, with warm bulbs (2700K)`, `${l.name} bedside lamp`);
   const c = p('light'); if (!c.none && !have.has('light')) add(`Ceiling light: ${c.name}`, c.r ? `About ${c.r * 2}″ across` : 'About 18″ across', `${c.name} ceiling light`);
   const a = p('art'); if (!a.none && bed && !have.has('art') && !overBed(room)) add(`Over the bed: ${a.name}`, a.three ? 'Three, each about 18″ × 26″' : a.kind === 'moon' ? `About ${Math.round(Math.min(34, bed.w * 0.54))}″ across` : `About ${Math.round(Math.min(bed.w * 0.86, 62))}″ wide`, `${a.name} wall art`);
   for (const { idea, scheme, place } of hanging(room)) {
+    if (idea.kind === 'own') { const { cloth, w, h } = mineOf(idea.pieces[0].own); add(`${idea.name} ${place.item ? `over the ${ITEMS[place.item.kind].name.toLowerCase()}` : 'on the free wall'}`, idea.what, cloth ? `tapestry wall hanging ${w} x ${h} inches` : `picture frame ${w} x ${h} inches`); continue; }
+    const own = idea.pieces.filter((p) => p.own).length;
     const n = named(scheme.colors), sizes = Object.entries(idea.pieces.reduce((t, p) => { if (p.print) { const k = p.print.join(' × '); t[k] = (t[k] ?? 0) + 1; } return t; }, {})), over = idea.whole ? 'across the wall' : place.item ? `over the ${ITEMS[place.item.kind].name.toLowerCase()}` : 'on the free wall';
-    add(`${idea.name} ${over}`, `${idea.what}${idea.id === 'gallery' ? `: ${sizes.map(([k, c]) => `${c} of ${k}″`).join(', ')}` : ''}${['mirror', 'lights'].includes(idea.kind) ? '' : `. Colors: ${n.toLowerCase()}`}`, idea.kind === 'lights' ? 'plug-in wall sconce set of 2' : idea.kind === 'mirror' ? idea.what.replace(/, starting.*/, '') : idea.kind === 'cloth' ? `woven wall hanging ${idea.size}` : idea.kind === 'ledge' ? `picture ledge shelf ${Math.round(idea.W)} inch` : idea.id === 'gallery' ? `gallery wall frame set of ${idea.pieces.length}` : `framed wall art ${sizes[0]?.[0] ?? idea.what.match(/\d+ × \d+/)[0]} ${idea.pieces.length > 1 ? `set of ${idea.pieces.length} ` : ''}${n}`);
+    add(`${idea.name} ${over}`, `${idea.what}${idea.id === 'gallery' ? `: ${sizes.map(([k, c]) => `${c} of ${k}″`).join(', ')}` : ''}${['mirror', 'lights'].includes(idea.kind) ? '' : own ? `, ${own} with ${own > 1 ? 'images' : 'an image'} of your own` : `. Colors: ${n.toLowerCase()}`}`, idea.kind === 'lights' ? 'plug-in wall sconce set of 2' : idea.kind === 'mirror' ? idea.what.replace(/, starting.*/, '') : idea.kind === 'cloth' ? `woven wall hanging ${idea.size}` : idea.kind === 'ledge' ? `picture ledge shelf ${Math.round(idea.W)} inch` : idea.id === 'gallery' ? `gallery wall frame set of ${idea.pieces.length}` : `framed wall art ${sizes[0]?.[0] ?? idea.what.match(/\d+ × \d+/)[0]} ${idea.pieces.length > 1 ? `set of ${idea.pieces.length} ` : ''}${n}`);
   }
   return out;
 }

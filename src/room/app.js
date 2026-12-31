@@ -1,9 +1,9 @@
 // Room Ideas: the screens and what the buttons do.
-import { arrange, BEDS, bedSize, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight, atExit, mainOf, spotOf, troubles, wayOut, trimOf, drawersMeet, openDrawers, pullOf, STAND, NOTES, coverable, coverKey, coverOn, curtainOn, oneByOne, ownCovers, withCovers } from './plan.js';
+import { arrange, BEDS, bedSize, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight, atExit, mainOf, spotOf, troubles, wayOut, trimOf, drawersMeet, openDrawers, pullOf, STAND, NOTES, coverable, coverKey, coverOn, curtainOn, mineSpan, oneByOne, ownCovers, rugPlace, withCovers } from './plan.js';
 import { ABOUT, askText, choice, dress, LIKED, LOOKS, readIdeas, SLOTS, surprise, KINDS, kindAs, kindColors, kindOf, kindSample, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords } from './style.js';
 import { lookCard, ownCard, ownDye, planCard, swatch, wallCard, kindCard } from './swatch.js';
 import { apart, findLayouts, keepsPins, namesOf, pieces, wallNames } from './layouts.js';
-import { bareWhy, hangIdeas, hangUp, dressed, hungAt, inShort, named, placeAt, schemes, startWith, whereTo } from './wallart.js';
+import { bareWhy, framesOf, hangIdeas, hangUp, dressed, hungAt, inShort, named, ownIdea, placeAt, schemes, startWith, whereTo } from './wallart.js';
 import { measureInPhoto } from '../photo.js';
 import { measureRoom } from './look.js';
 import { INCH } from '../units.js';
@@ -11,6 +11,9 @@ import * as keep from './keep.js';
 import * as drive from './drive.js';
 import * as claude from './claude.js';
 import { colorName, paletteLooks, readPalette, tint } from './colors.js';
+import { fitImage } from './own.js';
+import { mineOf, mineRef, sizeWords, usedIn } from './mine.js';
+import { hold, images, isGone, lookAgain } from './images.js';
 import { emptyInbox, findLink, inbox, linksIn, readPhoto, siteOf, together, wordsIn } from './inspire.js';
 import { FloorPlan } from './floor.js';
 import { THIS, tipsFor } from './tips.js';
@@ -334,7 +337,8 @@ const windowsOf = (r) => { const w = r.openings.filter((o) => o.kind === 'window
 /** A kind and its color, in the words the person picked them by. */
 const inWords = (k, id) => { const o = kindOf(k, id), c = kindColors(k, o).find((q) => q.id === id); return c ? `${o.name}: ${c.name}` : choice(k, id).name; };
 let coloring = false; // whether the panel shows the colors of the kind that was picked, not the kinds
-const inspireChip = (k) => (room.guest || room.keep.includes(k) || !ABOUT[k] ? '' : `<button class="chip" data-inspire="${k}"><i class="photo">${icon('photo')}</i>From a photo</button>`);
+const inspireChip = (k) => (room.guest || room.keep.includes(k) || !ABOUT[k] ? '' : `<button class="chip" data-inspire="${k}"><i class="photo">${icon('photo')}</i>${k === 'art' ? 'Idea from a photo' : 'From a photo'}</button>`);
+const mineChip = (k) => (k === 'art' && spot && !room.guest && placeNow() ? `<button class="chip" data-mine="wall"><i class="photo">${icon('photo')}</i>Use my own image</button>` : '');
 /** A part of the room that comes in several kinds: first the kinds, all in one color, then the colors of the one that was picked. */
 function kindPanel(k) {
   const now = room.set[k], o = kindOf(k, now), list = kindColors(k, o), dye = (q) => `<i style='${swatch(k, q).replace(/'/g, '%27')}'></i>`;
@@ -343,7 +347,7 @@ function kindPanel(k) {
     return `<button class="tips back" data-do="kinds">${icon('back')}Change the style</button><div class="strip wrap" data-of="${k}">${inspireChip(k)}${[...own, ...list].map((q) => `<button class="chip${q.id === now ? ' on' : ''}" data-slot="${k}" data-choice="${esc(q.id)}">${dye(q)}${esc(q.name)}</button>`).join('')}<label class="chip"><i class="any"><input type="color" data-any="${k}" value="${choice(k, now).c}" aria-label="Any color"></i>Any color</label></div>`;
   }
   const colors = list.length ? `<button class="recolor" data-do="recolor"><span class="colors">${list.filter((q) => q.id !== now).slice(0, 4).map(dye).join('')}</span>Choose its color${icon('next')}</button>` : '';
-  return `<div class="strip covers" data-of="kinds.${k}">${KINDS[k].map((q) => `<button class="look${q === o ? ' on' : ''}" data-kindof="${k}" data-to="${q.id}">${kindCard(room, k, kindSample(k, q))}<span>${q.name}</span></button>`).join('')}</div>${colors}${k === 'curtains' ? `<p class="where">${o.why} <b>${o.dark}</b></p>${room.guest ? '' : `<button class="switch closed" role="switch" aria-checked="${!daylight(room)}" data-do="shut"><i></i>Always closed, hiding this wall</button>`}` : ''}`;
+  return `<div class="strip covers" data-of="kinds.${k}">${k === 'rug' ? mineCard('rug', o.id === 'mine' && mineOf(now)) : ''}${KINDS[k].map((q) => `<button class="look${q === o ? ' on' : ''}" data-kindof="${k}" data-to="${q.id}">${kindCard(room, k, kindSample(k, q))}<span>${q.name}</span></button>`).join('')}</div>${colors}${k === 'rug' && o.id === 'mine' ? mineLines(mineOf(now), rugNote(), true) : ''}${k === 'curtains' ? `<p class="where">${o.why} <b>${o.dark}</b></p>${room.guest ? '' : `<button class="switch closed" role="switch" aria-checked="${!daylight(room)}" data-do="shut"><i></i>Always closed, hiding this wall</button>`}` : ''}`;
 }
 // Rooms without a bed, and what usually stands in them. Only a start: what is really there is asked next.
 const OTHERS = { 'Living room': ['sofa', 'coffee', 'tv'], 'Dining room': ['table'], Entryway: ['bench'], 'Home office': ['desk', 'shelf'] }, NAMES = ['My bedroom', 'Guest room', 'Kid’s room', 'Vacation place', ...Object.keys(OTHERS)], BEDROOM = ['nightstand', 'nightstand', 'low'], LIVING = ['sofa', 'coffee', 'table', 'chair', 'bench', 'tv', 'shelf', 'desk', 'lamp', 'plant']; // what to ask about first there
@@ -492,7 +496,7 @@ const starting = () => room.base && asIs(room) === asIs(room.base);
 const opening = () => { const i = room.saved.find((q) => q.layout === 'start'); return i && !room.guest ? asSet(i) : starting(); };
 async function open(r, fresh) {
   if (!fresh) keep.saveRoom(r).catch(() => {}); // the last one worked on comes first
-  room = r; ajar().clear(); room.keep ??= []; room.now ??= {}; past = []; slot = null; ways = null; tab = r.fresh ? 'colors' : 'layouts'; settle();
+  room = r; lookAgain(); ajar().clear(); room.keep ??= []; room.now ??= {}; past = []; slot = null; ways = null; tab = r.fresh ? 'colors' : 'layouts'; settle();
   if ((room.checked ?? 0) < CHECKED) {
     // Curtains that already hide a door nobody uses are there to hide the wall, so they stay closed.
     for (const o of room.openings) if (o.kind === 'window' && room.openings.some((q) => q.kind === 'blocked' && q.wall === o.wall)) o.shut = true;
@@ -642,13 +646,14 @@ function drawPanel() {
     p.innerHTML = `<div class="head"><div><h3>${esc(ITEMS[picked.kind].name)}</h3></div><button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${bareLine()}${tipLine()}${sizeBar()}`;
   } else if (slot) {
     const s = SLOTS[slot], stay = room.keep.includes(slot);
-    p.innerHTML = `<div class="head"><div><h3>${slot === 'wood' && picked ? esc(ITEMS[picked.kind].name) : slot === 'curtains' ? 'Window wall' : s.name}</h3><small>${stay ? 'Stays like this in every idea' : esc(KINDS[slot] ? inWords(slot, room.set[slot]) : choice(slot, room.set[slot]).name)}</small></div>${switcher(slot, stay, slot === 'walls' ? 'Don’t repaint' : 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${KINDS[slot] ? kindPanel(slot) : `<div class="strip wrap" data-of="${slot}">${inspireChip(slot)}${chips(slot, room.set[slot])}</div>`}${onWallLine()}${splitLine()}${bareLine()}${tipLine()}${sizeBar()}`;
+    p.innerHTML = `<div class="head"><div><h3>${slot === 'wood' && picked ? esc(ITEMS[picked.kind].name) : slot === 'curtains' ? 'Window wall' : s.name}</h3><small>${stay ? 'Stays like this in every idea' : esc(KINDS[slot] ? inWords(slot, room.set[slot]) : choice(slot, room.set[slot]).name)}</small></div>${switcher(slot, stay, slot === 'walls' ? 'Don’t repaint' : 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${KINDS[slot] ? kindPanel(slot) : `<div class="strip wrap" data-of="${slot}">${mineChip(slot)}${inspireChip(slot)}${chips(slot, room.set[slot])}</div>`}${onWallLine()}${splitLine()}${bareLine()}${tipLine()}${sizeBar()}`;
   } else {
     const both = !room.guest && room.items.length, plans = both && tab === 'layouts', tabs = `<div class="tabs" role="tablist">${[['layouts', 'Layouts'], ['colors', 'Colors for it']].map(([k, n]) => `<button role="tab" aria-selected="${k === tab}" data-tab="${k}">${n}</button>`).join('')}</div>`;
     p.innerHTML = `<div class="head">${both ? tabs : `<h3>${room.guest ? 'Pick what you love' : 'Try a look'}</h3>`}${plans ? '' : switcher('walls', room.keep.includes('walls'), both ? 'Don’t repaint' : 'Don’t repaint the room')}</div>${plans ? `<div class="strip" data-of="layouts">${layoutCards()}</div>${waysRow}${pinLine()}${tightLine()}` : `<div class="strip" data-of="looks">${sets().map((l) => `<button class="look${same(l.set, room.set) ? ' on' : ''}" data-look="${l.key}">${lookCard(l.set)}<span>${esc(l.name)}</span></button>`).join('')}</div>`}
     ${plans ? '' : whyLine()}${room.asked ? `<button class="tips" data-do="answer">Claude’s answer${icon('next')}</button>` : ''}<div class="lines">${room.saved.length ? `<button class="tips" data-do="ideas">${savedName()} (${room.saved.length})${icon('next')}</button>` : ''}${room.guest ? '' : `<button class="tips" data-do="notes">${icon('bag')}${notesName()}${icon('next')}</button>`}${unsaved() ? `<button class="tips" data-do="saveNew" aria-label="Save as new layout">${icon('plus')}Save as new</button>` : ''}</div><div class="bar${room.guest ? '' : ' five'}"><button class="ask" data-do="ai">${icon('ask')}${askName()}</button>${room.guest ? '' : `<button data-do="inspo">${icon('photo')}Inspiration</button>`}<button data-do="surprise">${icon('dice')}Surprise me</button><button data-do="move">${icon('move')}Rearrange</button><button data-do="save">${icon('heart')}Save this</button></div>`;
   }
-  for (const strip of p.querySelectorAll('.strip')) if (left[strip.dataset.of]) [strip.scrollLeft, strip.scrollTop] = left[strip.dataset.of]; else { const on = $('.on', strip); if (on) { strip.scrollLeft = on.offsetLeft - 80; strip.scrollTop = on.offsetTop - strip.offsetTop - 60; } }
+  fillMine(p);
+  for (const strip of p.querySelectorAll('.strip')) if (left[strip.dataset.of]) [strip.scrollLeft, strip.scrollTop] = left[strip.dataset.of]; else { const on = $('.on', strip); if (on) { strip.scrollLeft = on.offsetLeft + on.offsetWidth <= strip.clientWidth ? 0 : on.offsetLeft - 80; strip.scrollTop = on.offsetTop - strip.offsetTop - 60; } }
 }
 // ---- looking around slides the panel out of the way ----
 const beside = matchMedia('(orientation: landscape) and (min-width: 640px)'); // there the panel is not over the room
@@ -698,7 +703,7 @@ function ownPanel() {
   const head = `<div class="head"><div><h3>${ownName(o)}</h3><small>${stay ? 'Stays like this in every idea' : esc(ownWords(id))}</small></div>${switcher('curtains', stay, 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>`;
   if (coloring && list.length) return `${head}<button class="tips back" data-do="kinds">${icon('back')}Change the style</button><div class="strip wrap" data-of="own.${now.kind.id}">${[...(list.some((q) => q.id === id) ? [] : [{ ...now, name: ownWords(id).split(': ')[1] }]), ...list].map((q) => `<button class="chip${q.id === id ? ' on' : ''}" data-own="${esc(q.id)}">${dye(q)}${esc(q.name)}</button>`).join('')}<label class="chip"><i class="any"><input type="color" data-any="own" value="${now.c}" aria-label="Any color"></i>Any color</label></div>`;
   const next = all.find((q) => q.at > o.at) ?? all[0], twins = o.kind === 'window' ? all.filter((q) => q.kind === 'window' && coverOn(room, q) !== id) : [], line = (d, text) => `<button class="tips" data-do="${d}">${text}${icon('next')}</button>`;
-  return `${head}<div class="strip covers" data-of="own">${ownKinds(o).map((k) => `<button class="look${k === now.kind ? ' on' : ''}" data-own="${esc(ownAs(id, k.id))}">${ownCard(room, o, k)}<span>${k.name}</span></button>`).join('')}</div>${list.length ? `<button class="recolor" data-do="recolor"><span class="colors">${list.filter((q) => q.id !== id).slice(0, 4).map(dye).join('')}</span>Choose its color${icon('next')}</button>` : ''}${now.kind.why ? `<p class="where">${now.kind.why}</p>` : ''}
+  return `${head}<div class="strip covers" data-of="own">${o.kind === 'blocked' ? mineCard('door', now.mine) : ''}${ownKinds(o).map((k) => `<button class="look${k === now.kind ? ' on' : ''}" data-own="${esc(ownAs(id, k.id))}">${ownCard(room, o, k)}<span>${k.name}</span></button>`).join('')}</div>${list.length ? `<button class="recolor" data-do="recolor"><span class="colors">${list.filter((q) => q.id !== id).slice(0, 4).map(dye).join('')}</span>Choose its color${icon('next')}</button>` : ''}${now.mine ? mineLines(now.mine, doorNote(o, now.mine)) : ''}${now.kind.why ? `<p class="where">${now.kind.why}</p>` : ''}
     ${o.kind === 'window' && id !== 'bare' ? `<button class="switch closed" role="switch" aria-checked="${!!o.shut}" data-do="shutOne"><i></i>Always closed</button>` : ''}${twins.length ? line('ownTwins', `Same on the other window${twins.length > 1 ? 's' : ''}`) : ''}${next ? line('ownNext', next.kind === 'blocked' ? 'Go to the unused door' : `Go to the ${o.kind === 'window' ? 'other' : ''} window`.replace('  ', ' ')) : ''}${windows ? line('whole', 'Cover the whole wall instead') : ''}`;
 }
 /** Changes what covers single openings, and moves what would then stand in the way. */
@@ -714,6 +719,59 @@ function coverWith(id) {
   const o = ownNow(), all = besideOf(o), behind = all.filter(inCurtain), windows = [o, ...all].some((q) => q.kind === 'window');
   recover(() => { for (const q of behind) room.set[coverKey(q)] = ownFrom(room.set.curtains); if (id === 'bare' && !windows) delete room.set[coverKey(o)]; else room.set[coverKey(o)] = id; if (windows) splitWall(o.wall); });
 }
+// ---- the person's own images: a rug, the hanging before an unused door, a picture or hanging on a wall, or one frame of a set ----
+let mining = null; // { of, n }: what the image that is being picked is for
+const mineCard = (of, m) => (room.guest && !m ? '' : `<button class="look${m ? ' on' : ''}" data-mine="${of}">${m ? `<img data-own-image="${m.image}" alt="" style="background:${m.c}">` : `<i class="as add">${icon('photo')}</i>`}<span>Use my own image</span></button>`);
+/** What can be done with an image that is in the room, and what to know about it. */
+const mineLines = (m, note, turns) => `${note ? `<p class="where">${note}${isGone(m.image) ? '<br>The image isn’t on this device, so its main color shows instead.' : ''}</p>` : ''}${room.guest ? '' : `<div class="lines"><button class="tips" data-do="mineSize">${icon('ruler')}Change its size: ${sizeWords(m.w, m.h, turns)}</button>${turns && m.w !== m.h ? `<button class="tips" data-do="mineTurn">${icon('turn')}Turn it</button>` : ''}</div>`}`;
+const rugNote = (r = room) => { const p = rugPlace(r); return !p.fits ? 'It’s larger than this floor, so it isn’t shown.' : p.under.length ? `It fits. Its far end lies under the ${ITEMS[p.under[0]].name.toLowerCase()}.` : ''; };
+const doorNote = (o, m) => { const z = mineSpan(room, o, m); if (!z) return 'It’s too large for this spot, so it isn’t shown.'; const { side, under } = z.bare, l = [side > 0.5 && `${Math.ceil(side)}″ at the sides`, under > 0.5 && `${Math.ceil(under)}″ at the bottom`].filter(Boolean); return l.length ? `It doesn’t hide the whole door: ${l.join(' and ')} ${l.length > 1 || side > 0.5 ? 'show' : 'shows'}. ${sizeWords(Math.ceil(Math.max(m.w, o.width) + (side > 0.5 ? 1 : 0)), Math.ceil(m.h + under))} or larger would.` : 'It hides the whole door.'; };
+/** The frames of a set, each with the image that is in it or a plus. */
+const frameRow = (idea) => { const at = framesOf(idea, spot.wall); return !at.length || room.guest ? '' : `<div class="frames"><span>${at.length > 1 ? 'Your images' : 'Your image'}</span>${at.map((n, i) => { const m = mineOf(idea.pieces[n].own); return `<button data-mine="frame" data-n="${i}" aria-label="${m ? 'Change' : 'Add'} the image in frame ${i + 1}">${m ? `<img data-own-image="${m.image}" alt="" style="background:${m.c}">` : icon('plus')}</button>`; }).join('')}</div>`; };
+const thumbs = new Map();
+function fillMine(root) { root.querySelectorAll('[data-own-image]').forEach(async (e) => { const id = e.dataset.ownImage; if (!thumbs.has(id)) { const m = await keep.getMine(id).catch(() => null); if (!m) return; if (!thumbs.has(id)) thumbs.set(id, URL.createObjectURL(m.file)); } e.src = thumbs.get(id); }); }
+const placeNow = () => placeAt(room, spot.wall, spot.along);
+/** The image in the place that is being changed, if there is one. */
+const mineThere = ({ of, n }) => mineOf(of === 'rug' ? room.set.rug : of === 'door' ? coverOn(room, ownNow()) : hungAt(room, placeNow())?.pick.own?.[of === 'frame' ? n : 0]);
+async function mineSheet(of, n = 0) {
+  mining = { of, n }; const all = (await keep.listMine().catch(() => [])).filter((i) => mineOf(i.ref)), used = new Set((await keep.listRooms()).flatMap((r) => [...usedIn(r)])); for (const id of [...usedIn(room), ...past.flatMap((p) => [...usedIn(JSON.parse(p))])]) used.add(id);
+  const what = { rug: 'the rug', door: 'the hanging', wall: 'your picture or hanging', frame: 'your picture' }[of], there = of === 'frame' && mineThere(mining);
+  sheet(`<h2>Use my own image</h2><p>Pick a photo of ${what}, or a screenshot from a shop. Straight from the front works best${of === 'frame' ? '' : ', and on a plain background it’s cut out along its edge'}.</p><button class="primary" data-do="pickMine">Choose an image</button>${navigator.clipboard?.read ? '<button class="outline" data-do="pasteMine">Paste a copied image</button>' : ''}${there ? `<button class="outline" data-do="dropMine">Take this one out</button>` : ''}${all.length ? `<h3>Used before</h3><div class="grid">${all.map((i) => { const m = mineOf(i.ref); return `<div class="idea"><button class="look" data-again="${i.id}"><img data-own-image="${i.id}" alt="" style="background:${m.c}"><span>${of === 'frame' ? 'Use this one' : sizeWords(m.w, m.h, of === 'rug')}</span></button>${used.has(i.id) ? '' : `<button class="round bin" data-unmine="${i.id}" aria-label="Delete">${icon('bin')}</button>`}</div>`; }).join('')}</div>` : ''}<p class="tipline">Images stay on this device, and in your own backups. A link to the room doesn’t carry them.</p>`, 'Cancel'); fillMine($('#sheet'));
+}
+/** Whether an image of this size has its place, and what to know about it then. */
+function mineFits(of, m) {
+  const ref = mineRef({ image: 'aaaa', c: '#888888', ...m }), yes = (text) => ({ ok: true, text }), no = (text) => ({ ok: false, text });
+  if (of === 'rug') { const r = { ...room, set: { ...room.set, rug: ref } }; return rugPlace(r).fits ? yes(rugNote(r) || 'It fits on this floor.') : no(`That’s larger than this floor. The room is ${feet(room.size.w)} × ${feet(room.size.d)}.`); }
+  if (of === 'door') { const o = ownNow(), t = mineOf(ref); const text = doorNote(o, t); return mineSpan(room, o, t) ? { ok: true, text, but: text.startsWith('It doesn’t') } : no('That’s too large for this spot.'); }
+  const i = ownIdea(room, placeNow(), ref); return i.no ? no(i.no) : yes(i.behind ? `It fits. Its lower part hangs behind the ${i.behind}.` : 'It fits here.');
+}
+/** How wide an image of this shape starts out, before it is made to fit. */
+function mineGuess(of, r) {
+  if (of === 'rug') return r > 1 ? 96 : 96 * r; if (of === 'door') { const o = ownNow(); return Math.max(o.width + 6, Math.min(o.width + 24, (o.top + trimOf(room) - 4) * r)); }
+  const p = placeNow(), wide = (p.item ? p.wide : Math.min(p.to - p.from, 90)) * 0.7; return Math.min(wide, 60 * Math.min(1, r) * (r > 1 ? 1 : 0.9));
+}
+async function takeMine(source, again) {
+  const { of, n } = mining, now = mineThere(mining); closeSheet(); if (moving) setMoving(false); studio?.stop();
+  let got; try { got = await fitImage({ source, again, of, check: (m) => mineFits(of, m), guess: (r) => mineGuess(of, r) }); } finally { if (here === 'studio') show(); } if (!got) return;
+  const image = again?.id ?? newId().slice(-20), turned = of === 'rug' && (again && now?.image === again.id ? now.turned : got.w < got.h && !!mainOf(room.items)), ref = mineRef({ ...got, image, turned });
+  if (got.file) { try { await keep.saveMine(image, { file: got.file, ref, of, at: Date.now() }); } catch (e) { console.warn(e); throw new Error('This device has no space left to keep the image'); } hold(image, await createImageBitmap(got.file)); } else await keep.saveMine(image, { file: again.file, ref, of, at: Date.now() }).catch(() => {});
+  putMine(of, n, ref);
+}
+function putMine(of, n, ref) {
+  if (of === 'rug') return choose('rug', ref); if (of === 'door') { coverWith(ref); return seeOwn(); }
+  if (of === 'wall') { slot = 'hang'; return hang('own', null, [ref]); }
+  const { pick, idea } = hungAt(room, placeNow()), own = framesOf(idea, spot.wall).map((_, i) => (i === n ? ref : pick.own?.[i] ?? null)); hang(idea.id, null, own);
+}
+async function pasteMine() {
+  try { for (const item of await navigator.clipboard.read()) { const type = item.types.find((t) => t.startsWith('image/')); if (type) return await takeMine(await item.getType(type)); } } catch (e) { console.warn(e); if (!$('#sheet').open) throw e; }
+  toast('There’s no copied image. Copy the picture itself, not its link', 5000);
+}
+async function mineAgain(id) { const m = await keep.getMine(id), was = mineOf(m.ref), now = mineThere(mining); await takeMine(null, { ...was, ...(now?.image === id ? now : { fresh: m.of === 'frame' || (m.of && m.of !== mining.of) }), file: m.file, id }); }
+const miningNow = () => (slot === 'rug' ? { of: 'rug' } : slot === 'own' ? { of: 'door' } : { of: 'wall' });
+async function mineSize() { mining = miningNow(); const id = mineThere(mining).image; if (!await keep.getMine(id)) return toast('This image isn’t on this device. Add it again to change it', 5000); await mineAgain(id); }
+function mineTurn() { const m = mineOf(room.set.rug), p = rugPlace(room), next = mineRef({ ...m, turned: !p.turned }); if (rugPlace({ ...room, set: { ...room.set, rug: next } }).turned === p.turned) return toast('It only fits this way round'); choose('rug', next); }
+images.changed = () => { if (here === 'studio' && studio?.room) show(); };
+
 // ---- moving furniture in the room itself: only while its button is lit, so that looking around never moves anything ----
 let said = '', moving = false;
 function setMoving(on) { moving = on; if (on && ajar().size) { ajar().clear(); show(); drawPanel(); tellSizes(); } if (studio) studio.arranging = on; $('#moving').setAttribute('aria-pressed', on); }
@@ -756,14 +814,14 @@ const onWallLine = () => (spot && ['walls', 'feature', 'art'].includes(slot) ? `
 function hangPanel() {
   const place = placeAt(room, spot.wall, spot.along), now = place && hungAt(room, place), idea = now?.idea, list = hangIdeas(room, place), all = schemes(room), c = now?.scheme ?? all[0], close = `<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button>`;
   const head = (small) => `<div class="head"><div><h3>${place?.item ? `Over the ${ITEMS[place.item.kind].name.replace(/^[A-Z](?![A-Z])/, (q) => q.toLowerCase())}` : 'For this wall'}</h3><small>${small}</small></div>${close}</div>`;
-  if (!list.length) return `${head('Best left bare')}<p class="where">${esc(bareWhy(room, spot.wall, place))}</p>`;
+  if (!list.length && !(idea && place)) return `${head('Best left bare')}<p class="where">${esc(bareWhy(room, spot.wall, place))}</p>${place && !room.guest ? `<div class="strip" data-of="hang">${mineCard('wall')}</div>` : ''}`;
   const look = place.item?.kind === 'bed' && !choice('art', room.set.art).none, card = (id, on, svg, name) => `<button class="look${on ? ' on' : ''}" data-hang="${id}">${svg}<span>${esc(name)}</span></button>`;
-  return `${head(idea ? esc(idea.what) : dressed(room, place.wall) > 1 ? 'Two walls have something already. Bare is best here' : 'Best for this spot first')}<div class="strip" data-of="hang">${list.map((i) => card(i.id, idea?.id === i.id, wallCard(room, place, idea?.id === i.id ? idea : i, c.colors), i.name)).join('')}${look ? card('look', !now, `<i class="as" style="${swatch('art', choice('art', room.set.art))}"></i>`, 'From the look') : ''}${card('none', look ? now && !idea : !now, wallCard(room, place, null, c.colors), 'Nothing')}</div>${idea ? `${['mirror', 'lights'].includes(idea.kind) ? '' : `<div class="schemes">${all.map((q) => `<button class="${q.id === c.id ? 'on' : ''}" data-scheme="${q.id}">${stripes(q.colors)}${q.name}</button>`).join('')}</div>`}<p class="where"><b>${esc(idea.size)}${{ wide: ', wider than tall', tall: ', taller than wide', round: ', round' }[idea.pieces.length > 1 && idea.kind === 'frame' ? '' : idea.shape] ?? (idea.kind === 'frame' ? ' all together' : '')}</b><br>${esc(inShort(room, place, idea))}</p><button class="tips" data-do="whyHang">Why this${icon('next')}</button>` : ''}`;
+  return `${head(idea ? esc(idea.what) : dressed(room, place.wall) > 1 ? 'Two walls have something already. Bare is best here' : 'Best for this spot first')}<div class="strip" data-of="hang">${mineCard('wall', idea?.kind === 'own' && mineOf(idea.pieces[0].own))}${list.map((i) => card(i.id, idea?.id === i.id, wallCard(room, place, idea?.id === i.id ? idea : i, c.colors), i.name)).join('')}${look ? card('look', !now, `<i class="as" style="${swatch('art', choice('art', room.set.art))}"></i>`, 'From the look') : ''}${card('none', look ? now && !idea : !now, wallCard(room, place, null, c.colors), 'Nothing')}</div>${idea?.kind === 'own' ? mineLines(mineOf(idea.pieces[0].own), esc(inShort(room, place, idea))) : idea ? `${frameRow(idea)}${['mirror', 'lights'].includes(idea.kind) || (framesOf(idea).length && framesOf(idea).every((n) => idea.pieces[n].own)) ? '' : `<div class="schemes">${all.map((q) => `<button class="${q.id === c.id ? 'on' : ''}" data-scheme="${q.id}">${stripes(q.colors)}${q.name}</button>`).join('')}</div>`}<p class="where"><b>${esc(idea.size)}${{ wide: ', wider than tall', tall: ', taller than wide', round: ', round' }[idea.pieces.length > 1 && idea.kind === 'frame' ? '' : idea.shape] ?? (idea.kind === 'frame' ? ' all together' : '')}</b><br>${esc(inShort(room, place, idea))}</p><button class="tips" data-do="whyHang">Why this${icon('next')}</button>` : ''}`;
 }
-function hang(id, colors) {
+function hang(id, colors, own) {
   const place = placeAt(room, spot.wall, spot.along); if (!place) return;
-  change(() => { room.hung = hangUp(room, place, id === 'look' || (id === 'none' && place.item?.kind !== 'bed') ? null : id, colors); });
-  const { idea } = hungAt(room, place) ?? {}; studio.lookAt(place.wall, idea?.at ?? place.mid, idea?.z ?? 58);
+  change(() => { room.hung = hangUp(room, place, id === 'look' || (id === 'none' && place.item?.kind !== 'bed') ? null : id, colors ?? undefined, own); });
+  const { idea } = hungAt(room, place) ?? {}; studio.lookAt(place.wall, idea?.at ?? place.mid, Math.max(40, idea?.z ?? 58));
 }
 function whyHang() {
   const place = placeAt(room, spot.wall, spot.along), now = hungAt(room, place), c = now.scheme, { idea } = now;
@@ -990,7 +1048,7 @@ function usePalette(of, palette) {
   change(() => { room.set[of] = tint(of, choice(of, room.set[of]), palette, SLOTS[of].list[0]); });
 }
 const takes = () => here === 'studio' && room && !room.guest && !($('#sheet').open && $('#note')) && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
-addEventListener('paste', async (e) => { if (!takes()) return; const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/')), text = e.clipboardData.getData('text'); try { if (files.length) await addPhotos(files); else if (!/#ideas=/.test(text)) addText(text); else if (takeIdeas(text) && $('#sheet').open) closeSheet(); } catch (err) { toast(err.message); } });
+addEventListener('paste', async (e) => { if (!takes()) return; const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/')), text = e.clipboardData.getData('text'); try { if (files.length && $('#sheet').open && $('[data-do=pickMine]')) await takeMine(files[0]); else if (files.length) await addPhotos(files); else if (!/#ideas=/.test(text)) addText(text); else if (takeIdeas(text) && $('#sheet').open) closeSheet(); } catch (err) { toast(err.message); } });
 addEventListener('dragover', (e) => { if (takes()) e.preventDefault(); });
 addEventListener('drop', async (e) => { if (!takes()) return; e.preventDefault(); const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/')), text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text'); try { if (files.length) await addPhotos(files); else addText(text); } catch (err) { toast(err.message); } });
 
@@ -1094,9 +1152,9 @@ function takeIdeas(text) {
   room.fresh = list; room.asked = null; tab = 'colors'; change(() => { room.set = dress(room, list[0].set); }); slot = null; drawPanel(); $('#panel .strip').scrollTo(0, 0); toast(`${list.length} new idea${list.length > 1 ? 's' : ''}. This is the first`); return true;
 }
 /** What a link leaves out, said where one is made. */
-const stays = () => { const l = [room.inspo?.length && 'inspiration', room.notes?.length && 'shopping notes'].filter(Boolean).join(' and '); return l ? `. ${l[0].toUpperCase()}${l.slice(1)} ${l === 'inspiration' ? 'stays' : 'stay'} on this one` : ''; };
+const stays = () => { const l = [usedIn(room).size && 'your own images', room.inspo?.length && 'inspiration', room.notes?.length && 'shopping notes'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1'); return l ? `. ${l[0].toUpperCase()}${l.slice(1)} ${l === 'inspiration' ? 'stays' : 'stay'} on this one` : ''; };
 function shareSheet() {
-  sheet(`<h2>Share</h2><button class="row" data-do="sendPicture"><b>A picture</b><small>What you see now, in high quality</small></button><button class="row" data-do="sendRoom"><b>${room.guest ? 'My picks' : 'The whole room'}</b><small>${room.guest ? 'Send back the ideas you saved' : 'A link. They look around, save what they love, and send it back'}</small></button>${room.guest ? '' : `<button class="row" data-do="sendMine"><b>My other phone or computer</b><small>A link that opens this room there, as yours${stays()}</small></button>`}<button class="row" data-do="shop"><b>Shopping list</b><small>Everything in this look, sized for this room</small></button><button class="row" data-do="rename"><b>Rename this room</b><small>${esc(room.name)}</small></button>`);
+  sheet(`<h2>Share</h2><button class="row" data-do="sendPicture"><b>A picture</b><small>What you see now, in high quality</small></button><button class="row" data-do="sendRoom"><b>${room.guest ? 'My picks' : 'The whole room'}</b><small>${room.guest ? 'Send back the ideas you saved' : `A link. They look around, save what they love, and send it back${usedIn(room).size ? '. Your own images show as plain colors there' : ''}`}</small></button>${room.guest ? '' : `<button class="row" data-do="sendMine"><b>My other phone or computer</b><small>A link that opens this room there, as yours${stays()}</small></button>`}<button class="row" data-do="shop"><b>Shopping list</b><small>Everything in this look, sized for this room</small></button><button class="row" data-do="rename"><b>Rename this room</b><small>${esc(room.name)}</small></button>`);
 }
 async function sendPicture() {
   closeSheet(); const c = $('#view'), k = Math.min(3, 2400 / Math.max(c.width, c.height));
@@ -1173,6 +1231,7 @@ const actions = {
   pin: pinSheet, unpin: () => change(() => { room.pins = []; }), restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) { if (ways?.list) ways.kept[room.layout] = held(); change(() => { Object.assign(room, structuredClone(room.base), { layout: 'start', dropped: [], on: null }); loosen(); }); } },
   hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
   bare: () => { const i = piece(); bareSheet(wallBehind(room, i), i); }, trimSize: () => bareSheet(null), useBare, barePhoto: () => bareInPhoto('size'), trimPhoto: () => bareInPhoto('trim'),
+  pickMine: () => $('#mineFile').click(), pasteMine, mineSize, mineTurn, dropMine: () => { closeSheet(); putMine(mining.of, mining.n, null); },
   split, whole: () => { const o = ownNow(); spot = { wall: o.wall, along: o.at + o.width / 2 }; slot = 'curtains'; coloring = false; recover(() => { for (const q of [o, ...besideOf(o)]) delete room.set[coverKey(q)]; }); }, ownNext: () => { const o = ownNow(), all = besideOf(o); covering = (all.find((q) => q.at > o.at) ?? all[0]).id; coloring = false; drawPanel(); seeOwn(); },
   ownTwins: () => { const o = ownNow(), id = coverOn(room, o); recover(() => { for (const q of besideOf(o)) if (q.kind === 'window') room.set[coverKey(q)] = id; }); }, shutOne: () => { const o = ownNow(); if (o.shut) delete o.shut; else o.shut = true; show(); drawPanel(); keep.saveRoom(room).catch(() => {}); },
   tips: tipSheet, realSize, again, useSize, notes: notesSheet, addNote, noteIt, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
@@ -1187,7 +1246,7 @@ const actions = {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b || b.closest('#scan')) return; const d = b.dataset;
   try {
-    if (d.do) await actions[d.do]?.(); else if (d.offer) await takeOffer(d.offer); else if (d.room || d.stay) { const r = (await keep.listRooms()).find((q) => q.id === (d.room ?? d.stay)); if (d.stay) closeSheet(); if (d.room && newer[r.id]) newerSheet(r); else await open(r); }
+    if (d.do) await actions[d.do]?.(); else if (d.mine) await mineSheet(d.mine, +(d.n ?? 0)); else if (d.again) await mineAgain(d.again); else if (d.unmine) { await keep.deleteMine(d.unmine); await mineSheet(mining.of, mining.n); } else if (d.offer) await takeOffer(d.offer); else if (d.room || d.stay) { const r = (await keep.listRooms()).find((q) => q.id === (d.room ?? d.stay)); if (d.stay) closeSheet(); if (d.room && newer[r.id]) newerSheet(r); else await open(r); }
     else if (d.newer && newer[d.newer]?.both) newerSheet((await keep.listRooms()).find((q) => q.id === d.newer));
     else if (d.settle || d.newer) { const how = d.settle ?? 'theirs', r = (await keep.listRooms()).find((q) => q.id === (d.of ?? d.newer)), n = newer[r?.id]; if (!n) return; closeSheet(); toast('One moment…', 20000); if (here !== 'home') go('home', true); /* what is on show may be replaced */ if (n.folder) await keep.settleFolder(r, n, how, listText); else await drive.settle(r, n, how, spaces); delete newer[r.id]; await home(); toast(how === 'mine' ? 'Kept this one' : how === 'both' ? 'You have both now' : 'You have the newest one'); }
     else if (d.place) { const [kind, who] = d.place.split('|'); Object.assign(spotFor, { kind, who, always: isMain({ kind, who }) || !main() }); drawPlace(); } else if (d.gone) await goneGo(d.gone); else if (d.compare) await compareSheet(d.compare); else if (d.pick) { const p = picking.rooms[d.pick], at = $('#sheet').scrollTop; p.on = !p.on; drawPicking(); $('#sheet').scrollTop = at; $(`[data-pick="${d.pick}"]`).focus({ preventScroll: true }); } else if (d.rename) renameSheet((await keep.listRooms()).find((r) => r.id === d.rename)); else if (d.delete) { const id = esc(d.delete), all = await spaces(), r = all.find((q) => q.id === d.delete), twin = r && all.some((q) => q !== r && sameName(q, r)); sheet(`<h2>Delete this room?</h2><p>${twin ? `${esc(r.name)}, ${feet(r.size.w)} × ${feet(r.size.d)}. ` : ''}${twin && r.saved.length ? `Its ${some(r.saved.length, 'saved layout')} ${r.saved.length === 1 ? 'goes' : 'go'} too.` : 'Its saved ideas go too.'}${twin ? ` Your other ${esc(r.name)} stays.` : ''}</p>${main()?.kind === 'drive' && drive.has(main().who, d.delete) ? `<button class="primary" data-really="${id}">Only from this device</button><button class="outline" data-really="${id}" data-everywhere="1">Here and in Google Drive</button>` : `<button class="primary" data-really="${id}">Delete it</button>`}`); } else if (d.really) { drive.removed(d.really, d.everywhere ? main()?.who : ''); delete newer[d.really]; gone.ids = gone.ids.filter((i) => i !== d.really); await keep.deleteRoom((await keep.listRooms()).find((r) => r.id === d.really)); closeSheet(); await home(); }
@@ -1217,6 +1276,7 @@ for (const e of ['pointerup', 'pointercancel']) document.addEventListener(e, () 
 document.addEventListener('change', async (e) => {
   if (e.target.dataset.any === 'own') coverWith(ownIn(coverOn(room, ownNow()), e.target.value)); else if (e.target.dataset.any) { const k = e.target.dataset.any, o = room && !draft && KINDS[k] ? kindOf(k, room.set[k]) : null, base = o ? (o.id === 'lime' ? 'same' : o.base) : SLOTS[k].list[0].id; choose(k, `${base}-${e.target.value.slice(1)}`); }
   if (e.target.id === 'photo') { const files = [...e.target.files]; if (files.length) try { await addPhotos(files, { of: addPhotos.of ?? 'room' }); } catch (err) { toast(err.message, 6000); } e.target.value = ''; }
+  if (e.target.id === 'mineFile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; try { await takeMine(f); } catch (err) { console.warn(err); toast(err.message, 6000); } }
   if (e.target.id === 'file' && e.target.files[0]) { try { await takeFile(e.target.files[0], { always: fileMain }); } catch (err) { toast(err.message); } e.target.value = ''; }
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'roomName') draft.name = e.target.value.trim() || 'My bedroom'; });

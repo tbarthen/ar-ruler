@@ -4,7 +4,7 @@
 // and the picture settles from rough to soft within a few seconds after a change.
 import { LAYER, SCAN, SCANNED, SIZE, patterns, scans } from './textures.js';
 
-export const FLAG = { metal: 1, cutout: 2, mirror: 4, paper: 8, art: 16, sky: 32, lampshade: 64 };
+export const FLAG = { metal: 1, cutout: 2, mirror: 4, paper: 8, art: 16, sky: 32, lampshade: 64, shape: 128 };
 const TILE = 256, NEAR = 0.4, FAR = 700;
 const A = (FAR + NEAR) / (FAR - NEAR), B = -2 * FAR * NEAR / (FAR - NEAR);
 
@@ -12,22 +12,23 @@ const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp samplerCube; precision highp sampler2DArray; precision highp sampler2DShadow; // phones read coarsely unless told not to
 `;
 const MATERIAL = `uniform sampler2D uMats; uniform sampler2DArray uPatterns, uScans; uniform sampler2D uPaper, uArt;
-struct Look { vec3 colour; float height, rough, bump, sheen, glow; int flags; vec2 tilt; bool gap; };
+struct Look { vec3 colour; float height, rough, bump, sheen, glow; int flags; vec2 tilt; bool gap; float there; };
 Look look(int m, vec2 uv) {
   vec4 a = texelFetch(uMats, ivec2(0, m), 0), b = texelFetch(uMats, ivec2(1, m), 0), c = texelFetch(uMats, ivec2(2, m), 0), d = texelFetch(uMats, ivec2(3, m), 0);
   int flags = int(d.w);
   vec4 t = (flags & ${FLAG.paper}) != 0 ? texture(uPaper, uv / 48.) : texture(uPatterns, vec3(uv / b.w, a.w));
   vec3 col = mix(mix(a.rgb, b.rgb, t.g), c.rgb, t.a) * t.r * 1.992;
-  if ((flags & ${FLAG.art}) != 0) col = texture(uArt, uv).rgb;
+  float there = 1.; bool art = (flags & ${FLAG.art}) != 0;
+  if (art) { vec4 s = texture(uArt, uv); col = s.rgb / max(s.a, .02); if ((flags & ${FLAG.shape}) != 0) there = s.a; } // a picture cut out along its own edge is only there where it is
   // A scanned surface: how light each spot is, which way it tilts, and how much of the second colour it takes, or how tall its pile is.
   vec4 e = texelFetch(uMats, ivec2(4, m), 0), f = texelFetch(uMats, ivec2(5, m), 0); vec2 tilt = vec2(0.); bool gap = false;
   if (e.x > 0.) {
-    vec4 q = texture(uScans, vec3(uv / e.y, e.x - 1.)); tilt = (q.gb - .502) * e.z; float light = mix(1., q.r * 1.992, f.z);
+    vec4 q = texture(uScans, vec3((art ? uv * vec2(textureSize(uArt, 0)) : uv) / e.y, e.x - 1.)); tilt = (q.gb - .502) * e.z; float light = mix(1., q.r * 1.992, f.z);
     if (f.x > 0.) col = mix(a.rgb, b.rgb, q.a);
     if (f.y > 0.) { gap = q.a < f.y - .02; light *= .5 + .62 * f.y + .25 * q.a; }
     col *= light;
   }
-  return Look(col, t.b, c.w, d.y, d.z, d.x, flags, tilt, gap);
+  return Look(col, t.b, c.w, d.y, d.z, d.x, flags, tilt, gap || there < .5, there);
 }`;
 // Seen from outside, the walls between the eye and the room are left out, with what hangs on them, and so is anything right in front of the eye.
 const OPEN = `uniform vec3 uFromEye, uSize; uniform int uOpen, uHide;
@@ -64,6 +65,7 @@ float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
 void main() {
   if (dot(vec4(P, 1.), uClip) < 0. || leftOut(P, O)) discard;
   Look k = look(M, UV);
+  if (uStill > 0. && k.there < 1.) k.gap = k.there < .1 + .8 * chance(5.).x; // its edge gets smooth over many pictures
   if (k.gap || ((k.flags & ${FLAG.cutout}) != 0 && k.height < .2)) discard;
   if ((k.flags & ${FLAG.mirror}) != 0) { colour = vec4(texture(uMirror, gl_FragCoord.xy / uScreen).rgb * .93, 1.); return; }
   if ((k.flags & ${FLAG.sky}) != 0) {
@@ -82,7 +84,7 @@ void main() {
     if (dot(g, n) < .2) g = normalize(g + n * .5);
   }
   if (k.tilt != vec2(0.)) {
-    vec3 px = dFdx(P), py = dFdy(P), b1 = cross(py, n), b2 = cross(n, px); vec2 ux = dFdx(UV), uy = dFdy(UV);
+    vec3 px = dFdx(P), py = dFdy(P), b1 = cross(py, n), b2 = cross(n, px); vec2 dots = (k.flags & ${FLAG.art}) != 0 ? vec2(textureSize(uArt, 0)) : vec2(1.), ux = dFdx(UV) * dots, uy = dFdy(UV) * dots;
     vec3 T = b1 * ux.x + b2 * uy.x, B = b1 * ux.y + b2 * uy.y; float big = max(dot(T, T), dot(B, B));
     if (big > 0.) { g = normalize(g + (T * k.tilt.x - B * k.tilt.y) / sqrt(big)); if (dot(g, V) < .05) g = normalize(g + V * (.05 - dot(g, V))); }
   }
@@ -312,15 +314,15 @@ export class Painter {
     this.scene = { ...scene, vao, buffers, count: shape.index.length };
     this.setMaterials(scene.materials);
     if (scene.paper) { gl.bindTexture(gl.TEXTURE_2D, this.paper); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, scene.paper.size, scene.paper.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, scene.paper.data); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); this.sharpen(gl.TEXTURE_2D); }
-    if (scene.art) { gl.bindTexture(gl.TEXTURE_2D, this.art); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, scene.art); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); this.sharpen(gl.TEXTURE_2D); }
+    if (scene.art) { gl.bindTexture(gl.TEXTURE_2D, this.art); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, scene.art); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); this.sharpen(gl.TEXTURE_2D); }
     this.relight(quality);
   }
 
   setMaterials(list) {
-    const gl = this.gl, d = new Float32Array(64 * 24);
+    const gl = this.gl, d = new Float32Array(128 * 24);
     list.forEach((m, i) => d.set([...m.colour, LAYER[m.pattern ?? 'plain'], ...(m.second ?? m.colour), m.scale ?? 48, ...(m.third ?? m.colour), m.rough ?? 0.85, m.glow ?? 0, m.bump ?? 0, m.sheen ?? 0, m.flags ?? 0,
       m.scan ? SCANNED[m.scan] + 1 : 0, m.size ?? 12, m.tilt ?? 1, 0, m.mixes ? 1 : 0, m.pile ?? 0, m.stain ?? 1, 0], i * 24));
-    gl.bindTexture(gl.TEXTURE_2D, this.mats); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 6, 64, 0, gl.RGBA, gl.FLOAT, d);
+    gl.bindTexture(gl.TEXTURE_2D, this.mats); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 6, 128, 0, gl.RGBA, gl.FLOAT, d);
     // What light bouncing off each one keeps.
     this.albedo = list.map((m) => m.colour.map((v, k) => Math.min(0.85, m.average?.[k] ?? v * 0.75 + (m.second?.[k] ?? v) * 0.25)));
   }

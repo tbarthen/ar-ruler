@@ -2,6 +2,7 @@
 // Seen from above, x goes right and y goes up. Walls: 0 bottom, 1 right, 2 top, 3 left.
 // An opening's `at` is where it starts along its wall, from the left or the bottom.
 // A piece of furniture's x, y is the middle of its back edge; `turn` is the wall its back is to.
+import { mineOf, sizeWords } from './mine.js';
 
 export const BEDS = { twin: { name: 'Twin', w: 38, l: 75 }, full: { name: 'Full', w: 53, l: 75 }, queen: { name: 'Queen', w: 60, l: 80 }, king: { name: 'King', w: 76, l: 80 } };
 export const ITEMS = {
@@ -108,11 +109,17 @@ export const ownCovers = (set) => Object.fromEntries(Object.entries(set ?? {}).f
 export const withCovers = (set, from) => ({ ...Object.fromEntries(Object.entries(set).filter(([k]) => !k.startsWith('on_'))), ...ownCovers(from) });
 /** Where an opening's own covering hangs: { from, to, lo, hi, deep }, or null. Coverings on one wall end at the same height. */
 export function coverSpan(room, o) {
-  const kind = coverOn(room, o)?.split('-')[0]; if (!kind || kind === 'bare') return null;
+  const kind = coverOn(room, o)?.split('-')[0]; if (!kind || kind === 'bare') return null; if (kind === 'mine') return mineSpan(room, o, mineOf(coverOn(room, o)));
   const t = trimOf(room), a = o.at - t, b = a + o.width + 2 * t, L = wallLength(room, o.wall), here = room.openings.filter((q) => q.wall === o.wall && q !== o), drapes = kind === 'drapes', want = drapes ? 5 : 1.4;
   const left = Math.max(0, ...here.filter((q) => q.at < o.at).map((q) => q.at + q.width + t)), right = Math.min(L, ...here.filter((q) => q.at > o.at).map((q) => q.at - t));
   const side = (gap, end) => Math.max(0, Math.min(want, end ? gap - 1.2 : gap * 0.3)), top = Math.max(...room.openings.filter((q) => q.wall === o.wall && coverSpanKind(room, q)).map((q) => q.top)) + t;
   return { from: a - side(a - left, left === 0), to: b + side(right - b, right === L), lo: drapes ? 0.4 : o.bottom ? o.bottom - t - 1.5 : 1.5, hi: Math.min(room.size.h - 7, top + (drapes ? 5.5 : 3)), deep: drapes ? CURTAIN : 5 };
+}
+/** A hanging of the person's own before a door nobody uses, at its real size: in the middle, its rod a little over the trim, or as low as it takes. Null if it is too large for the place. `bare`: how much of the door shows, { side, under }. */
+export function mineSpan(room, o, m) {
+  if (!m || o.kind !== 'blocked') return null; const t = trimOf(room), L = wallLength(room, o.wall), here = room.openings.filter((q) => q.wall === o.wall && q !== o), mid = o.at + o.width / 2, top = o.top + t;
+  const left = Math.max(1, ...here.filter((q) => q.at < o.at).map((q) => q.at + q.width + t + 0.5)), right = Math.min(L - 1, ...here.filter((q) => q.at > o.at).map((q) => q.at - t - 0.5)); if (m.w > right - left || m.h > room.size.h - 4) return null;
+  const at = Math.max(left + m.w / 2, Math.min(right - m.w / 2, mid)), hi = Math.max(m.h + 0.5, Math.min(room.size.h - 3, top + 2)), lo = hi - m.h; return { from: at - m.w / 2, to: at + m.w / 2, lo, hi, deep: 5, bare: { side: Math.max(0, at - m.w / 2 - o.at, o.at + o.width - at - m.w / 2), under: Math.max(0, lo - 6) } };
 }
 const coverSpanKind = (room, o) => { const c = coverOn(room, o); return c && c !== 'bare'; };
 /** Everything that hangs before a wall: [{ from, to, deep }]. */
@@ -181,6 +188,21 @@ const RUGS = [[60, 96, '5′ × 8′'], [72, 108, '6′ × 9′'], [96, 120, '8�
  * dressers or up to the walls. From y0 to y1 off the wall behind the bed, its middle `along` that wall.
  */
 export function rugPlace(room) {
+  const m = mineOf(room.set?.rug); return m ? mineRug(room, m) : usualRug(room);
+}
+/** The person's own rug at its real size, where a rug goes in this room; turned the other way if it only fits so. `fits` is false if it is larger than the floor. `under`: what stands on its far end. */
+function mineRug(room, m) {
+  const main = mainOf(room.items), turn = main?.turn ?? 0, h = horizontal(turn), long = wallLength(room, turn), deep = h ? room.size.d : room.size.w, [lo, hi] = h ? [3, 1] : [0, 2], edge = (k) => Math.max(1, ...veils(room, k).map((c) => c.deep + 0.5)), a = edge(lo), b = edge(hi), end = deep - edge((turn + 2) % 4), start = main ? 1 : edge(turn), usual = usualRug(room);
+  const from = (f) => [f.y0, room.size.w - f.x1, room.size.d - f.y1, f.x0][turn], foot = main && from(footprint(main)) + main.d;
+  for (const turned of [m.turned, !m.turned]) {
+    const [w, s] = turned ? [m.h, m.w] : [m.w, m.h]; if (w > long - a - b || s > end - start) continue;
+    const along = Math.max(a + w / 2, Math.min(long - b - w / 2, usual.along)), over = room.items.filter((i) => ['tall', 'low', 'wide', 'shelf', 'desk'].includes(i.kind)).map((i) => ({ i, f: footprint(i) })).filter(({ f }) => { const [p, q] = h ? [f.x0, f.x1] : [f.y0, f.y1]; return main && from(f) >= foot - 2 && p < along + w / 2 && q > along - w / 2; }), stop = Math.min(end, ...over.map(({ f }) => from(f) - 1));
+    const want = main?.kind === 'bed' ? Math.max(30, foot + 20 - s) : main?.kind === 'sofa' ? usual.y0 : (usual.y0 + usual.y1 - s) / 2, clear = stop - s >= Math.min(want, 8), y0 = Math.max(start, Math.min(want, (clear ? stop : end) - s)), y1 = y0 + s, [x, y] = onWall(room, turn, along, y0);
+    return { own: true, w, y0, y1, along, turn, turned, foot, name: sizeWords(m.w, m.h, true), fits: true, under: over.filter(({ f }) => from(f) < y1 - 1).map(({ i }) => i.kind), place: footprint({ x, y, turn, w, d: s }), next: null };
+  }
+  return { ...usual, own: true, name: sizeWords(m.w, m.h, true), fits: false, next: null };
+}
+function usualRug(room) {
   const bed = room.items.find((i) => i.kind === 'bed'), { w: W, d: D } = room.size;
   const sofa = !bed && room.items.find((i) => i.kind === 'sofa');
   if (sofa) { // its front legs on the rug, the rug a little wider than the sofa
@@ -599,7 +621,7 @@ export function checkRoom(r) {
   const color = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
   room.inspo = list(r.inspo).slice(0, 30).filter((i) => i && /^(room|bedding|curtains|rug|lamps|light|art|feature|walls|wood)$/.test(i.of)).map((i) => ({ id: text(i.id, newId()), of: i.of, by: ['color', 'feel', 'both'].includes(i.by) ? i.by : 'both', photo: !!i.photo, palette: list(i.palette).filter(color).slice(0, 6), url: typeof i.url === 'string' && /^https?:\/\//i.test(i.url) ? i.url.slice(0, 1000) : '' }));
   const notes = list(r.notes).slice(0, NOTES).filter((i) => typeof i?.text === 'string' && i.text.trim()).map((i) => ({ id: text(i.id, newId()), text: i.text.slice(0, 2000) })); if (notes.length) room.notes = notes;
-  const hung = (v) => list(v).slice(0, 24).filter((h) => h && [0, 1, 2, 3].includes(h.wall) && /^[a-z]{2,8}$/.test(h.id)).map((h) => ({ wall: h.wall, at: n(h.at, 0, 480, 0), id: h.id, colors: ['match', 'quiet', 'bold'].includes(h.colors) ? h.colors : 'match' }));
+  const hung = (v) => list(v).slice(0, 24).filter((h) => h && [0, 1, 2, 3].includes(h.wall) && /^[a-z]{2,8}$/.test(h.id)).map((h) => { const own = list(h.own).slice(0, 12).map((v) => (mineOf(v) ? v : null)); return { wall: h.wall, at: n(h.at, 0, 480, 0), id: h.id, colors: ['match', 'quiet', 'bold'].includes(h.colors) ? h.colors : 'match', ...(own.some(Boolean) ? { own } : {}) }; });
   room.hung = hung(r.hung);
   const both = (d) => { const { items, aside } = checkRoom({ size, openings: [], items: d.items, aside: d.aside }); return { items, aside }; };
   const design = (d) => ({ set: Object.fromEntries(Object.entries(d.set).filter(([k, v]) => /^\w+$/.test(k) && typeof v === 'string').map(([k, v]) => [k, v.slice(0, 48)])), ...both(d), hung: hung(d.hung) });

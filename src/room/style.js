@@ -2,6 +2,7 @@
 // choice per slot. Ids are stored in saved rooms and shared links, so never rename one.
 
 import { colorName, inksFrom } from './colors.js';
+import { mineOf } from './mine.js';
 import { coverOn, oneByOne, ownCovers, withCovers } from './plan.js';
 
 /** '#rrggbb' to the linear colours light works with. */
@@ -150,6 +151,7 @@ export const SLOTS = {
 };
 /** A choice by id. An id may carry its own colours, as in 'navy-26344f': that is how any colour at all can be asked for. */
 export function choice(slot, id = '') {
+  const mine = slot === 'rug' && mineOf(id); if (mine) return { id, name: 'Your own rug', c: mine.c, mine };
   const [name, ...own] = String(id).split('-'), { list } = SLOTS[slot], o = list.find((q) => q.id === name) ?? list[0];
   const colours = own.filter((c) => /^[0-9a-f]{6}$/i.test(c)).map((c) => `#${c.toLowerCase()}`);
   if (!colours.length || o.none) return o;
@@ -173,9 +175,11 @@ export const KINDS = {
   rug: [kind('plain', 'cream', 'Plain'), kind('edge', 'creamnavy', 'With an edge'), kind('boucle', 'oat', 'Thick and looped'), kind('weave', 'jute', 'Woven'), kind('round', 'round', 'Round'), kind('none', 'none', 'No rug')],
   lamps: [kind('table', 'tablecream', 'Table lamps'), kind('globe', 'globe', 'Glowing globes'), kind('hang', 'hang', 'Hanging globes'), kind('wall', 'wall', 'Wall lights'), kind('none', 'none', 'No lamps')],
 };
-const kindId = { curtains: (o) => o.hang, feature: (o) => (o.kind === 'plain' ? 'same' : o.paper ?? o.kind), bedding: (o) => o.pattern ?? 'plain', rug: (o) => (o.none ? 'none' : o.round ? 'round' : o.pattern ?? (o.edge ? 'edge' : 'plain')), lamps: (o) => (o.none ? 'none' : o.kind) };
+const kindId = { curtains: (o) => o.hang, feature: (o) => (o.kind === 'plain' ? 'same' : o.paper ?? o.kind), bedding: (o) => o.pattern ?? 'plain', rug: (o) => (o.mine ? 'mine' : o.none ? 'none' : o.round ? 'round' : o.pattern ?? (o.edge ? 'edge' : 'plain')), lamps: (o) => (o.none ? 'none' : o.kind) };
 /** The kind a choice is of. */
-export const kindOf = (slot, id) => { const k = kindId[slot](choice(slot, id)); return KINDS[slot].find((q) => q.id === k); };
+export const kindOf = (slot, id) => { const k = kindId[slot](choice(slot, id)); return KINDS[slot].find((q) => q.id === k) ?? MINE; };
+/** A thing from an image of the person's own: a kind of its own, with no colors to choose, and never one the app picks. */
+export const MINE = { id: 'mine', name: 'Your own image' }, MINE_HANGING = { id: 'mine', name: 'Your own hanging', door: true };
 // Colors that go together, for every wallpaper and every patterned bedding alike, so that none comes in one color only.
 const PAPERS = [['Sage', 'vinesage'], ['Blue', 'vineblue'], ['Green', 'branchgreen'], ['Rose', 'branchrose'], ['Navy', 'vinenavy'], ['Night green', 'branchdark']].map(([name, id]) => ({ ...FEATURES.find((o) => o.id === id), name }));
 const CLOTHS = [['Navy', '#e8dfcf', '#33425f', '#8a5d3c', '#2a3854'], ['Blue', '#ebe4d6', '#5e7088', '#d8b08c', '#5e7088'], ['Sage', '#ede5d6', '#8a9878', '#d19c88', '#a9b097'], ['Rose', '#eee3d8', '#b9857a', '#8a9878', '#c79a8b'], ['Terracotta', '#ece0cd', '#a9623f', '#c9a06a', '#b0714f'], ['Brown', '#e6dac6', '#6d4c39', '#a8835f', '#7d5236']].map(([name, c, c2, c3, front]) => ({ name, c, c2, c3, front }));
@@ -184,7 +188,7 @@ const bare = (...l) => l.filter(Boolean).map((c) => c.slice(1)).join('-');
 /** The colors one kind comes in, named by color alone: { id, name, c, ... }. Empty where there is nothing to choose. */
 export function kindColors(slot, k) {
   if (slot === 'curtains') return coverColors(k);
-  if (['same', 'panels', 'none'].includes(k.id) || (slot === 'lamps' && k.id !== 'table')) return [];
+  if (['same', 'panels', 'none', 'mine'].includes(k.id) || (slot === 'lamps' && k.id !== 'table')) return [];
   const base = SLOTS[slot].list.find((o) => o.id === k.base), listed = SLOTS[slot].list.filter((o) => kindId[slot](o) === k.id), add = (list, id) => list.map((o) => ({ ...base, ...o, id: `${k.base}-${id(o)}` }));
   const hue = (o) => ({ ...o, name: PAPERS.find((q) => q.id === o.id)?.name ?? SHORT[`${slot}.${o.id}`] ?? o.name });
   let more = [];
@@ -284,6 +288,7 @@ export const ownKinds = (o) => OWN.filter((k) => o.kind === 'blocked' || !k.door
 const ownId = (k, ...c) => [k, ...c.filter(Boolean).map((q) => q.slice(1))].join('-');
 /** What `room.set` holds for one opening, such as 'edge-d6c3a4-2c3b59': { id, kind, c, c2, c3, fabric }. */
 export function ownCover(id) {
+  const mine = mineOf(id); if (mine) return { id, kind: MINE_HANGING, c: mine.c, fabric: 'linen', mine };
   const [name, ...own] = String(id).split('-'), kind = OWN.find((k) => k.id === name) ?? OWN.at(-1), [c, c2, c3] = own.map((q) => (/^[0-9a-f]{6}$/i.test(q) ? `#${q.toLowerCase()}` : null));
   return { id, kind, c: c ?? kind.c, c2: c2 ?? (kind.id === 'shoji' && c ? c : kind.c2), c3: c3 ?? kind.c3, fabric: kind.id === 'drapes' && CURTAINS.find((q) => q.hang === 'rod' && q.c === c)?.fabric === 'velvet' ? 'velvet' : 'linen' };
 }
@@ -325,6 +330,7 @@ export function seenCurtains(room) {
  */
 export function dress(room, set) {
   const out = { ...room.set, ...set }, keep = room.keep ?? [];
+  if (mineOf(room.set.rug)) out.rug = room.set.rug; // a rug of the person's own was picked by hand: a look doesn't take it away
   for (const k of keep) out[k] = room.now?.[k] ?? room.set[k];
   if (keep.includes('curtains')) { const only = withCovers(out, room.now); for (const k in out) if (!(k in only)) delete out[k]; Object.assign(out, only); }
   else if (set.curtains && set.curtains !== room.set.curtains) { // coverings of single openings stay what they are, and take the color of the look's curtains
@@ -341,7 +347,7 @@ export function dress(room, set) {
 // ---- ideas from an AI, written as a link it can make by hand ----
 
 export const ORDER = ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', 'trim'];
-export const writeIdea = ({ name, set }) => `${name.replace(/[^\w '&-]/g, '').trim().replace(/ /g, '_')}:${ORDER.map((k) => set[k]).join('.')}`;
+export const writeIdea = ({ name, set }) => `${name.replace(/[^\w '&-]/g, '').trim().replace(/ /g, '_')}:${ORDER.map((k) => (mineOf(set[k]) ? `cream-${mineOf(set[k]).c.slice(1)}` : set[k])).join('.')}`;
 /** Reads '#ideas=Name:cream.vineblue.…/Name:…'. Leaves out what makes no sense, and keeps the rest. */
 export function readIdeas(text, now) {
   const m = /#ideas=([^\s)"'<>\]]+)/.exec(text); if (!m) return [];

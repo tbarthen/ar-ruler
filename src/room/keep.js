@@ -1,6 +1,7 @@
 // Rooms live on this device. They leave it as a link, a picture or a backup file that the user sends, or through their own Google Drive (drive.js).
 import { checkRoom, newId } from './plan.js';
 import { ABOUT } from './style.js';
+import { minesOf, usedIn } from './mine.js';
 
 let opening;
 const open = () => (opening ??= new Promise((resolve, reject) => {
@@ -37,6 +38,7 @@ export async function copyRoom(room, name) {
   await saveRoom(r);
 }
 export async function deleteRoom(room) {
+  const others = new Set((await listRooms()).filter((r) => r.id !== room.id).flatMap((r) => [...usedIn(r)])); for (const id of usedIn(room)) if (!others.has(id)) await deleteMine(id);
   await run('rooms', 'readwrite', (s) => s.delete(room.id));
   for (const id of [room.id, lookKey(room), ...[...room.saved, ...(room.inspo ?? [])].map((i) => i.id)]) await run('pictures', 'readwrite', (s) => s.delete(id));
 }
@@ -46,6 +48,15 @@ export const getLooks = async (room) => (await getPicture(lookKey(room))) ?? [],
 export const savePicture = (id, blob) => run('pictures', 'readwrite', (s) => s.put(blob, id));
 export const getPicture = (id) => run('pictures', 'readonly', (s) => s.get(id));
 export const deletePicture = (id) => run('pictures', 'readwrite', (s) => s.delete(id));
+
+// ---- the person's own images for pictures, hangings and rugs (mine.js): { file, ref, at }. All rooms on this device share them. A link leaves them out. ----
+const MINE = 'mine:';
+export const getMine = (id) => getPicture(MINE + id), saveMine = (id, m) => savePicture(MINE + id, m), deleteMine = (id) => deletePicture(MINE + id);
+/** All of them, the newest first: [{ id, file, ref, at }]. */
+export async function listMine() {
+  const range = IDBKeyRange.bound(MINE, `${MINE}\uffff`), [ids, all] = await Promise.all([run('pictures', 'readonly', (s) => s.getAllKeys(range)), run('pictures', 'readonly', (s) => s.getAll(range))]);
+  return ids.map((id, n) => ({ ...all[n], id: id.slice(MINE.length) })).sort((a, b) => b.at - a.at);
+}
 
 // ---- links: the whole room is in the part after #, which browsers do not send to any server ----
 
@@ -86,6 +97,7 @@ const asText = (blob) => new Promise((resolve, reject) => { const r = new FileRe
 /** Everything in one file, with every picture: the room, its saved versions, the inspiration photos. Android's share menu can put it in Google Drive. */
 export async function backup(rooms) {
   const photos = {}; for (const id of rooms.flatMap((r) => [r.id, ...r.saved.map((i) => i.id), ...(r.inspo ?? []).filter((i) => i.photo).map((i) => i.id)])) { const p = await getPicture(id); if (p) photos[id] = await asText(p); }
+  for (const id of new Set(rooms.flatMap((r) => [...usedIn(r)]))) { const m = await getMine(id); if (m) photos[MINE + id] = await asText(m.file); }
   return new File([JSON.stringify({ app: 'Room Ideas', made: new Date().toISOString(), rooms, photos })], `room-ideas-${new Date().toISOString().slice(0, 10)}.txt`, { type: 'text/plain' });
 }
 export const canUseFolders = () => 'showDirectoryPicker' in window;
@@ -142,7 +154,7 @@ async function intoFolder(rooms, listFor, { quiet, other, force }) {
   keepBook(notes); const before = await readIn(top, ALL);
   if (wrote || (!before && Object.keys(notes).length)) { // the file with all of them. What only another device has stays in it.
     const mine = here.filter((r) => notes[r.id] && !newer[r.id]), all = parsed(await (await backup(mine)).text()), old = parsed(before);
-    for (const o of Array.isArray(old?.rooms) ? old.rooms : []) if (!gone.includes(o.id) && !mine.some((r) => r.id === o.id)) { all.rooms.push(o); for (const i of [o, ...(o.saved ?? []), ...(o.inspo ?? [])]) if (old.photos?.[i.id]) all.photos[i.id] = old.photos[i.id]; }
+    for (const o of Array.isArray(old?.rooms) ? old.rooms : []) if (!gone.includes(o.id) && !mine.some((r) => r.id === o.id)) { all.rooms.push(o); for (const i of [o, ...(o.saved ?? []), ...(o.inspo ?? [])]) if (old.photos?.[i.id]) all.photos[i.id] = old.photos[i.id]; for (const id of usedIn(o)) if (old.photos?.[MINE + id]) all.photos[MINE + id] = old.photos[MINE + id]; }
     await write(top, ALL, JSON.stringify(all));
   }
   return { newer };
@@ -178,6 +190,7 @@ export const look = async (file) => { const { rooms, photos } = await contents(f
 export async function restore(file, ids) {
   const { rooms: all, photos } = await contents(file), rooms = all.filter((r) => !ids || ids.includes(r.id)); for (const r of rooms) {
     for (const id of [r.id, ...r.saved.map((i) => i.id), ...r.inspo.map((i) => i.id)]) { const p = photos?.[id]; if (typeof p === 'string' && p.startsWith('data:image/jpeg;base64,')) await savePicture(id, await (await fetch(p)).blob()); }
+    for (const m of minesOf(r)) { const p = photos?.[MINE + m.image]; if (typeof p === 'string' && /^data:image\/(webp|png|jpeg);base64,/.test(p) && !await getMine(m.image)) await saveMine(m.image, { file: await (await fetch(p)).blob(), ref: m.ref, at: Date.now() }); }
     for (const i of r.inspo) if (i.photo && !await getPicture(i.id)) i.photo = false;
     await saveRoom(r, true);
   }

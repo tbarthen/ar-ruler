@@ -1,5 +1,6 @@
 // Small pictures of looks and choices, drawn as SVG and CSS so they show at once.
 import { choice, ownCover, SLOTS } from './style.js';
+import { mineOf } from './mine.js';
 import { standing } from './wallart.js';
 import { coverOn, footprint, oneByOne, onWall } from './plan.js';
 
@@ -109,6 +110,7 @@ export function wallCard(room, place, idea, colors) {
   for (const { i, a: p, b: q } of standing(room, place.wall)) { if (i.kind === 'tv') continue; const w = q - p, a = x((p + q) / 2) - w / 2; s += `<rect x="${a}" y="${h - i.h}" width="${w}" height="${i.h}" rx="1.500" fill="${['petbed', 'chair', 'plant', 'lamp'].includes(i.kind) ? shade(wall, 0.84) : wood}"/>${i.kind === 'bed' ? `<rect x="${a + 2}" y="${h - i.h + 12}" width="${w - 4}" height="${i.h - 14}" rx="4" fill="${choice('bedding', room.set.bedding).c}"/>` : ''}`; }
   for (const [n, p] of (idea?.pieces ?? []).entries()) {
     const a = x(p.at) - p.w / 2, y = h - p.z - p.h / 2, c = (k) => colors[k % colors.length], box = (g, fill) => `<rect x="${a + g}" y="${y + g}" width="${p.w - 2 * g}" height="${p.h - 2 * g}" fill="${fill}"/>`;
+    const m = mineOf(p.own); if (m) { const g = idea.kind === 'own' ? 1 : Math.min(p.w, p.h) * 0.1; s += idea.kind === 'own' && !m.framed ? box(0, m.c) : `${box(0, '#8d6238')}${box(1.2, '#f3eee3')}${box(g, m.c)}`; continue; }
     if (p.ledge) s += `<rect x="${a}" y="${y}" width="${p.w}" height="2.500" fill="${wood}"/>`;
     else if (p.round) s += `<circle cx="${a + p.w / 2}" cy="${y + p.h / 2}" r="${p.w / 2 - 0.7}" fill="#dfe6e8" stroke="#b98d4a" stroke-width="1.800"/><path d="M${a + p.w * 0.3} ${y + p.h * 0.62}l${p.w * 0.3}-${p.h * 0.3}" stroke="#fff" stroke-width="2"/>`;
     else if (idea.kind === 'mirror') s += `${box(0, '#b98d4a')}${box(1.5, '#dfe6e8')}<path d="M${a + p.w * 0.25} ${y + p.h * 0.5}l${p.w * 0.45}-${p.w * 0.45}" stroke="#fff" stroke-width="2"/>`;
