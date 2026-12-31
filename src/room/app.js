@@ -568,7 +568,7 @@ function useLayout(key, set, anew) {
   if (!next && key === 'start' && ways.based) next = { ...structuredClone(room.base), dropped: [], on: null };
   if (!next) { const aside = (room.aside ?? []).filter((i) => !room.dropped?.includes(i.id)), one = structuredClone({ items: l.items, aside: [...aside, ...l.aside], dropped: l.aside.map((i) => i.id), set: room.set }); next = { ...one, hung: startWith({ ...room, ...one }), on: null }; }
   if (set) next.set = set; for (const k of room.keep) if (room.now[k]) next.set[k] = room.now[k]; if (room.keep.includes('curtains')) next.set = withCovers(next.set, room.now);
-  change(() => { Object.assign(room, next, { layout: key }); const t = own && tidy(room); if (t) room.items = t.items; if (isOwn(key)) loosen(); if (made) shown = asIs(room); }, false); if (next.dropped.length) tip(`No room for the ${ITEMS[next.aside.find((i) => next.dropped.includes(i.id)).kind].name.toLowerCase()} in this one`, 4000);
+  change(() => { Object.assign(room, next, { layout: key }); const t = own && tidy(room); if (t) room.items = t.items; if (isOwn(key)) loosen(); if (made) shown = asIs(room); }); if (next.dropped.length) tip(`No room for the ${ITEMS[next.aside.find((i) => next.dropped.includes(i.id)).kind].name.toLowerCase()} in this one`, 4000);
 }
 // Layouts come in plans: one for each place of the main piece, such as the bed, with a few ways to set up the rest in each.
 // Every plan has a card that stays where it is, whichever is picked. The ways of the picked one are in a row of their own below.

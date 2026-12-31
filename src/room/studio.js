@@ -33,7 +33,8 @@ export class Studio {
     this.scene = build(room, this.open);
     this.painter.setScene(this.scene, Studio.quality);
     this.ring = roundTheRoom(room);
-    if (moved) { this.spot = standpoint(room); this.stand(); }
+    if (moved) this.seenFrom = standpoint(room);
+    this.spot = clearSpot(room, this.seenFrom, this.ring); if (moved) this.stand();
     this.told = false; this.pick = -1; this.picked = 0; this.dirty = true;
     if (!this.running) { this.running = true; requestAnimationFrame(this.frame); }
   }
@@ -253,9 +254,9 @@ export class Studio {
   }
   /** The room's small picture for the list: always as it looks when first opened, wherever the view is now. */
   async first() {
-    const c = this.canvas, w = c.width, h = c.height, { yaw, pitch, zoom, under, free } = this, s = this.spot, out = new OffscreenCanvas(480, 330);
-    Object.assign(this, { yaw: s.yaw, pitch: s.pitch, zoom: 1, under: 0, free: 0 });
-    try { c.width = 960; c.height = 660; this.painter.render(this.camera()); out.getContext('2d').drawImage(c, 0, 0, 480, 330); } finally { Object.assign(this, { yaw, pitch, zoom, under, free }); c.width = w; c.height = h; this.painter.render(this.camera(), { outline: this.outline }); }
+    const c = this.canvas, w = c.width, h = c.height, { yaw, pitch, zoom, under, free, spot } = this, s = clearSpot(this.room, standpoint(this.room), this.ring), out = new OffscreenCanvas(480, 330);
+    Object.assign(this, { spot: s, yaw: s.yaw, pitch: s.pitch, zoom: 1, under: 0, free: 0 });
+    try { c.width = 960; c.height = 660; this.painter.render(this.camera()); out.getContext('2d').drawImage(c, 0, 0, 480, 330); } finally { Object.assign(this, { spot, yaw, pitch, zoom, under, free }); c.width = w; c.height = h; this.painter.render(this.camera(), { outline: this.outline }); }
     return out.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
   }
   async small() {
@@ -282,6 +283,13 @@ export function roundTheRoom(room) {
   const near = (n, k) => raw[(n + k + N) % N], W = 5, around = Array.from({ length: 2 * W + 1 }, (_, k) => k - W);
   const low = raw.map((_, n) => Math.min(...around.map((k) => near(n, k)))), even = low.map((_, n) => around.reduce((t, k) => t + low[(n + k + N) % N], 0) / around.length);
   return (yaw) => { const q = ((yaw / (2 * Math.PI)) % 1 + 1) % 1 * N, i = Math.floor(q) % N, t = q - Math.floor(q), r = even[i] * (1 - t) + even[(i + 1) % N] * t; return [w / 2 - Math.cos(yaw) * r, d / 2 - Math.sin(yaw) * r]; };
+}
+
+/** The spot to look from, once the furniture has moved: the same one, unless something tall now stands on it or right in front. Then it is farther in, looking the same way. */
+export function clearSpot(room, spot, ring) {
+  const [x, y, z] = spot.eye, tall = room.items.filter((i) => i.kind !== 'bed' && i.kind !== 'tv' && i.h > 48).map((i) => footprint(i)), c = Math.cos(spot.yaw), s = Math.sin(spot.yaw);
+  for (let r = 0; r <= 44; r += 2) { const p = [x + c * r, y + s * r]; if (tall.some((f) => p[0] > f.x0 - 5 && p[0] < f.x1 + 5 && p[1] > f.y0 - 5 && p[1] < f.y1 + 5)) return { ...spot, eye: [...ring(spot.yaw), z] }; }
+  return spot;
 }
 
 /** The best corner to first see the room from: across from the head of the bed, on the side that shows the curtains too. */

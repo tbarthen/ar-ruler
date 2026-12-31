@@ -52,6 +52,18 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   }
   assert.ok(several); await page.setViewportSize({ width: 412, height: 860 }); await wait(400);
 
+  // Another layout is seen from the same angle and as close, from inside, zoomed in and from outside. Opening the room again starts afresh.
+  await page.evaluate(async () => { const { Studio } = await import('/src/room/studio.js'), show = Studio.prototype.show; Studio.prototype.show = function (...a) { window.view = this; return show.apply(this, a); }; });
+  for (const size of [{ width: 412, height: 860 }, { width: 1400, height: 900 }]) {
+    await page.setViewportSize(size); await wait(400); await picks.nth(0).click(); await wait(300); await picks.nth(1).click(); await wait(300);
+    for (const [name, turn, tilt, zoom] of [['close', 1.1, -0.2, 1.8], ['inside', -2, 0.1, 1], ['outside', 2.4, -0.3, 0.5]]) {
+      const held = () => page.evaluate(() => [view.yaw, view.pitch, view.zoom]), before = await page.evaluate(([a, b, z]) => { view.turnBy(a, b); view.zoomBy(z / view.zoom); return [view.yaw, view.pitch, view.zoom]; }, [turn, tilt, zoom]);
+      for (let n = 0; n < plans.length; n++) { await picks.nth(n).click(); await wait(500); assert.deepEqual(await held(), before, `${name}, layout ${n}`); await shot(`held-${name}-${size.width}-${n}`); }
+      await click('[data-do=undo]'); await wait(300); assert.deepEqual(await held(), before, 'and after undo');
+    }
+  }
+  await page.setViewportSize({ width: 412, height: 860 }); await wait(400); await home(); await click('[data-room]'); await ready(); assert.equal(await page.evaluate(() => view.zoom), 1);
+
   // A piece that has to stay: the layouts go around it, or the app says why it can't. One undo takes it back.
   await home(); await click('[data-room]'); await ready(); const view = await page.locator('#view').boundingBox(), now = async () => (await rooms())[0], bedOf = (r) => r.items.find((i) => i.kind === 'bed'), tapBed = async () => { for (const [x, y] of [[0.5, 0.45], [0.5, 0.55], [0.4, 0.5], [0.6, 0.5], [0.5, 0.65], [0.35, 0.6], [0.65, 0.6]]) { await page.mouse.click(view.x + view.width * x, view.y + view.height * y); await wait(400); if (await count('[data-do=pin]') && /bed/i.test(await page.innerText('#panel h3'))) return; } assert.fail('no bed under the finger'); };
   const from = bedOf(await now()).turn; await tapBed(); await click('[data-do=pin]'); await shot('pin'); assert.equal(await count('#sheet [data-pin]'), 5); const free = page.locator('#sheet [data-pin]:not([disabled])', { hasText: 'Move it there' }).first(), to = Number(await free.getAttribute('data-pin')); assert.notEqual(to, from);

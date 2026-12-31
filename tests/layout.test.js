@@ -394,3 +394,10 @@ test('what stays is kept with the room, and rooms from before are read as they w
   const r = makeRoom({ size: { w: 160, d: 150, h: 96 }, openings: [door(1, 100)], things: ['low'], set: LOOK }), id = r.items[0].id; assert.ok(!('pins' in checkRoom(structuredClone(r))));
   const pin = { id, how: 'wall', wall: 2, x: 10, y: 20, turn: 2 }; assert.deepEqual(checkRoom({ ...structuredClone(r), pins: [pin, { id, how: 'fly', wall: 1 }, { id, how: 'here', wall: 9 }, null] }).pins, [pin]);
 });
+
+test('another layout is seen from the same spot, unless something tall stands there', async () => {
+  const { clearSpot, roundTheRoom } = await import('../src/room/studio.js'), spot = { eye: [12, 12, 62], yaw: Math.PI / 4, pitch: -0.2 }, size = { w: 170, d: 160, h: 96 };
+  const seen = (kind, h, x, y) => { const room = { size, openings: [], items: [{ id: 'a', kind, x, y, w: 36, d: 22, h, turn: 0 }] }; return clearSpot(room, spot, roundTheRoom(room)); };
+  assert.equal(seen('dresser', 34, 20, 14), spot); assert.equal(seen('wardrobe', 78, 140, 20), spot);
+  for (const [x, y] of [[20, 14], [40, 40]]) { const s = seen('wardrobe', 78, x, y); assert.equal(s.yaw, spot.yaw); assert.equal(s.pitch, spot.pitch); assert.ok(Math.abs(s.eye[0] - x) > 18 || Math.abs(s.eye[1] - y) > 11, 'not inside it'); assert.notDeepEqual(s.eye, spot.eye); }
+});
