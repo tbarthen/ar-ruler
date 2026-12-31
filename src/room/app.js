@@ -1,6 +1,6 @@
 // Room Ideas: the screens and what the buttons do.
-import { arrange, BEDS, bedSize, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight, atExit, mainOf, spotOf, troubles, wayOut, trimOf, drawersMeet, openDrawers, pullOf, STAND, NOTES, coverable, coverKey, coverOn, curtainOn, mineSpan, oneByOne, ownCovers, rugPlace, withCovers } from './plan.js';
-import { ABOUT, askText, choice, dress, LIKED, LOOKS, readIdeas, SLOTS, surprise, KINDS, kindAs, kindColors, kindOf, kindSample, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords } from './style.js';
+import { arrange, BEDS, bedSize, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight, atExit, mainOf, spotOf, troubles, wayOut, trimOf, drawersMeet, openDrawers, pullOf, STAND, NOTES, coverable, coverKey, coverOn, coverStays, curtainOn, heldCovers, keepCover, noteCovers, mineSpan, oneByOne, ownCovers, rugPlace, withCovers } from './plan.js';
+import { ABOUT, askText, choice, coversStay, dress, dye, LIKED, LOOKS, readIdeas, SLOTS, surprise, KINDS, kindAs, kindColors, kindOf, kindSample, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords, seenSet } from './style.js';
 import { lookCard, ownCard, ownDye, planCard, swatch, wallCard, kindCard } from './swatch.js';
 import { apart, findLayouts, keepsPins, namesOf, pieces, wallNames } from './layouts.js';
 import { bareWhy, framesOf, hangIdeas, hangUp, dressed, hungAt, inShort, named, ownIdea, placeAt, schemes, startWith, whereTo } from './wallart.js';
@@ -487,7 +487,7 @@ const asIs = (r) => JSON.stringify([Object.entries(r.set).sort(), r.items, r.asi
 function startOver(fresh) {
   const last = snapshot(), was = room.base && !room.guest && asIs(room), older = !fresh && !room.base;
   if (!room.guest && (room.decor ?? 0) < DECOR) { room.decor = DECOR; room.hung = startWith(room); }
-  room.base ??= { set: room.guest || fresh ? { ...room.set } : dress(room, { ...room.set, ...LOOKS[0].set }), items: structuredClone(room.items), aside: structuredClone(room.aside ?? []), hung: structuredClone(room.guest || fresh ? room.hung ?? [] : startWith(room)) };
+  room.base ??= { set: room.guest || fresh ? { ...room.set } : withCovers(dress(room, { ...room.set, ...LOOKS[0].set }), room.set), items: structuredClone(room.items), aside: structuredClone(room.aside ?? []), hung: structuredClone(room.guest || fresh ? room.hung ?? [] : startWith(room)) };
   room.base = startingDesign(room); const revised = !room.guest && room.saved.find((i) => i.layout === 'start'); Object.assign(room, structuredClone(room.base), { layout: 'start', dropped: [], on: null }, revised ? asSaved(revised) : {}); loosen(); if (older || (was && was !== asIs(room))) past.push(last);
   keep.saveRoom(room).catch(() => {});
 }
@@ -571,7 +571,7 @@ function useLayout(key, set, anew) {
   if (key === room.layout && !set && !anew) return; const l = ways.list.find((q) => q.key === key); if (key !== room.layout || !anew) ways.kept[room.layout] = held(); const own = ways.own || Object.keys(ownCovers(room.set)).length; let next = anew ? null : structuredClone(keptOf(key)); const made = !next;
   if (!next && key === 'start' && ways.based) next = { ...structuredClone(room.base), dropped: [], on: null };
   if (!next) { const aside = (room.aside ?? []).filter((i) => !room.dropped?.includes(i.id)), one = structuredClone({ items: l.items, aside: [...aside, ...l.aside], dropped: l.aside.map((i) => i.id), set: room.set }); next = { ...one, hung: startWith({ ...room, ...one }), on: null }; }
-  if (set) next.set = set; for (const k of room.keep) if (room.now[k]) next.set[k] = room.now[k]; if (room.keep.includes('curtains')) next.set = withCovers(next.set, room.now);
+  if (set) next.set = set; for (const k of room.keep) if (room.now[k]) next.set[k] = room.now[k]; next.set = heldCovers(room, next.set);
   change(() => { Object.assign(room, next, { layout: key }); const t = own && tidy(room); if (t) room.items = t.items; if (isOwn(key)) loosen(); if (made) shown = asIs(room); }); if (next.dropped.length) tip(`No room for the ${ITEMS[next.aside.find((i) => next.dropped.includes(i.id)).kind].name.toLowerCase()} in this one`, 4000);
 }
 // Layouts come in plans: one for each place of the main piece, such as the bed, with a few ways to set up the rest in each.
@@ -699,8 +699,8 @@ function splitLine() {
   return `<button class="tips" data-do="split">${all.length > n ? `Cover the window${n > 1 ? 's' : ''} and the door separately` : n > 1 ? 'Cover each window separately' : 'Cover just the window'}${icon('next')}</button>`;
 }
 function ownPanel() {
-  const o = ownNow(), id = coverOn(room, o) ?? 'bare', now = ownCover(id), list = ownColors(now.kind), dye = (q) => `<i style="${ownDye(q)}"></i>`, stay = room.keep.includes('curtains'), all = besideOf(o), windows = [o, ...all].some((q) => q.kind === 'window');
-  const head = `<div class="head"><div><h3>${ownName(o)}</h3><small>${stay ? 'Stays like this in every idea' : esc(ownWords(id))}</small></div>${switcher('curtains', stay, 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>`;
+  const o = ownNow(), id = coverOn(room, o) ?? 'bare', now = ownCover(id), list = ownColors(now.kind), dye = (q) => `<i style="${ownDye(q)}"></i>`, stay = coverStays(room, o), all = besideOf(o), windows = [o, ...all].some((q) => q.kind === 'window');
+  const head = `<div class="head"><div><h3>${ownName(o)}</h3><small>${stay ? 'Stays like this in every idea' : esc(ownWords(id))}</small></div>${switcher('own', stay, 'Keep')}<button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>`;
   if (coloring && list.length) return `${head}<button class="tips back" data-do="kinds">${icon('back')}Change the style</button><div class="strip wrap" data-of="own.${now.kind.id}">${[...(list.some((q) => q.id === id) ? [] : [{ ...now, name: ownWords(id).split(': ')[1] }]), ...list].map((q) => `<button class="chip${q.id === id ? ' on' : ''}" data-own="${esc(q.id)}">${dye(q)}${esc(q.name)}</button>`).join('')}<label class="chip"><i class="any"><input type="color" data-any="own" value="${now.c}" aria-label="Any color"></i>Any color</label></div>`;
   const next = all.find((q) => q.at > o.at) ?? all[0], twins = o.kind === 'window' ? all.filter((q) => q.kind === 'window' && coverOn(room, q) !== id) : [], line = (d, text) => `<button class="tips" data-do="${d}">${text}${icon('next')}</button>`;
   return `${head}<div class="strip covers" data-of="own">${o.kind === 'blocked' ? mineCard('door', now.mine) : ''}${ownKinds(o).map((k) => `<button class="look${k === now.kind ? ' on' : ''}" data-own="${esc(ownAs(id, k.id))}">${ownCard(room, o, k)}<span>${k.name}</span></button>`).join('')}</div>${list.length ? `<button class="recolor" data-do="recolor"><span class="colors">${list.filter((q) => q.id !== id).slice(0, 4).map(dye).join('')}</span>Choose its color${icon('next')}</button>` : ''}${now.mine ? mineLines(now.mine, doorNote(o, now.mine)) : ''}${now.kind.why ? `<p class="where">${now.kind.why}</p>` : ''}
@@ -708,7 +708,7 @@ function ownPanel() {
 }
 /** Changes what covers single openings, and moves what would then stand in the way. */
 function recover(act) {
-  let moved; change(() => { act(); if (room.keep.includes('curtains')) room.now = withCovers(room.now, room.set); const t = tidy(room); if (t) { room.items = t.items; moved = t.moved; } });
+  let moved; change(() => { act(); noteCovers(room); const t = tidy(room); if (t) { room.items = t.items; moved = t.moved; } });
   if (moved) toast(`I moved the ${moved} so everything fits`, 5000);
 }
 const splitWall = (wall) => { for (const o of room.openings) if (o.wall === wall && coverable(o) && !coverOn(room, o)) room.set[coverKey(o)] = 'bare'; };
@@ -853,10 +853,11 @@ function choose(k, id) {
 function toggleKeep(k) {
   const r = draft ?? room, on = !r.keep.includes(k), act = () => { r.keep = on ? [...r.keep, k] : r.keep.filter((q) => q !== k); };
   if (draft) { act(); return drawAsk(); }
+  if (k === 'own') { const o = ownNow(); return change(() => { room.set[coverKey(o)] ??= 'bare'; keepCover(room, o); }); }
   change(() => {
     act(); if (!on) return;
     if (k !== 'walls' || !room.now.walls) room.now[k] = room.set[k]; // what is there now, unless we know the real walls
-    if (k === 'curtains') room.now = withCovers(room.now, room.set);
+    if (k === 'curtains') noteCovers(room);
     if (k === 'walls') room.set = dress(room, room.set);
   });
   if (k === 'walls') toast(on ? 'Your walls stay as they are. Ideas may use the one behind the bed' : 'Ideas may paint every wall');
@@ -995,7 +996,7 @@ function inspoSheet() {
 function aboutSheet() {
   const a = adding, one = a.items[0], photo = a.items.some((i) => i.blob || i.photo), palette = one.palette ?? [], kinds = photo ? ['both', 'color', 'feel'] : palette.length ? ['color'] : ['feel'], top = $('#sheet').open ? $('#sheet').scrollTop : 0;
   if (!kinds.includes(a.by)) a.by = kinds[0];
-  const things = Object.entries(ABOUT).filter(([k]) => k === 'room' || k === a.of || !room.keep.includes(k)), pictures = a.items.map((i) => (i.blob ? `<img alt="" src="${i.seen ??= URL.createObjectURL(i.blob)}">` : inspoCard(i))).join('');
+  const things = Object.entries(ABOUT).filter(([k]) => k === 'room' || k === a.of || !(k === 'curtains' ? coversStay(room) : room.keep.includes(k))), pictures = a.items.map((i) => (i.blob ? `<img alt="" src="${i.seen ??= URL.createObjectURL(i.blob)}">` : inspoCard(i))).join('');
   sheet(`<h2>${a.edit ? 'Inspiration' : 'What’s it for?'}</h2><div class="shown">${pictures}</div>${a.rooms?.length > 1 ? `<h3>Which room?</h3><div class="words">${a.rooms.map((r) => `<button data-into="${esc(r.id)}" class="${r.id === room.id ? 'on' : ''}">${esc(r.name)}</button>`).join('')}</div>` : ''}<div class="words">${things.map(([k, n]) => `<button data-about="${k}" class="${k === a.of ? 'on' : ''}">${n}</button>`).join('')}</div>${kinds.length > 1 ? `<h3>What do you like about it?</h3><div class="segments">${kinds.map((k) => `<button data-by="${k}" class="${k === a.by ? 'on' : ''}">${LIKED[k]}</button>`).join('')}</div>` : ''}${a.by !== 'feel' && palette.length && a.items.length === 1 ? `<div class="dots">${palette.map((c, n) => `<button data-main="${c}" class="${n === 0 && a.of !== 'room' ? 'on' : ''}" style="background:${c}" aria-label="${colorName(c)}"></button>`).join('')}</div>${a.of === 'room' ? '' : `<small class="tipline">Mostly ${colorName(palette[0]).toLowerCase()}. Tap another color to use that instead</small>`}` : ''}${kinds[0] === 'feel' ? '<p class="tipline">A link goes along when you ask Claude. Some sites won’t let it in: add a screenshot too.</p>' : ''}<button class="primary" data-do="addInspo">${a.by === 'feel' ? (a.edit ? 'Done' : 'Add it') : 'Use its colors'}</button>${a.text && one.url ? `<button class="outline" data-do="noteIt">Save to shopping notes instead</button>` : ''}${one.url && a.edit ? `<a class="outline link" target="_blank" rel="noreferrer" href="${esc(one.url)}">Open ${esc(siteOf(one.url))}</a>` : ''}`);
   fillPhotos(); $('#sheet').scrollTop = top;
 }
@@ -1053,11 +1054,13 @@ async function addInspo() {
     sheet(`<h2>Added</h2><p>Claude can see the style in it and bring it into your room. Add more first if you like.</p><button class="primary" data-do="ai">${askName()}</button><button class="outline" data-do="inspo">Add more</button>`); return;
   }
   closeSheet(); usePalette(of, palette);
-  if (of === 'room') toast(`3 ideas in its colors${by === 'both' ? `. For its look and feel, tap ${askName()}` : ''}`, 6000); else toast(`Its color is on ${of === 'feature' ? 'the wall behind the bed' : `the ${ABOUT[of].toLowerCase()}`}${by === 'both' ? `. For its look and feel, tap ${askName()}` : ''}`, 6000);
+  if (of === 'room') toast(`3 ideas in its colors${stayLine()}${by === 'both' ? `. For its look and feel, tap ${askName()}` : ''}`, 6000); else toast(`Its color is on ${of === 'feature' ? 'the wall behind the bed' : `the ${ABOUT[of].toLowerCase()}`}${by === 'both' ? `. For its look and feel, tap ${askName()}` : ''}`, 6000);
 }
+/** Says which coverings an idea left alone because Keep is on, since that is easily forgotten. */
+const stayLine = () => { const l = room.openings.filter((o) => coverStays(room, o) && (coverOn(room, o) ?? 'bare') !== 'bare' && !ownCover(coverOn(room, o)).mine), one = l.length === 1 ? (l[0].kind === 'window' ? 'window’s covering' : 'door’s covering') : 'window coverings'; return l.length ? `. Your ${one} didn’t change because Keep is on. Tap ${l.length === 1 ? 'it' : 'one'} to turn that off` : room.keep.includes('curtains') && room.openings.some((o) => curtainOn(room, o.wall)) ? '. Your curtains didn’t change because Keep is on. Tap them to turn that off' : ''; };
 function usePalette(of, palette) {
   if (of === 'room') { room.fresh = paletteLooks(palette); room.asked = null; slot = null; tab = 'colors'; change(() => { room.set = dress(room, room.fresh[0].set); }); $('#panel .strip').scrollTo(0, 0); return; }
-  change(() => { room.set[of] = tint(of, choice(of, room.set[of]), palette, SLOTS[of].list[0]); });
+  change(() => { room.set[of] = tint(of, choice(of, room.set[of]), palette, SLOTS[of].list[0]); if (of === 'curtains') dye(room, room.set, palette[0], palette.slice(1)); });
 }
 const takes = () => here === 'studio' && room && !room.guest && !($('#sheet').open && $('#note')) && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
 /** Pasted or dropped: an image of one's own if that is being asked for, else inspiration. */
@@ -1125,7 +1128,7 @@ async function askHere() {
     await aiSend.file; const found = await Promise.all(withPhoto.map((i) => keep.getPicture(i.id))), there = (i) => !i.photo || found[withPhoto.indexOf(i)];
     const list = !r.guest && ways?.id === r.id && ways.list?.length > 1 ? offered() : [], names = namesOf(r, list.map((l) => l.items), ways?.list?.[0].items), layouts = list.map((l, n) => ({ id: `layout${n + 1}`, key: l.key, name: `${names[n].filter(Boolean).join(', ')}${l.note ? ` (a little tight: ${l.note})` : ''}`, now: l.key === r.layout }));
     mine.signal.throwIfAborted();
-    const got = await claude.ask({ room: aiPicture.room, photos: found.filter(Boolean), layouts, signal: mine.signal, wish, inspo: inspo.filter(there), set: r.set, keep: r.keep, about: aboutRoom(r) });
+    const got = await claude.ask({ room: aiPicture.room, photos: found.filter(Boolean), layouts, signal: mine.signal, wish, inspo: inspo.filter(there), set: seenSet(r), keep: r.keep, about: aboutRoom(r) });
     if (room !== r || mine.signal.aborted) return;
     r.fresh = [...got.ideas, ...(r.guest ? (r.fresh ?? []).filter((i) => i.why === undefined) : [])]; r.asked = { wish, reply: got.reply, cents: got.cents }; keep.saveRoom(r).catch(() => {});
     slot = null; if (got.ideas.length) tab = 'colors'; drawPanel(); if (got.ideas.length) $('#panel .strip')?.scrollTo(0, 0); asking = null; answerSheet();
@@ -1154,9 +1157,9 @@ function aiPicture() {
   aiSend.file = (async () => { aiPicture.room ??= await studio.picture(); const photos = (await Promise.all(list.map((i) => keep.getPicture(i.id)))).filter(Boolean); return new File([await together(aiPicture.room, photos)], 'my-room.jpg', { type: 'image/jpeg' }); })();
   aiSend.file.catch((e) => console.error(e));
 }
-const aboutRoom = ({ size: s, items, openings, pins = [], set }) => `It is ${feet(s.w)} by ${feet(s.d)}, ${feet(s.h)} high, with ${openings.map((o) => `a ${OPENINGS[o.kind].toLowerCase()} ${feet(o.width)} wide`).join(', ') || 'no windows or doors marked'}.${openings.filter((o) => coverOn({ openings, set }, o)).map((o) => ` The ${o.kind === 'window' ? 'window' : 'unused door'} has a covering of its own: ${ownWords(set[coverKey(o)]).toLowerCase()}.`).join('')} Furniture that stays: ${items.map((i) => ITEMS[i.kind].name.toLowerCase()).join(', ') || 'none'}.${pins.length ? ` They want these to stay where they are, and every layout the app offers keeps to that: ${pins.map((p) => items.find((i) => i.id === p.id)).filter(Boolean).map(its).join(', ')}.` : ''}`;
+const aboutRoom = ({ size: s, items, openings, pins = [], set, keep: stay = [] }) => `It is ${feet(s.w)} by ${feet(s.d)}, ${feet(s.h)} high, with ${openings.map((o) => `a ${OPENINGS[o.kind].toLowerCase()} ${feet(o.width)} wide`).join(', ') || 'no windows or doors marked'}.${openings.filter((o) => coverOn({ openings, set }, o)).map((o) => ` The ${o.kind === 'window' ? 'window' : 'unused door'} has a covering of its own: ${ownWords(set[coverKey(o)]).toLowerCase()}.${coverStays({ keep: stay }, o) || ownCover(set[coverKey(o)]).mine ? ' It stays exactly as it is.' : ['drapes', 'shade', 'edge', 'weave'].includes(ownCover(set[coverKey(o)]).kind.id) ? ' It keeps its style and takes the color you pick for the curtains.' : ''}`).join('')} Furniture that stays: ${items.map((i) => ITEMS[i.kind].name.toLowerCase()).join(', ') || 'none'}.${pins.length ? ` They want these to stay where they are, and every layout the app offers keeps to that: ${pins.map((p) => items.find((i) => i.id === p.id)).filter(Boolean).map(its).join(', ')}.` : ''}`;
 async function aiSend() {
-  if ($('#wish')) wish = $('#wish').value.trim(); const text = askText({ wish, inspo: along(), set: room.set, keep: room.keep, address: location.origin + location.pathname, about: aboutRoom(room) });
+  if ($('#wish')) wish = $('#wish').value.trim(); const text = askText({ wish, inspo: along(), set: seenSet(room), keep: room.keep, address: location.origin + location.pathname, about: aboutRoom(room) });
   navigator.clipboard?.writeText(text).catch(() => {});
   const file = await aiSend.file;
   const how = await keep.send({ title: 'My room', text, file }); if (!how) return;
@@ -1252,7 +1255,7 @@ const actions = {
   hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
   bare: () => { const i = piece(); bareSheet(wallBehind(room, i), i); }, trimSize: () => bareSheet(null), useBare, barePhoto: () => bareInPhoto('size'), trimPhoto: () => bareInPhoto('trim'),
   pickMine: () => $('#mineFile').click(), pasteMine, mineSize, mineTurn, dropMine: () => { closeSheet(); putMine(mining.of, mining.n, null); },
-  split, whole: () => { const o = ownNow(); spot = { wall: o.wall, along: o.at + o.width / 2 }; slot = 'curtains'; coloring = false; recover(() => { for (const q of [o, ...besideOf(o)]) delete room.set[coverKey(q)]; }); }, ownNext: () => { const o = ownNow(), all = besideOf(o); covering = (all.find((q) => q.at > o.at) ?? all[0]).id; coloring = false; drawPanel(); seeOwn(); },
+  split, whole: () => { const o = ownNow(); spot = { wall: o.wall, along: o.at + o.width / 2 }; slot = 'curtains'; coloring = false; const stay = coverStays(room, o); recover(() => { for (const q of [o, ...besideOf(o)]) delete room.set[coverKey(q)]; if (stay && !room.keep.includes('curtains')) { room.keep.push('curtains'); room.now.curtains = room.set.curtains; } }); }, ownNext: () => { const o = ownNow(), all = besideOf(o); covering = (all.find((q) => q.at > o.at) ?? all[0]).id; coloring = false; drawPanel(); seeOwn(); },
   ownTwins: () => { const o = ownNow(), id = coverOn(room, o); recover(() => { for (const q of besideOf(o)) if (q.kind === 'window') room.set[coverKey(q)] = id; }); }, shutOne: () => { const o = ownNow(); if (o.shut) delete o.shut; else o.shut = true; show(); drawPanel(); keep.saveRoom(room).catch(() => {}); },
   tips: tipSheet, realSize, again, useSize, notes: notesSheet, addNote, noteIt, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').innerText)) toast('There’s no picture, link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, taped: () => { plan.room.taped = ['w', 'd', 'h']; closeSheet(); toast('Got it. These are your own measurements'); }, remove: () => { const r = plan.room; if (r.items.some((i) => i.id === plan.picked)) return actions.setAside(); if (r.aside?.some((i) => i.id === plan.picked)) return actions.bin(); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },

@@ -3,7 +3,7 @@ import { choice, ownCover, ownWords } from './style.js';
 import { colorName } from './colors.js';
 import { hanging, named, overBed } from './wallart.js';
 import { mineOf } from './mine.js';
-import { BEDS, coverOn, coverSpan, curtainOn, feet, ITEMS, rugPlace, wallLength } from './plan.js';
+import { BEDS, coverOn, coverSpan, coverStays, curtainOn, feet, ITEMS, rugPlace, wallLength } from './plan.js';
 
 const upTo = (list, v) => list.find((n) => n >= v) ?? list.at(-1);
 export function shopping(room) {
@@ -37,6 +37,7 @@ export function shopping(room) {
     if (cu.hang === 'glow') add('Hidden light and track above the curtains', `${feet(wide)} of ceiling track and warm white LED strip`, 'ceiling curtain track and warm white led strip'); else if (cu.hang === 'cornice') add('Curtain track', `${feet(wide)}, hidden in the cornice`, 'ceiling curtain track'); else add('Curtain rod', `${feet(wide)} long, with rings`, `${Math.round(wide)} inch curtain rod with rings`);
   }
   if (!have.has('curtains')) for (const o of openings) {
+    if (coverStays(room, o)) continue;
     const z = coverSpan(room, o); if (!z) continue; const id = coverOn(room, o), q = ownCover(id), wide = Math.round(z.to - z.from), tall = Math.round(z.hi - z.lo), what = o.kind === 'window' ? 'window' : 'unused door', color = colorName(q.c), name = `${ownWords(id)}, for the ${what}`;
     if (q.mine) { add(name, `${wide}″ wide and ${tall}″ long, on a rod about ${wide + 2}″ long`, `tapestry wall hanging ${wide} x ${tall} inches`); continue; }
     if (q.kind.id === 'drapes') { const long = upTo([63, 72, 84, 90, 96, 108, 120, 144], z.hi - 2); add(name, `2 panels, each about ${Math.ceil(wide * 2 / 2 / 10) * 10}″ wide and ${long}″ long. Hem to ${Math.round(z.hi - 2)}″`, `${color} ${q.fabric} curtains ${long} inch`); add(`Curtain rod for the ${what}`, `${wide}″ long, with rings, ${Math.round(z.hi)}″ up`, `${wide} inch curtain rod with rings`); }

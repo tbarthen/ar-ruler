@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRoom, coverKey, coverOn, coverSpan, curtainOn, makeRoom, tidy, troubles, veils, withCovers } from '../src/room/plan.js';
-import { choice, dress, LOOKS, OWN, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords, seenCurtains, SLOTS } from '../src/room/style.js';
+import { checkRoom, coverKey, coverOn, coverSpan, coverStays, curtainOn, keepCover, makeRoom, startingDesign, tidy, troubles, veils, withCovers } from '../src/room/plan.js';
+import { brief, choice, coversStay, dress, dye, LOOKS, OWN, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords, seenCurtains, seenSet, SLOTS } from '../src/room/style.js';
+import { apart, paletteLooks, toLab } from '../src/room/colors.js';
 import { fromLink, toLink } from '../src/room/keep.js';
 import { build } from '../src/room/build.js';
 import { shopping } from '../src/room/shopping.js';
@@ -47,11 +48,34 @@ test('looks recolor cloth, keep the kind, and leave kept curtains alone', () => 
   const r = room(['shade-d6c3a4', 'shoji-472c22-331d16']), [w, d] = r.openings.map(coverKey); let recolored = 0;
   for (const l of LOOKS) {
     const s = dress(r, l.set), q = choice('curtains', l.set.curtains); assert.equal(ownCover(s[w]).kind.id, 'shade'); assert.equal(s[d], 'shoji-472c22-331d16');
-    if (l.set.curtains !== r.set.curtains && q.fabric !== 'wood') { assert.equal(ownCover(s[w]).c, q.c); recolored++; }
+    if (q.fabric !== 'wood') { assert.equal(ownCover(s[w]).c, q.c); recolored++; }
   }
-  assert.ok(recolored > 1);
+  assert.equal(recolored, LOOKS.length);
   const kept = { ...r, keep: ['curtains'], now: { curtains: r.set.curtains, [w]: r.set[w] } }; for (const l of LOOKS) { const s = dress(kept, l.set); assert.equal(s[w], 'shade-d6c3a4'); assert.ok(!(d in s)); }
   assert.equal(seenCurtains(room(['drapes-2c3b59'])).c, '#2c3b59'); assert.equal(seenCurtains(room()).c, choice('curtains', room().set.curtains).c);
+});
+
+test('a look colors a covering whatever curtains the room had, border and stripes too', () => {
+  const near = (a, b) => apart(toLab(a), toLab(b)) < 0.05, green = '#3b4a45', camel = '#a16c35', looks = paletteLooks([green, camel, '#e1e1e1']);
+  for (const id of ['edge-2c3b59-e6dcc9', 'weave-2f3f5c-e2d3b5-b9623c']) for (const l of [...looks, ...LOOKS]) for (const curtains of [l.set.curtains, 'shoji-472c22-331d16', 'navy']) {
+    const r = room([id, id]), [w, d] = r.openings.map(coverKey); r.set.curtains = curtains; const s = dress(r, l.set), q = ownCover(s[w]); assert.equal(q.kind, ownCover(id).kind); assert.equal(s[d], s[w]); assert.equal(q.c, choice('curtains', l.set.curtains).c, l.name);
+    assert.ok(apart(toLab(q.c), toLab(q.c2)) > 0.1, `${l.name} ${s[w]}`); if (q.c3) assert.ok(!near(q.c3, q.c2) && !near(q.c3, q.c), `${l.name} ${s[w]}`); assert.deepEqual(dress({ ...r, set: s }, l.set), s, 'the same look twice changes nothing');
+  }
+  const r = room(['edge-2c3b59-e6dcc9', 'shoji-472c22-331d16']), k = coverKey(r.openings[0]), q = ownCover(dress(r, looks[0].set)[k]); assert.ok([green, camel].some((c) => near(q.c2, c)), q.c2);
+  assert.equal(dress(r, r.set)[k], r.set[k]); assert.equal(ownCover(dress(r, { ...LOOKS[0].set, curtains: 'shoji' })[k]).c, '#d6c3a4'); dye(r, r.set, camel, [green]); assert.equal(r.set[k], 'edge-a16c35-3b4a45');
+});
+
+test('each covering has its own Keep', () => {
+  const make = () => { const r = room(['edge-2c3b59-e6dcc9', 'weave-2f3f5c-e2d3b5-b9623c']); r.now = {}; r.keep = []; return r; }, look = LOOKS.find((l) => l.id === 'forest').set;
+  let r = make(); const [win, door] = r.openings, w = coverKey(win), d = coverKey(door);
+  keepCover(r, door); assert.deepEqual([coverStays(r, win), coverStays(r, door), coversStay(r)], [false, true, false]); let s = dress(r, look); assert.equal(s[d], r.set[d]); assert.notEqual(s[w], r.set[w]);
+  assert.deepEqual(checkRoom(structuredClone(r)).keep, [d]); assert.equal(brief({ about: '', keep: r.keep, now: '' }).includes('stay exactly'), false); keepCover(r, win); assert.ok(coversStay(r)); keepCover(r, door); assert.deepEqual(r.keep, [w]); assert.ok(!(d in r.now));
+  // Rooms from before kept all of them with one switch. Turning one off leaves the other kept.
+  const old = make(), [a, b] = old.openings; old.keep = ['walls', 'curtains']; old.now = withCovers({ curtains: old.set.curtains }, old.set); assert.ok(coverStays(old, a) && coverStays(old, b)); s = dress(old, look); assert.equal(s[coverKey(a)], old.set[coverKey(a)]);
+  keepCover(old, a); assert.deepEqual(old.keep, ['walls', coverKey(b)]); s = dress(old, look); assert.notEqual(s[coverKey(a)], old.set[coverKey(a)]); assert.equal(s[coverKey(b)], old.set[coverKey(b)]);
+  // One that stays comes along to a design without it, and the window beside it isn't left bare.
+  const plain = startingDesign({ ...old, base: { set: withCovers(old.set, {}), items: old.items, hung: [] } }); assert.equal(plain.set[coverKey(b)], old.set[coverKey(b)]); assert.equal(plain.set[coverKey(a)], old.set[coverKey(a)]);
+  r = room(['shade-2c3b59', 'bare']); r.set.curtains = 'shoji'; assert.equal(seenSet(r).curtains, 'linen-2c3b59'); assert.equal(seenSet(room()).curtains, 'linen');
 });
 
 test('they come along in links and checks, and old rooms stay as they were', async () => {

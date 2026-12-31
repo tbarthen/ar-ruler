@@ -107,6 +107,26 @@ export const oneByOne = (room, wall) => room.openings.some((o) => o.wall === wal
 export const ownCovers = (set) => Object.fromEntries(Object.entries(set ?? {}).filter(([k]) => k.startsWith('on_')));
 /** Choices with other coverings of their own: those in `from`, and no others. */
 export const withCovers = (set, from) => ({ ...Object.fromEntries(Object.entries(set).filter(([k]) => !k.startsWith('on_'))), ...ownCovers(from) });
+/** Whether what covers an opening stays in every idea: by itself (its `on_` key is in `room.keep`), or with all that covers the windows ('curtains'). */
+export const coverStays = (room, o) => !!room.keep?.some((k) => k === 'curtains' || k === coverKey(o));
+/** Turns that on or off for one opening. The others stay or change as they did. */
+export function keepCover(room, o) {
+  const key = coverKey(o), was = coverStays(room, o), keep = new Set(room.keep ?? []); room.now ??= {};
+  if (!was) keep.add(key);
+  else { if (keep.delete('curtains')) for (const q of room.openings) if (q !== o && coverOn(room, q)) keep.add(coverKey(q)); keep.delete(key); }
+  room.keep = [...keep]; noteCovers(room);
+}
+/** Remembers the kept coverings as they are now, and forgets those that are gone. */
+export function noteCovers(room) {
+  const keep = room.keep ?? []; if (keep.includes('curtains')) { room.now = withCovers(room.now ?? {}, room.set); return; }
+  const now = withCovers(room.now ?? {}, {}); room.keep = keep.filter((k) => !k.startsWith('on_') || room.set[k]); for (const k of room.keep) if (k.startsWith('on_')) now[k] = room.set[k]; room.now = now;
+}
+/** Choices with the coverings that stay put back. The rest of the wall of one that stays keeps a covering too, instead of going bare. */
+export function heldCovers(room, set) {
+  if (room.keep?.includes('curtains')) return withCovers(set, room.now); const out = { ...set };
+  for (const o of room.openings) { const k = coverKey(o); if (!room.keep?.includes(k) || !room.now?.[k]) continue; out[k] = room.now[k]; for (const q of room.openings) if (q.wall === o.wall && !out[coverKey(q)] && coverOn(room, q)) out[coverKey(q)] = coverOn(room, q); }
+  return out;
+}
 /** Where an opening's own covering hangs: { from, to, lo, hi, deep }, or null. Coverings on one wall end at the same height. */
 export function coverSpan(room, o) {
   const kind = coverOn(room, o)?.split('-')[0]; if (!kind || kind === 'bare') return null; if (kind === 'mine') return mineSpan(room, o, mineOf(coverOn(room, o)));
@@ -582,7 +602,7 @@ export const makeBed = (bedSize) => ({ ...makeItem('bed'), bed: bedSize, w: BEDS
 export function startingDesign(room) {
   const { base } = room, r = { ...room, set: { ...base.set }, items: structuredClone(base.items), hung: structuredClone(base.hung) };
   for (const k of room.keep ?? []) if (room.now?.[k]) r.set[k] = room.now[k];
-  if (room.keep?.includes('curtains')) r.set = withCovers(r.set, room.now);
+  r.set = heldCovers(room, r.set);
   r.aside = structuredClone(base.aside ?? []); const out = room.aside ?? [];
   for (const i of [...room.items, ...out].filter((q) => q.real)) { // a real piece is never lost: what has no place in this design is kept aside
     const kept = r.aside.find((q) => q.id === i.id); if (kept) { Object.assign(kept, { w: i.w, d: i.d, h: i.h, real: true, hand: i.hand, ...(i.top ? { top: i.top } : {}), ...(i.bed ? { bed: i.bed } : {}) }); continue; }
@@ -616,7 +636,7 @@ export function checkRoom(r) {
   room.items = pieces(r.items); room.aside = pieces(r.aside).filter((i) => !room.items.some((q) => q.id === i.id)); // left out of the design, but not forgotten
   for (const [k, v] of Object.entries(r.set ?? {})) if (typeof v === 'string' && /^\w+$/.test(k)) room.set[k] = v.slice(0, 48);
   room.now = Object.fromEntries(Object.entries(r.now ?? {}).filter(([k, v]) => /^\w+$/.test(k) && typeof v === 'string').map(([k, v]) => [k, v.slice(0, 48)]));
-  room.keep = list(r.keep).filter((k) => ['walls', 'floor', 'wood', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', 'trim'].includes(k));
+  room.keep = list(r.keep).filter((k) => ['walls', 'floor', 'wood', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', 'trim'].includes(k) || room.openings.some((o) => coverKey(o) === k));
   const pins = list(r.pins).slice(0, 40).filter((p) => ['here', 'wall'].includes(p?.how) && [0, 1, 2, 3, 4].includes(p.wall)).map((p) => ({ id: text(p.id, ''), how: p.how, wall: p.wall, x: n(p.x, 0, size.w, 0), y: n(p.y, 0, size.d, 0), turn: [0, 1, 2, 3].includes(p.turn) ? p.turn : 0 })); if (pins.length) room.pins = pins;
   const color = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
   room.inspo = list(r.inspo).slice(0, 30).filter((i) => i && /^(room|bedding|curtains|rug|lamps|light|art|feature|walls|wood)$/.test(i.of)).map((i) => ({ id: text(i.id, newId()), of: i.of, by: ['color', 'feel', 'both'].includes(i.by) ? i.by : 'both', photo: !!i.photo, palette: list(i.palette).filter(color).slice(0, 6), url: typeof i.url === 'string' && /^https?:\/\//i.test(i.url) ? i.url.slice(0, 1000) : '' }));

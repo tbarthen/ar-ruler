@@ -1,9 +1,9 @@
 // Everything a room can be dressed in. Each part of the room ("slot") has a list of choices; a look is one
 // choice per slot. Ids are stored in saved rooms and shared links, so never rename one.
 
-import { colorName, inksFrom } from './colors.js';
+import { apart, colorName, fromLab, inksFrom, toLab } from './colors.js';
 import { mineOf } from './mine.js';
-import { coverOn, oneByOne, ownCovers, withCovers } from './plan.js';
+import { coverStays, coverKey, coverOn, heldCovers, oneByOne } from './plan.js';
 
 /** '#rrggbb' to the linear colours light works with. */
 export const rgb = (hex) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -324,6 +324,26 @@ export function seenCurtains(room) {
 
 // ---- what stays as it is ----
 
+const NATURAL = '#d6c3a4'; // the cloth that goes with wood screens
+/** The strong colors of a look's other things, for borders and stripes. */
+const accents = (set) => { const b = choice('bedding', set.bedding), l = choice('lamps', set.lamps), r = choice('rug', set.rug); return [b.c, b.front, b.c2, l.kind === 'table' && l.c, r.edge].filter(Boolean); };
+/** The color that stands out most from `from`, or a tone of the first where none does. */
+function standOut(list, ...from) {
+  const far = (c) => Math.min(...from.map((f) => apart(toLab(c), toLab(f)))), best = list.reduce((a, c) => (!a || far(c) > far(a) ? c : a), null); if (best && far(best) > 0.12) return best;
+  const [L, a, b] = toLab(from[0]), tones = [0.45, 0.65, 1.5, 1.9].map((k) => fromLab([Math.min(0.92, L * k), a, b])); return tones.reduce((p, c) => (far(c) > far(p) ? c : p));
+}
+/** Puts the cloth of single openings in a color, in `set`, with borders and stripes from `others`. Wood panels, images of the person's own and what stays are left alone. */
+export function dye(room, set, c, others) {
+  for (const o of room.openings) {
+    const k = coverKey(o), { kind } = ownCover(set[k] ?? 'bare'); if (coverStays(room, o) || !['drapes', 'shade', 'edge', 'weave'].includes(kind.id)) continue;
+    const c2 = kind.c2 && standOut(others, c); set[k] = ownId(kind.id, c, c2, kind.c3 && standOut(others, c, c2));
+  }
+}
+/** Whether nothing that covers the windows may change. */
+export const coversStay = (room) => { if (room.keep?.includes('curtains')) return true; const own = room.openings.filter((o) => (coverOn(room, o) ?? 'bare') !== 'bare'); return own.length > 0 && own.every((o) => coverStays(room, o)) && !room.openings.some((o) => o.kind === 'window' && !oneByOne(room, o.wall)); };
+/** A room's choices as they look: where every window has a covering of its own, the curtains are in that color instead of ones that don't show. */
+export function seenSet(room) { const q = seenCurtains(room), was = choice('curtains', room.set.curtains); return q.c === was.c && q.fabric === was.fabric ? room.set : { ...room.set, curtains: `linen-${q.c.slice(1)}` }; }
+
 /**
  * A look on a room where some things stay. Walls that stay unpainted keep their colour on three sides:
  * the look's colour goes on the wall behind the bed alone.
@@ -331,11 +351,10 @@ export function seenCurtains(room) {
 export function dress(room, set) {
   const out = { ...room.set, ...set }, keep = room.keep ?? [];
   if (mineOf(room.set.rug)) out.rug = room.set.rug; // a rug of the person's own was picked by hand: a look doesn't take it away
-  for (const k of keep) out[k] = room.now?.[k] ?? room.set[k];
-  if (keep.includes('curtains')) { const only = withCovers(out, room.now); for (const k in out) if (!(k in only)) delete out[k]; Object.assign(out, only); }
-  else if (set.curtains && set.curtains !== room.set.curtains) { // coverings of single openings stay what they are, and take the color of the look's curtains
-    const { c, fabric } = choice('curtains', set.curtains); if (fabric !== 'wood') for (const [k, id] of Object.entries(ownCovers(out))) if (id === room.set[k] && ['drapes', 'shade', 'edge'].includes(ownCover(id).kind.id)) { const o = ownCover(id); out[k] = ownId(o.kind.id, c, o.c2 && (pale(o.c2) === pale(c) ? (pale(c) ? '#2c3b59' : '#e6dcc9') : o.c2)); }
-  }
+  for (const k of keep) if (SLOTS[k]) out[k] = room.now?.[k] ?? room.set[k];
+  // Coverings of single openings stay what they are, and take the look's colors, also when its curtains are the ones the room has already.
+  if (set.curtains && set !== room.set && !keep.includes('curtains')) { const { c, fabric } = choice('curtains', set.curtains); dye(room, out, fabric === 'wood' ? NATURAL : c, accents(out)); }
+  const held = heldCovers(room, out); for (const k in out) if (!(k in held)) delete out[k]; Object.assign(out, held);
   if (keep.includes('walls')) {
     out.trim = room.now?.trim ?? 'white';
     const accent = `lime${set.walls}`;
@@ -367,7 +386,7 @@ export function brief({ wish, about, keep = [], inspo = [], photosAt, now }) {
   const liked = inspo.length ? `Things that inspire me${photos.length ? `, with the photos numbered ${photosAt}` : ''}. Every idea should clearly follow them, in different ways:\n${photos.map((i, n) => `- Photo ${n + 1}, ${what(i)}${i.url ? `. From ${i.url}` : ''}`).concat(inspo.filter((i) => !i.photo).map((i) => (i.url && i.by !== 'color' ? `- This page, ${what(i)}: ${i.url} (if you can’t open it, say so)` : `- A color palette, ${what(i)}`))).join('\n')}\n` : '';
   return `What I’d like: ${wish || (inspo.length ? 'ideas that follow my inspiration' : 'fresh ideas that suit this room')}
 ${liked}${about}
-${keep.length ? `These stay exactly as they are, so repeat their ids: ${keep.map((k) => SLOTS[k].name.toLowerCase()).join(', ')}.${keep.includes('walls') ? ' I don’t want to paint the whole room. Paint, wood or wallpaper on just the wall behind the bed (“feature”) is welcome.' : ''}\n` : ''}It looks like this now: ${now}`;
+${keep.some((k) => SLOTS[k]) ? `These stay exactly as they are, so repeat their ids: ${keep.filter((k) => SLOTS[k]).map((k) => SLOTS[k].name.toLowerCase()).join(', ')}.${keep.includes('walls') ? ' I don’t want to paint the whole room. Paint, wood or wallpaper on just the wall behind the bed (“feature”) is welcome.' : ''}\n` : ''}It looks like this now: ${now}`;
 }
 /** What to ask an AI in an app of its own. It needs no knowledge of this app. */
 export function askText({ set, address, ...rest }) {
