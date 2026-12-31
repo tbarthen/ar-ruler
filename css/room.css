@@ -89,6 +89,10 @@ dialog { border: 0; border-radius: 28px 28px 0 0; padding: 22px 20px max(22px, e
 dialog textarea, #pasted { width: 100%; font: inherit; color: inherit; border: 2px solid var(--line); border-radius: 16px; padding: 12px 14px; background: var(--card); min-height: 84px; resize: vertical; } #pasted { overflow-wrap: anywhere; } #pasted:empty::before { content: attr(data-hint); opacity: .6; } .words { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .words button { min-height: 44px; padding: 6px 14px; font-weight: 500; }
 .buy { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); } .buy div { flex: 1; } .buy small { display: block; color: var(--soft); } .buy a { color: var(--go); font-weight: 700; padding: 12px 6px; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; } .grid .idea { position: relative; } .grid .look { width: 100%; font-size: 15px; } .grid .look span { white-space: normal; line-height: 1.25; } .grid .look svg, .grid .look img { width: 100%; height: auto; aspect-ratio: 160/110; } .idea .pen { right: 54px !important; } .idea :is(.bin, .pen) { position: absolute; right: 4px; top: 4px; background: #1c171499; color: #fff; width: 44px; height: 44px; padding: 11px; } .loved { position: absolute; left: 8px; top: 8px; background: #fff; color: var(--warm); border-radius: 14px; padding: 2px 10px; font-size: 13px; font-weight: 700; }
+/* A lock says what it does. Closed, it is filled in; open, only outlined. */
+.lock { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 6px 14px 6px 11px; border-radius: 22px; background: none; box-shadow: inset 0 0 0 1.5px #cbbfae; font-size: 15px; font-weight: 600; text-align: left; } .lock svg { flex: none; width: 21px; height: 21px; } .lock.on { background: #e3ebe2; box-shadow: inset 0 0 0 1.5px #3f7a58; }
+#panel > .lock { margin: 6px 16px 10px; align-self: flex-start; font-weight: 500; }
+#toast:has(button):not([hidden]) { display: flex; align-items: center; text-align: left; } #toast button { flex: none; margin: -6px -8px -6px 14px; padding: 0 16px; min-height: 40px; border-radius: 20px; background: #fff; color: #1c1714; font-weight: 700; }
 #toast { position: fixed; border: 0; margin: 0; right: auto; bottom: auto; left: 50%; top: max(76px, env(safe-area-inset-top)); transform: translateX(-50%); background: #1c1714; color: #fff; padding: 13px 22px; border-radius: 26px; font-weight: 600; z-index: 9; width: max-content; max-width: 92%; text-align: center; }
 
 .scanning { background: transparent; } .scanning > :not(#scan) { display: none !important; }
@@ -107,7 +111,7 @@ dialog textarea, #pasted { width: 100%; font: inherit; color: inherit; border: 2
   :root { --side: clamp(310px, 30vw, 440px); }
   #studio { flex-direction: row; } #panel { width: calc(var(--side) + 20px); margin: 0 0 0 -20px; border-radius: 24px 0 0 24px; padding-top: 14px; display: flex; flex-direction: column; min-height: 0; } .head { flex: none; } #studio .stage > .top, #studio .zoom { right: 32px; }
   #panel .strip { flex: 1; min-height: 0; overflow: hidden auto; display: grid; grid-auto-rows: max-content; align-content: start; scrollbar-width: thin; } #panel .strip[data-of="looks"] { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); } #panel .strip:not([data-of="looks"]) { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); justify-items: center; }
-  #panel .look { width: 100%; } #panel .look svg { width: 100%; height: auto; aspect-ratio: 160/110; } .bar { flex: none; padding-top: 10px; } .head .switch { font-size: 14px; }
+  #panel .look { width: 100%; } #panel .look svg { width: 100%; height: auto; aspect-ratio: 160/110; } .bar { flex: none; padding-top: 10px; } .head .lock { font-size: 14px; }
   #plan { display: grid; grid-template: "f a h" auto "f a s" auto "f a t" 1fr "f a d" auto / minmax(0, 1fr) auto var(--side); max-width: none; gap: 10px 20px; } #aside { grid-area: a; flex-direction: column; width: 108px; overflow: hidden auto; } #aside.more { touch-action: pan-y; } #plan header { grid-area: h; } #plan .stage { grid-area: f; } #fits { grid-area: s; } #tools { grid-area: t; align-content: start; overflow: auto; } #plan > .primary { grid-area: d; }
   #fits { min-height: 24px; } #tools { min-height: 0; }
 }
@@ -118,7 +122,7 @@ dialog textarea, #pasted { width: 100%; font: inherit; color: inherit; border: 2
   #start:not(:has(.hero)) { grid-auto-flow: column; justify-content: start; } #start:not(:has(.hero)) button { padding-inline: 28px; }
 }
 @media (orientation: landscape) and (max-height: 560px) {
-  .head h3 { font-size: 15px; } .head .switch { font-size: 13px; gap: 6px; white-space: nowrap; } #home { padding-top: 20px; }
+  .head h3 { font-size: 15px; } .head .lock { font-size: 13px; gap: 5px; padding: 4px 10px 4px 8px; white-space: nowrap; } #home { padding-top: 20px; }
   .step { flex-flow: row wrap; } .step .pic { width: 30%; } .step p { max-width: 100%; } #scan .mark { left: auto; right: 24px; bottom: 50%; margin: 0 0 -46px; } #scan .hint { bottom: 24px; }
 }
 @media (hover: hover) { button:hover { filter: brightness(.96); } .primary:hover, .ask:hover { filter: brightness(1.15); } }

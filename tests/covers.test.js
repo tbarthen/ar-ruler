@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRoom, coverKey, coverOn, coverSpan, coverStays, curtainOn, keepCover, makeRoom, startingDesign, tidy, troubles, veils, withCovers } from '../src/room/plan.js';
-import { brief, choice, coversStay, dress, dye, LOOKS, OWN, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords, seenCurtains, seenSet, SLOTS } from '../src/room/style.js';
+import { checkRoom, coverKey, coverOn, coverSpan, coverStays, curtainOn, keepCover, makeRoom, startingDesign, tidy, troubles, unlock, veils, withCovers } from '../src/room/plan.js';
+import { brief, choice, coversStay, dress, dye, lockedOut, lockedWords, LOOKS, OWN, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords, seenCurtains, seenSet, SLOTS } from '../src/room/style.js';
 import { apart, paletteLooks, toLab } from '../src/room/colors.js';
 import { fromLink, toLink } from '../src/room/keep.js';
 import { build } from '../src/room/build.js';
@@ -76,6 +76,13 @@ test('each covering has its own Keep', () => {
   // One that stays comes along to a design without it, and the window beside it isn't left bare.
   const plain = startingDesign({ ...old, base: { set: withCovers(old.set, {}), items: old.items, hung: [] } }); assert.equal(plain.set[coverKey(b)], old.set[coverKey(b)]); assert.equal(plain.set[coverKey(a)], old.set[coverKey(a)]);
   r = room(['shade-2c3b59', 'bare']); r.set.curtains = 'shoji'; assert.equal(seenSet(r).curtains, 'linen-2c3b59'); assert.equal(seenSet(room()).curtains, 'linen');
+});
+
+test('what a lock held back is named, and nothing else', () => {
+  const r = room(['edge-2c3b59-e6dcc9', 'shoji-472c22-331d16']), [w, d] = r.openings.map(coverKey), look = LOOKS.find((l) => l.id === 'forest').set; r.keep = ['walls', 'floor', 'curtains']; r.now = withCovers({ walls: 'cream' }, r.set);
+  assert.deepEqual(lockedOut(r, look), [w]); assert.equal(lockedWords(r, [w]), 'Your blind is locked, so it didn’t change'); assert.deepEqual(r.keep, ['walls', 'floor', 'curtains']);
+  r.keep.push('rug'); r.now.rug = r.set.rug; assert.equal(lockedWords(r, lockedOut(r, look)), 'Your rug and blind are locked, so they didn’t change'); unlock(r, [w]); assert.deepEqual(r.keep, ['walls', 'floor', 'rug', d]); assert.deepEqual(lockedOut(r, look), ['rug']);
+  const wide = room(); wide.keep = ['curtains']; assert.equal(lockedWords(wide, lockedOut(wide, look)), 'Your curtains are locked, so they didn’t change'); assert.deepEqual(lockedOut(wide, wide.set), []); assert.equal(lockedWords(room(['shade-d6c3a4', 'shade-d6c3a4']), [w, w]).length > 0, true);
 });
 
 test('they come along in links and checks, and old rooms stay as they were', async () => {

@@ -110,11 +110,11 @@ export const withCovers = (set, from) => ({ ...Object.fromEntries(Object.entries
 /** Whether what covers an opening stays in every idea: by itself (its `on_` key is in `room.keep`), or with all that covers the windows ('curtains'). */
 export const coverStays = (room, o) => !!room.keep?.some((k) => k === 'curtains' || k === coverKey(o));
 /** Turns that on or off for one opening. The others stay or change as they did. */
-export function keepCover(room, o) {
-  const key = coverKey(o), was = coverStays(room, o), keep = new Set(room.keep ?? []); room.now ??= {};
-  if (!was) keep.add(key);
-  else { if (keep.delete('curtains')) for (const q of room.openings) if (q !== o && coverOn(room, q)) keep.add(coverKey(q)); keep.delete(key); }
-  room.keep = [...keep]; noteCovers(room);
+export function keepCover(room, o) { if (coverStays(room, o)) return unlock(room, [coverKey(o)]); room.keep = [...(room.keep ?? []), coverKey(o)]; noteCovers(room); }
+/** Lets ideas change these parts again, by their keys in `room.keep` or `room.set`. Every other covering that stayed goes on doing so. */
+export function unlock(room, keys) {
+  const keep = new Set(room.keep ?? []); if (keys.some((k) => k === 'curtains' || k.startsWith('on_')) && keep.delete('curtains')) for (const o of room.openings) if (coverOn(room, o)) keep.add(coverKey(o));
+  for (const k of keys) keep.delete(k); room.keep = [...keep]; noteCovers(room);
 }
 /** Remembers the kept coverings as they are now, and forgets those that are gone. */
 export function noteCovers(room) {

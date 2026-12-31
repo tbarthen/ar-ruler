@@ -3,7 +3,7 @@
 
 import { apart, colorName, fromLab, inksFrom, toLab } from './colors.js';
 import { mineOf } from './mine.js';
-import { coverStays, coverKey, coverOn, heldCovers, oneByOne } from './plan.js';
+import { coverStays, coverKey, coverOn, curtainOn, heldCovers, oneByOne, unlock } from './plan.js';
 
 /** '#rrggbb' to the linear colours light works with. */
 export const rgb = (hex) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -338,6 +338,18 @@ export function dye(room, set, c, others) {
     const k = coverKey(o), { kind } = ownCover(set[k] ?? 'bare'); if (coverStays(room, o) || !['drapes', 'shade', 'edge', 'weave'].includes(kind.id)) continue;
     const c2 = kind.c2 && standOut(others, c); set[k] = ownId(kind.id, c, c2, kind.c3 && standOut(others, c, c2));
   }
+}
+/** What a look would have changed but for a lock: keys of `room.set`. Walls, floor and furniture are left out, since they are locked from the start in most rooms. */
+export function lockedOut(room, set) {
+  const own = room.openings.filter((o) => coverOn(room, o) && coverStays(room, o)).map(coverKey), wide = [0, 1, 2, 3].some((w) => curtainOn(room, w));
+  const keys = [...(room.keep ?? []).filter((k) => SLOTS[k] && !['walls', 'floor', 'wood', 'trim'].includes(k) && (k !== 'curtains' || wide)), ...own], free = { ...room, now: { ...room.now }, keep: [...(room.keep ?? [])] }; if (!keys.length) return [];
+  unlock(free, keys); const now = dress(room, set), then = dress(free, set); return keys.filter((k) => now[k] !== then[k]);
+}
+const CALLED = { drapes: ['drapes', 1], shade: ['blind'], edge: ['blind'], weave: ['hanging'] }, PARTS = { curtains: ['curtains', 1], bedding: ['bedding'], rug: ['rug'], lamps: ['lamps', 1], light: ['ceiling light'], art: ['picture'], feature: ['wall behind the bed'] };
+/** 'Your blind is locked, so it didn’t change' */
+export function lockedWords(room, keys) {
+  const l = keys.map((k) => PARTS[k] ?? CALLED[ownCover(room.set[k]).kind.id] ?? ['window covering']), names = [...new Set(l.map((q) => q[0]))], many = keys.length > 1 || l[0][1]; if (keys.length > 1 && names.length === 1 && !l[0][1]) names[0] += 's';
+  return `Your ${names.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${many ? 'are' : 'is'} locked, so ${many ? 'they' : 'it'} didn’t change`;
 }
 /** Whether nothing that covers the windows may change. */
 export const coversStay = (room) => { if (room.keep?.includes('curtains')) return true; const own = room.openings.filter((o) => (coverOn(room, o) ?? 'bare') !== 'bare'); return own.length > 0 && own.every((o) => coverStays(room, o)) && !room.openings.some((o) => o.kind === 'window' && !oneByOne(room, o.wall)); };
