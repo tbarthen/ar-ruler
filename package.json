@@ -5,6 +5,6 @@
   "scripts": {
     "start": "python3 -m http.server 8080",
     "test": "node --test tests/unit.test.js tests/stereo.test.js tests/room.test.js tests/layout.test.js tests/walls.test.js tests/flat.test.js tests/sizes.test.js tests/sight.test.js tests/covers.test.js tests/mine.test.js",
-    "test:e2e": "node tests/e2e.cjs && node tests/room.e2e.cjs && node tests/inspire.e2e.cjs && node tests/notes.e2e.cjs && node tests/ask.e2e.cjs && node tests/share.e2e.cjs && node tests/tips.e2e.cjs && node tests/size.e2e.cjs && node tests/wall.e2e.cjs && node tests/walls.e2e.cjs && node tests/covers.e2e.cjs && node tests/mine.e2e.cjs && node tests/photo.e2e.cjs && node tests/look.e2e.cjs && node tests/sizes.e2e.cjs && node tests/versions.e2e.cjs && node tests/move.e2e.cjs && node tests/moving.e2e.cjs && node tests/drive.e2e.cjs && node tests/saving.e2e.cjs"
+    "test:e2e": "node tests/e2e.cjs && node tests/room.e2e.cjs && node tests/inspire.e2e.cjs && node tests/paste.e2e.cjs && node tests/notes.e2e.cjs && node tests/ask.e2e.cjs && node tests/share.e2e.cjs && node tests/tips.e2e.cjs && node tests/size.e2e.cjs && node tests/wall.e2e.cjs && node tests/walls.e2e.cjs && node tests/covers.e2e.cjs && node tests/mine.e2e.cjs && node tests/photo.e2e.cjs && node tests/look.e2e.cjs && node tests/sizes.e2e.cjs && node tests/versions.e2e.cjs && node tests/move.e2e.cjs && node tests/moving.e2e.cjs && node tests/drive.e2e.cjs && node tests/saving.e2e.cjs"
   }
 }

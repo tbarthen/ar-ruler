@@ -736,7 +736,7 @@ const mineThere = ({ of, n }) => mineOf(of === 'rug' ? room.set.rug : of === 'do
 async function mineSheet(of, n = 0) {
   mining = { of, n }; const all = (await keep.listMine().catch(() => [])).filter((i) => mineOf(i.ref)), used = new Set((await keep.listRooms()).flatMap((r) => [...usedIn(r)])); for (const id of [...usedIn(room), ...past.flatMap((p) => [...usedIn(JSON.parse(p))])]) used.add(id);
   const what = { rug: 'the rug', door: 'the hanging', wall: 'your picture or hanging', frame: 'your picture' }[of], there = of === 'frame' && mineThere(mining);
-  sheet(`<h2>Use my own image</h2><p>Pick a photo of ${what}, or a screenshot from a shop. Straight from the front works best${of === 'frame' ? '' : ', and on a plain background it’s cut out along its edge'}.</p><button class="primary" data-do="pickMine">Choose an image</button>${navigator.clipboard?.read ? '<button class="outline" data-do="pasteMine">Paste a copied image</button>' : ''}${there ? `<button class="outline" data-do="dropMine">Take this one out</button>` : ''}${all.length ? `<h3>Used before</h3><div class="grid">${all.map((i) => { const m = mineOf(i.ref); return `<div class="idea"><button class="look" data-again="${i.id}"><img data-own-image="${i.id}" alt="" style="background:${m.c}"><span>${of === 'frame' ? 'Use this one' : sizeWords(m.w, m.h, of === 'rug')}</span></button>${used.has(i.id) ? '' : `<button class="round bin" data-unmine="${i.id}" aria-label="Delete">${icon('bin')}</button>`}</div>`; }).join('')}</div>` : ''}<p class="tipline">Images stay on this device, and in your own backups. A link to the room doesn’t carry them.</p>`, 'Cancel'); fillMine($('#sheet'));
+  sheet(`<h2>Use my own image</h2><p>Pick a photo of ${what}, or a screenshot from a shop. Straight from the front works best${of === 'frame' ? '' : ', and on a plain background it’s cut out along its edge'}.</p><button class="primary" data-do="pickMine">Choose an image</button><button class="outline" data-do="pasteMine">Paste a copied image</button>${there ? `<button class="outline" data-do="dropMine">Take this one out</button>` : ''}${all.length ? `<h3>Used before</h3><div class="grid">${all.map((i) => { const m = mineOf(i.ref); return `<div class="idea"><button class="look" data-again="${i.id}"><img data-own-image="${i.id}" alt="" style="background:${m.c}"><span>${of === 'frame' ? 'Use this one' : sizeWords(m.w, m.h, of === 'rug')}</span></button>${used.has(i.id) ? '' : `<button class="round bin" data-unmine="${i.id}" aria-label="Delete">${icon('bin')}</button>`}</div>`; }).join('')}</div>` : ''}<p class="tipline">Images stay on this device, and in your own backups. A link to the room doesn’t carry them.</p>`, 'Cancel'); fillMine($('#sheet'));
 }
 /** Whether an image of this size has its place, and what to know about it then. */
 function mineFits(of, m) {
@@ -762,10 +762,7 @@ function putMine(of, n, ref) {
   if (of === 'wall') { slot = 'hang'; return hang('own', null, [ref]); }
   const { pick, idea } = hungAt(room, placeNow()), own = framesOf(idea, spot.wall).map((_, i) => (i === n ? ref : pick.own?.[i] ?? null)); hang(idea.id, null, own);
 }
-async function pasteMine() {
-  try { for (const item of await navigator.clipboard.read()) { const type = item.types.find((t) => t.startsWith('image/')); if (type) return await takeMine(await item.getType(type)); } } catch (e) { console.warn(e); if (!$('#sheet').open) throw e; }
-  toast('There’s no copied image. Copy the picture itself, not its link', 5000);
-}
+const pasteMine = () => pasted(true);
 async function mineAgain(id) { const m = await keep.getMine(id), was = mineOf(m.ref), now = mineThere(mining); await takeMine(null, { ...was, ...(now?.image === id ? now : { fresh: m.of === 'frame' || (m.of && m.of !== mining.of) }), file: m.file, id }); }
 const miningNow = () => (slot === 'rug' ? { of: 'rug' } : slot === 'own' ? { of: 'door' } : { of: 'wall' });
 async function mineSize() { mining = miningNow(); const id = mineThere(mining).image; if (!await keep.getMine(id)) return toast('This image isn’t on this device. Add it again to change it', 5000); await mineAgain(id); }
@@ -1019,11 +1016,26 @@ async function receive({ files, text }) {
   try { if (files.length) return await addPhotos(files, { ...more, url: findLink(text) }); if (addText(text, more)) return; toast('There’s no photo or link in that'); } catch (e) { toast(e.message, 6000); }
   await emptyInbox();
 }
-async function pasteInspo() {
+const pasteInspo = () => pasted(false);
+/** What was copied: { image } or { text }. Fails where the browser keeps it to itself. */
+async function copied() {
   let text = '';
-  try { for (const item of await navigator.clipboard.read()) { const type = item.types.find((t) => t.startsWith('image/')); if (type) return await addPhotos([await item.getType(type)]); if (item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text(); } } catch (e) { console.warn(e); }
-  if (addText(text)) return;
-  sheet('<h2>Paste it here</h2><p>A link to a page, or color codes like #264653 #e9c46a.</p><textarea id="pasted"></textarea><button class="primary" data-do="usePasted">Next</button>');
+  for (const item of await navigator.clipboard.read()) { const type = item.types.find((t) => t.startsWith('image/')); if (type) return { image: await item.getType(type) }; if (item.types.includes('text/plain')) text = await (await item.getType('text/plain')).text(); }
+  return { text };
+}
+/** Takes what was copied. Many browsers refuse to hand it over, or wait for a permission that is easily missed: then there is a box to paste it into. */
+async function pasted(own) {
+  let box = null; const timer = setTimeout(() => { if ($('#sheet').open) box = pasteBox(own); }, 500);
+  let got = null; try { got = await copied(); } catch (e) { console.warn(e); } clearTimeout(timer);
+  if (box ? !box.isConnected || box.textContent : !$('#sheet').open) return; // pasted by hand, or closed, in the meantime
+  if (got?.image) return own ? await takeMine(got.image) : await addPhotos([got.image]);
+  if (!own && got?.text && addText(got.text)) return;
+  if (!box) pasteBox(own);
+}
+function pasteBox(own) {
+  const touch = matchMedia('(pointer: coarse)').matches, mac = /Mac/.test(navigator.platform);
+  sheet(`<h2>Paste it here</h2><p>${touch ? 'Hold your finger on the box, then tap Paste.' : `Press ${mac ? '⌘' : 'Ctrl'} + V.`}</p><div id="pasted" contenteditable="true" role="textbox" aria-label="Paste here" data-hint="${own ? 'Your copied image' : 'A picture, a link, or colors like #264653'}"></div>${own ? '' : '<button class="primary" data-do="usePasted">Next</button>'}<button class="outline" data-do="${own ? 'pickMine">Choose an image' : 'pickPhoto">Add a photo'} instead</button>`, 'Cancel');
+  const box = $('#pasted'); if (!touch) box.focus(); return box;
 }
 async function addInspo() {
   const a = adding, { of, by } = a, list = room.inspo ??= []; adding = null;
@@ -1048,9 +1060,17 @@ function usePalette(of, palette) {
   change(() => { room.set[of] = tint(of, choice(of, room.set[of]), palette, SLOTS[of].list[0]); });
 }
 const takes = () => here === 'studio' && room && !room.guest && !($('#sheet').open && $('#note')) && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
-addEventListener('paste', async (e) => { if (!takes()) return; const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/')), text = e.clipboardData.getData('text'); try { if (files.length && $('#sheet').open && $('[data-do=pickMine]')) await takeMine(files[0]); else if (files.length) await addPhotos(files); else if (!/#ideas=/.test(text)) addText(text); else if (takeIdeas(text) && $('#sheet').open) closeSheet(); } catch (err) { toast(err.message); } });
+/** Pasted or dropped: an image of one's own if that is being asked for, else inspiration. */
+async function bring(data, text) {
+  const files = [...data.files].filter((f) => f.type.startsWith('image/')), own = $('#sheet').open && $('[data-do=pickMine]');
+  try {
+    if (files.length) { if (own) await takeMine(files[0]); else await addPhotos(files); } else if (own) toast('That’s not a picture. On the shop’s page, copy the image itself, not its link', 5000);
+    else if (/#ideas=/.test(text)) { if (takeIdeas(text) && $('#sheet').open) closeSheet(); } else if (!addText(text) && $('#pasted')) toast('There’s no picture, link or color code in that');
+  } catch (err) { console.warn(err); toast(err.message, 5000); }
+}
+addEventListener('paste', (e) => { if (!takes()) return; if (e.target.closest?.('#pasted')) e.preventDefault(); bring(e.clipboardData, e.clipboardData.getData('text')); });
 addEventListener('dragover', (e) => { if (takes()) e.preventDefault(); });
-addEventListener('drop', async (e) => { if (!takes()) return; e.preventDefault(); const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/')), text = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text'); try { if (files.length) await addPhotos(files); else addText(text); } catch (err) { toast(err.message); } });
+addEventListener('drop', (e) => { if (!takes()) return; e.preventDefault(); bring(e.dataTransfer, e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text')); });
 
 // ---- shopping notes: links and words about things to buy, kept with the room. They are never part of a link to it. ----
 const notesName = () => `Shopping notes${room.notes?.length ? ` (${room.notes.length})` : ''}`;
@@ -1234,7 +1254,7 @@ const actions = {
   pickMine: () => $('#mineFile').click(), pasteMine, mineSize, mineTurn, dropMine: () => { closeSheet(); putMine(mining.of, mining.n, null); },
   split, whole: () => { const o = ownNow(); spot = { wall: o.wall, along: o.at + o.width / 2 }; slot = 'curtains'; coloring = false; recover(() => { for (const q of [o, ...besideOf(o)]) delete room.set[coverKey(q)]; }); }, ownNext: () => { const o = ownNow(), all = besideOf(o); covering = (all.find((q) => q.at > o.at) ?? all[0]).id; coloring = false; drawPanel(); seeOwn(); },
   ownTwins: () => { const o = ownNow(), id = coverOn(room, o); recover(() => { for (const q of besideOf(o)) if (q.kind === 'window') room.set[coverKey(q)] = id; }); }, shutOne: () => { const o = ownNow(); if (o.shut) delete o.shut; else o.shut = true; show(); drawPanel(); keep.saveRoom(room).catch(() => {}); },
-  tips: tipSheet, realSize, again, useSize, notes: notesSheet, addNote, noteIt, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').value)) toast('There’s no link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
+  tips: tipSheet, realSize, again, useSize, notes: notesSheet, addNote, noteIt, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').innerText)) toast('There’s no picture, link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, taped: () => { plan.room.taped = ['w', 'd', 'h']; closeSheet(); toast('Got it. These are your own measurements'); }, remove: () => { const r = plan.room; if (r.items.some((i) => i.id === plan.picked)) return actions.setAside(); if (r.aside?.some((i) => i.id === plan.picked)) return actions.bin(); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
   setAside: () => place(setAside(plan.room, plan.picked)), putBack: () => { const next = putBack(plan.room, plan.picked); if (next) place(next); else toast('There’s no free spot for it. Move something first'); }, bin: () => place({ aside: plan.room.aside.filter((i) => i.id !== plan.picked) }),
   turn: () => { const next = turned(plan.room, plan.picked); if (next) place(next); else toast('There’s no room to turn it here'); },
