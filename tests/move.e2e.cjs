@@ -26,7 +26,7 @@ const { start, server, out, PHONE } = require('./phone.cjs');
     // Back from the strip by button; and all of it is one step to undo.
     await page.click('[data-do=undo]'); now = await saved(); assert.deepEqual([now.off, now.items], [[], first.items]);
     await page.click('[data-do=move]'); await page.click(tag('plant')); await page.click('[data-do=setAside]'); await page.click('[data-do=putBack]'); assert.equal(await page.locator(tag('plant')).count(), 1); await page.click('[data-do=setAside]'); await page.click('[data-do=planDone]'); now = await saved(); assert.deepEqual(now.off, ['plant']);
-    await page.click('[data-do=save]'); await wait(500); await page.click('[data-do=undo]'); await page.click('[data-do=ideas]'); await page.click('[data-idea]'); now = await saved(); assert.deepEqual(now.off, ['plant'], 'a version remembers what it leaves out'); await page.click('[data-do=undo]');
+    await page.click('[data-do=save]'); await wait(500); await page.click('[data-do=undo]'); await page.click('.ways [data-idea]', { timeout: 90000 }); now = await saved(); assert.deepEqual(now.off, ['plant'], 'a version remembers what it leaves out'); await page.click('[data-do=undo]');
     assert.deepEqual(errors, []); console.log('Moving works.');
   } catch (e) { await shot('failed').catch(() => {}); console.error(e, errors); process.exitCode = 1; } finally { await browser.close(); server.close(); }
 })();

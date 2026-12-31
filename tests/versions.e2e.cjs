@@ -83,9 +83,9 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   await click('[data-do=undo]'); await wait(300); assert.notDeepEqual(look((await rooms())[0]), begun); await home(); await click('[data-room]'); await ready(); await click('[data-tab=colors]'); await click('[data-look="look.meadow"]'); await wait(300);
 
   // Saved: the layout is from now on as it was changed. The first one is still there, inside the room.
-  await click('[data-do=save]'); await page.waitForSelector('[data-offer]'); await click('[data-do=closeSheet]'); await page.waitForSelector('[data-do=ideas]'); await wait(300); await shot('saved'); await home(); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i);
-  await click('[data-room]'); await ready(); assert.deepEqual(look((await rooms())[0]), tried); await click('[data-do=ideas]'); await wait(300); await shot('list'); await click('[data-do=restart]'); await wait(400); assert.deepEqual(look((await rooms())[0]), begun);
-  await click('[data-do=ideas]'); await click('[data-idea]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
+  await click('[data-do=save]'); await page.waitForSelector('[data-offer]'); await click('[data-do=closeSheet]'); assert.equal(await count('[data-do=ideas]'), 0); await wait(300); await shot('saved'); await home(); assert.doesNotMatch(await page.innerText('#home'), /version|saved/i);
+  await click('[data-room]'); await ready(); assert.deepEqual(look((await rooms())[0]), tried); await page.waitForSelector('#panel [data-layout=first]'); await shot('list'); await click('#panel [data-layout=first]'); await wait(400); assert.deepEqual(look((await rooms())[0]), begun);
+  assert.equal(await page.locator('#panel .look.on').getAttribute('data-layout'), 'first'); await click('#panel [data-layout=start]'); await wait(400); assert.deepEqual(look((await rooms())[0]), tried);
 
   // However often it is saved, it stays one. A new one is made only when asked for: it has a name and a card of its own, and the one it came from stays.
   const lay = async () => (await rooms())[0], choices = '#panel [data-of=layouts] .look[data-layout]', colors = async (n) => { await click('[data-tab=colors]'); await page.locator('[data-look]').nth(n).click(); await wait(300); }, layouts = async () => { await click('[data-tab=layouts]'); await page.waitForFunction(() => document.querySelectorAll('#panel [data-of=layouts] .look[data-layout]').length > 1); }, save = async () => { await click('[data-do=save]'); await wait(700); };
@@ -100,8 +100,10 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   await page.locator(choices).nth(1).click(); await wait(500); const plain = look(await lay()); assert.equal(await count('[data-do=saveNew]'), 0); await colors(6); await save(); const mended = look(await lay()), key = (await lay()).layout; assert.notDeepEqual(mended, plain); assert.equal((await lay()).saved.length, 3); await home(); await click('[data-room]'); await ready(); await layouts(); const total = await count(choices); assert.equal(total, before + 1);
   await page.locator(choices).nth(1).click(); await wait(500); assert.equal((await lay()).layout, key); assert.deepEqual(look(await lay()), mended);
   // Renaming and deleting.
-  await click('[data-do=ideas]'); await click('[data-retitle]'); await page.fill('#newName', 'Film night'); await click('[data-do=layoutNamed]'); await wait(900); await click('dialog [data-do=closeSheet]'); await layouts(); assert.match(await page.innerText('#panel'), /Film night/); await shot('all');
-  await click('[data-do=ideas]'); await wait(300); await shot('my-layouts'); for (const left of [2, 1]) { await page.locator('[data-unsave]').first().click(); await wait(400); assert.equal((await lay()).saved.length, left); } await click('dialog [data-do=closeSheet]'); await home();
+  await page.locator(choices, { hasText: 'Movie night' }).click(); await wait(400); await click('.ways [data-retitle]'); await page.fill('#newName', 'Film night'); await click('[data-do=layoutNamed]'); await page.waitForFunction(() => /Film night/.test(document.querySelector('#panel .look.on').innerText)); await shot('all');
+  // Tried and not wanted: back to how it was saved.
+  const film = look(await lay()); await colors(7); await layouts(); assert.notDeepEqual(look(await lay()), film); await click('.ways [data-idea]'); await wait(400); assert.deepEqual(look(await lay()), film); assert.equal(await count('.ways [data-idea]'), 0);
+  for (const left of [2, 1]) { await click('.ways [data-forget]'); await wait(500); assert.equal((await lay()).saved.length, left); if (left > 1) { await click(`#panel [data-layout="${key}"]`); await wait(500); } } await home();
 
   // The one on show can be renamed and deleted from its own view, and undo brings it back.
   await click('[data-room]'); await ready(); await colors(4); await click('[data-do=saveNew]'); await page.fill('#newName', 'Twice'); await click('[data-do=layoutNamed]'); await wait(900); await layouts(); const twice = look(await lay()), kept = (await lay()).saved.length; await shot('delete');
@@ -113,6 +115,6 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
 
   // The same room made twice becomes one, and what was saved in either stays.
   await visit(first); await home(); assert.equal(await count('.room'), 2); await visit(both); let all = (await rooms()).filter((r) => r.name !== 'Sample room'); assert.deepEqual(all.map((r) => [r.id, r.name, r.saved.length]), [['roomone', 'Den', 1]]);
-  await page.waitForSelector('[data-do=ideas]'); await home(); assert.equal(await count('.room'), 1); await visit(both); await home(); assert.equal(await count('.room'), 1); await shot('one');
+  await page.waitForSelector('#panel [data-layout=first]'); await home(); assert.equal(await count('.room'), 1); await visit(both); await home(); assert.equal(await count('.room'), 1); await shot('one');
   if (errors.length) throw new Error(errors.join('\n')); console.log('versions ok'); await browser.close(); server.close();
 })().catch((e) => { console.error(e); process.exit(1); });
