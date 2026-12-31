@@ -10,7 +10,8 @@ import { INCH } from '../units.js';
 import * as keep from './keep.js';
 import * as drive from './drive.js';
 import * as claude from './claude.js';
-import { colorName, paletteLooks, readPalette, tint } from './colors.js';
+import { colorName, readPalette, tint } from './colors.js';
+import { ideasFor, looksFrom, notesWords, renew, wear, weights, worn } from './harmony.js';
 import { fitImage } from './own.js';
 import { mineOf, mineRef, sizeWords, usedIn } from './mine.js';
 import { hold, images, isGone, lookAgain } from './images.js';
@@ -504,7 +505,7 @@ async function open(r, fresh) {
     // Curtains that already hide a door nobody uses are there to hide the wall, so they stay closed.
     for (const o of room.openings) if (o.kind === 'window' && room.openings.some((q) => q.kind === 'blocked' && q.wall === o.wall)) o.shut = true;
     room.checked = CHECKED; putRight(); keep.saveRoom(room).catch(() => {}); } // made before the rules it should follow
-  startOver(fresh);
+  startOver(fresh); renew(room);
   const asked = here === 'ask' || here === 'plan', under = hasLayouts() && here !== 'studio'; if (under) go('layouts', asked); go('studio', asked && !under); drawPanel();
   if (fresh) await keep.saveRoom(room).catch(() => toast('This phone won’t let the app save. Free up some space'));
   if (!studio) {
@@ -529,7 +530,7 @@ function change(action, stay) { past.push(snapshot()); if (past.length > 60) pas
 function changed(stay = true) { room.edited = Date.now(); show(stay); drawPanel(); keep.saveRoom(room).catch(() => {}); }
 async function keepPicture() { const r = room; if (!opening() || ajar().size) return; try { if (studio?.painter.rounds) await keep.savePicture(r.id, await studio.first()); } catch { /* the old picture will do */ } }
 const same = (a, b) => ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', ...Object.keys(ownCovers({ ...a, ...b }))].every((k) => a[k] === b[k]);
-const sets = () => [...(room.fresh ?? []).map((i, n) => ({ ...i, key: `fresh.${n}` })), ...LOOKS.map((l) => ({ name: l.name, set: l.set, key: `look.${l.id}` }))].map((l) => ({ ...l, asked: l.set, set: dress(room, l.set) }));
+const sets = () => [...(room.fresh ?? []).map((i, n) => ({ ...i, key: `fresh.${n}` })), ...LOOKS.map((l) => ({ name: l.name, set: l.set, key: `look.${l.id}` }))].map((l) => { const { set, notes } = wear(room, l), more = l.why !== undefined && notesWords(room, notes, set); return { ...l, look: l, set, ...(more ? { why: `${l.why} ${more}` } : {}) }; });
 
 // ---- the ways the room can be set up. Each keeps its own colors and pictures, and whatever was moved in it. ----
 let ways = null, tab = 'layouts'; // ways: { id, of, list, kept }
@@ -1057,19 +1058,20 @@ async function addInspo() {
     sheet(`<h2>Added</h2><p>Claude can see the style in it and bring it into your room. Add more first if you like.</p><button class="primary" data-do="ai">${askName()}</button><button class="outline" data-do="inspo">Add more</button>`); return;
   }
   closeSheet(); usePalette(of, palette);
-  if (of === 'room') lockToast(room.fresh[0].set, `3 ideas in its colors${by === 'both' ? `. For its look and feel, tap ${askName()}` : ''}`, 6000); else toast(`Its color is on ${of === 'feature' ? 'the wall behind the bed' : `the ${ABOUT[of].toLowerCase()}`}${by === 'both' ? `. For its look and feel, tap ${askName()}` : ''}`, 6000);
+  if (of === 'room') lockToast(room.fresh[0], `3 ideas in its colors${by === 'both' ? `. For its look and feel, tap ${askName()}` : ''}`, 6000); else toast(`Its color is on ${of === 'feature' ? 'the wall behind the bed' : `the ${ABOUT[of].toLowerCase()}`}${by === 'both' ? `. For its look and feel, tap ${askName()}` : ''}`, 6000);
 }
-/** Says what happened, and what a lock kept from changing, with a button that unlocks it and lets the look `set` have it. */
-function lockToast(set, text = '', ms = 6000) {
-  const keys = lockedOut(room, set); if (!keys.length) { if (text) toast(text, ms); return; }
-  toast(`${text ? `${text}. ` : ''}${lockedWords(room, keys)}`, 10000); heldBack = { room, set, keys }; $('#toast').insertAdjacentHTML('beforeend', '<button data-do="unlockHeld">Unlock</button>');
+/** Says what happened, and what a lock kept from changing, with a button that unlocks it and lets the look have it. */
+function lockToast(look, text = '', ms = 6000) {
+  const keys = keptBy(look); if (!keys.length) { if (text) toast(text, ms); return; }
+  toast(`${text ? `${text}. ` : ''}${lockedWords(room, keys)}`, 10000); heldBack = { room, look, keys }; $('#toast').insertAdjacentHTML('beforeend', '<button data-do="unlockHeld">Unlock</button>');
 }
+const keptBy = (look) => lockedOut(room, look.set, (r) => worn(r, look));
 function unlockHeld() {
   const h = heldBack; $('#toast').hidden = true; if (!h || h.room !== room) return; heldBack = null;
-  change(() => { unlock(room, h.keys); const next = dress(room, h.set); for (const k of h.keys) room.set[k] = next[k]; });
+  change(() => { unlock(room, h.keys); const next = worn(room, h.look); for (const k of h.keys) room.set[k] = next[k]; });
 }
 function usePalette(of, palette) {
-  if (of === 'room') { room.fresh = paletteLooks(palette); room.asked = null; slot = null; tab = 'colors'; change(() => { room.set = dress(room, room.fresh[0].set); }); $('#panel .strip').scrollTo(0, 0); return; }
+  if (of === 'room') { room.fresh = looksFrom(palette, room); room.asked = null; slot = null; tab = 'colors'; change(() => { room.set = worn(room, room.fresh[0]); }); $('#panel .strip').scrollTo(0, 0); return; }
   change(() => { room.set[of] = tint(of, choice(of, room.set[of]), palette, SLOTS[of].list[0]); if (of === 'curtains') dye(room, room.set, palette[0], palette.slice(1)); });
 }
 const takes = () => here === 'studio' && room && !room.guest && !($('#sheet').open && $('#note')) && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName);
@@ -1138,9 +1140,9 @@ async function askHere() {
     await aiSend.file; const found = await Promise.all(withPhoto.map((i) => keep.getPicture(i.id))), there = (i) => !i.photo || found[withPhoto.indexOf(i)];
     const list = !r.guest && ways?.id === r.id && ways.list?.length > 1 ? offered() : [], names = namesOf(r, list.map((l) => l.items), ways?.list?.[0].items), layouts = list.map((l, n) => ({ id: `layout${n + 1}`, key: l.key, name: `${names[n].filter(Boolean).join(', ')}${l.note ? ` (a little tight: ${l.note})` : ''}`, now: l.key === r.layout }));
     mine.signal.throwIfAborted();
-    const got = await claude.ask({ room: aiPicture.room, photos: found.filter(Boolean), layouts, signal: mine.signal, wish, inspo: inspo.filter(there), set: seenSet(r), keep: r.keep, about: aboutRoom(r) });
+    const got = await claude.ask({ room: aiPicture.room, photos: found.filter(Boolean), layouts, signal: mine.signal, wish, inspo: inspo.filter(there), set: seenSet(r), keep: r.keep, about: `${aboutRoom(r)} ${weights(r)}` });
     if (room !== r || mine.signal.aborted) return;
-    r.fresh = [...got.ideas, ...(r.guest ? (r.fresh ?? []).filter((i) => i.why === undefined) : [])]; r.asked = { wish, reply: got.reply, cents: got.cents }; keep.saveRoom(r).catch(() => {});
+    r.fresh = [...ideasFor(got.ideas, r), ...(r.guest ? (r.fresh ?? []).filter((i) => i.why === undefined) : [])]; r.asked = { wish, reply: got.reply, cents: got.cents }; keep.saveRoom(r).catch(() => {});
     slot = null; if (got.ideas.length) tab = 'colors'; drawPanel(); if (got.ideas.length) $('#panel .strip')?.scrollTo(0, 0); asking = null; answerSheet();
   } catch (e) {
     if (mine.signal.aborted) return; if (!(e instanceof claude.AskError)) { console.error(e); e = new claude.AskError('other', 'That didn’t work. Try again.'); }
@@ -1158,7 +1160,7 @@ function answerSheet() {
 function tryLook(l) {
   if ($('#sheet').open) closeSheet(); const to = layoutOf(l);
   if (to) useLayout(to.key, l.set); else change(() => { room.set = l.set; });
-  const state = `${room.id} ${room.keep}`; if (tryLook.told !== state && lockedOut(room, l.asked).length) { tryLook.told = state; lockToast(l.asked); } else if (heldBack) { heldBack = null; $('#toast').hidden = true; } // said once, not at every look
+  const state = `${room.id} ${room.keep}`; if (tryLook.told !== state && keptBy(l.look).length) { tryLook.told = state; lockToast(l.look); } else if (heldBack) { heldBack = null; $('#toast').hidden = true; } // said once, not at every look
 }
 /** Why Claude suggests what is on show. */
 const whyLine = () => { const l = room.asked && sets().find((q) => q.why && same(q.set, room.set)); return l ? `<p class="where">${esc(l.why)}</p>` : ''; };
@@ -1170,7 +1172,7 @@ function aiPicture() {
 }
 const aboutRoom = ({ size: s, items, openings, pins = [], set, keep: stay = [] }) => `It is ${feet(s.w)} by ${feet(s.d)}, ${feet(s.h)} high, with ${openings.map((o) => `a ${OPENINGS[o.kind].toLowerCase()} ${feet(o.width)} wide`).join(', ') || 'no windows or doors marked'}.${openings.filter((o) => coverOn({ openings, set }, o)).map((o) => ` The ${o.kind === 'window' ? 'window' : 'unused door'} has a covering of its own: ${ownWords(set[coverKey(o)]).toLowerCase()}.${coverStays({ keep: stay }, o) || ownCover(set[coverKey(o)]).mine ? ' It stays exactly as it is.' : ['drapes', 'shade', 'edge', 'weave'].includes(ownCover(set[coverKey(o)]).kind.id) ? ' It keeps its style and takes the color you pick for the curtains.' : ''}`).join('')} Furniture that stays: ${items.map((i) => ITEMS[i.kind].name.toLowerCase()).join(', ') || 'none'}.${pins.length ? ` They want these to stay where they are, and every layout the app offers keeps to that: ${pins.map((p) => items.find((i) => i.id === p.id)).filter(Boolean).map(its).join(', ')}.` : ''}`;
 async function aiSend() {
-  if ($('#wish')) wish = $('#wish').value.trim(); const text = askText({ wish, inspo: along(), set: seenSet(room), keep: room.keep, address: location.origin + location.pathname, about: aboutRoom(room) });
+  if ($('#wish')) wish = $('#wish').value.trim(); const text = askText({ wish, inspo: along(), set: seenSet(room), keep: room.keep, address: location.origin + location.pathname, about: `${aboutRoom(room)} ${weights(room)}` });
   navigator.clipboard?.writeText(text).catch(() => {});
   const file = await aiSend.file;
   const how = await keep.send({ title: 'My room', text, file }); if (!how) return;
@@ -1183,7 +1185,7 @@ async function paste() {
 }
 function takeIdeas(text) {
   const list = readIdeas(text ?? '', room.set); if (!list.length) return false;
-  room.fresh = list; room.asked = null; tab = 'colors'; change(() => { room.set = dress(room, list[0].set); }); slot = null; drawPanel(); $('#panel .strip').scrollTo(0, 0); lockToast(list[0].set, `${list.length} new idea${list.length > 1 ? 's' : ''}. This is the first`, 3500); return true;
+  room.fresh = ideasFor(list, room); room.asked = null; tab = 'colors'; change(() => { room.set = worn(room, room.fresh[0]); }); slot = null; drawPanel(); $('#panel .strip').scrollTo(0, 0); lockToast(room.fresh[0], `${list.length} new idea${list.length > 1 ? 's' : ''}. This is the first`, 3500); return true;
 }
 /** What a link leaves out, said where one is made. */
 const stays = () => { const l = [usedIn(room).size && 'your own images', room.inspo?.length && 'inspiration', room.notes?.length && 'shopping notes'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1'); return l ? `. ${l[0].toUpperCase()}${l.slice(1)} ${l === 'inspiration' ? 'stays' : 'stay'} on this one` : ''; };

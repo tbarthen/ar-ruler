@@ -328,27 +328,31 @@ const NATURAL = '#d6c3a4'; // the cloth that goes with wood screens
 /** The strong colors of a look's other things, for borders and stripes. */
 const accents = (set) => { const b = choice('bedding', set.bedding), l = choice('lamps', set.lamps), r = choice('rug', set.rug); return [b.c, b.front, b.c2, l.kind === 'table' && l.c, r.edge].filter(Boolean); };
 /** The color that stands out most from `from`, or a tone of the first where none does. */
-function standOut(list, ...from) {
+export function standOut(list, ...from) {
   const far = (c) => Math.min(...from.map((f) => apart(toLab(c), toLab(f)))), best = list.reduce((a, c) => (!a || far(c) > far(a) ? c : a), null); if (best && far(best) > 0.12) return best;
   const [L, a, b] = toLab(from[0]), tones = [0.45, 0.65, 1.5, 1.9].map((k) => fromLab([Math.min(0.92, L * k), a, b])); return tones.reduce((p, c) => (far(c) > far(p) ? c : p));
 }
-/** Puts the cloth of single openings in a color, in `set`, with borders and stripes from `others`. Wood panels, images of the person's own and what stays are left alone. */
-export function dye(room, set, c, others) {
+/** Single coverings made of cloth, which take a look's color. */
+export const CLOTH = ['drapes', 'shade', 'edge', 'weave'];
+/** Puts the cloth of single openings (all, or those of one wall) in a color, in `set`, with borders and stripes from `others`. Wood panels, images of the person's own and what stays are left alone. */
+export function dye(room, set, c, others = accents(set), wall) {
   for (const o of room.openings) {
-    const k = coverKey(o), { kind } = ownCover(set[k] ?? 'bare'); if (coverStays(room, o) || !['drapes', 'shade', 'edge', 'weave'].includes(kind.id)) continue;
+    if (wall !== undefined && o.wall !== wall) continue; const k = coverKey(o), { kind } = ownCover(set[k] ?? 'bare'); if (coverStays(room, o) || !CLOTH.includes(kind.id)) continue;
     const c2 = kind.c2 && standOut(others, c); set[k] = ownId(kind.id, c, c2, kind.c3 && standOut(others, c, c2));
   }
 }
-/** What a look would have changed but for a lock: keys of `room.set`. Walls, floor and furniture are left out, since they are locked from the start in most rooms. */
-export function lockedOut(room, set) {
+/** `how`: puts a look on a room. What a look would have changed but for a lock: keys of `room.set`. Walls, floor and furniture are left out, since they are locked from the start in most rooms. */
+export function lockedOut(room, set, how = dress) {
   const own = room.openings.filter((o) => coverOn(room, o) && coverStays(room, o)).map(coverKey), wide = [0, 1, 2, 3].some((w) => curtainOn(room, w));
   const keys = [...(room.keep ?? []).filter((k) => SLOTS[k] && !['walls', 'floor', 'wood', 'trim'].includes(k) && (k !== 'curtains' || wide)), ...own], free = { ...room, now: { ...room.now }, keep: [...(room.keep ?? [])] }; if (!keys.length) return [];
-  unlock(free, keys); const now = dress(room, set), then = dress(free, set); return keys.filter((k) => now[k] !== then[k]);
+  unlock(free, keys); const now = how(room, set), then = how(free, set); return keys.filter((k) => now[k] !== then[k]);
 }
-const CALLED = { drapes: ['drapes', 1], shade: ['blind'], edge: ['blind'], weave: ['hanging'] }, PARTS = { curtains: ['curtains', 1], bedding: ['bedding'], rug: ['rug'], lamps: ['lamps', 1], light: ['ceiling light'], art: ['picture'], feature: ['wall behind the bed'] };
+const CALLED = { drapes: ['drapes', 1], shade: ['blind'], edge: ['blind'], weave: ['hanging'] }, PARTS = { curtains: ['curtains', 1], bedding: ['bedding'], rug: ['rug'], lamps: ['lamps', 1], light: ['ceiling light'], art: ['picture'], feature: ['wall behind the bed'], walls: ['walls', 1] };
+/** What a part of the room is called, by its key: ['blind'], or ['curtains', 1] for more than one. */
+export const called = (k, set) => PARTS[k] ?? CALLED[ownCover(set[k]).kind.id] ?? ['window covering'];
 /** 'Your blind is locked, so it didn’t change' */
 export function lockedWords(room, keys) {
-  const l = keys.map((k) => PARTS[k] ?? CALLED[ownCover(room.set[k]).kind.id] ?? ['window covering']), names = [...new Set(l.map((q) => q[0]))], many = keys.length > 1 || l[0][1]; if (keys.length > 1 && names.length === 1 && !l[0][1]) names[0] += 's';
+  const l = keys.map((k) => called(k, room.set)), names = [...new Set(l.map((q) => q[0]))], many = keys.length > 1 || l[0][1]; if (keys.length > 1 && names.length === 1 && !l[0][1]) names[0] += 's';
   return `Your ${names.join(', ').replace(/, ([^,]*)$/, ' and $1')} ${many ? 'are' : 'is'} locked, so ${many ? 'they' : 'it'} didn’t change`;
 }
 /** Whether nothing that covers the windows may change. */
@@ -392,6 +396,12 @@ export function readIdeas(text, now) {
 
 /** Every choice there is, for an AI to pick from. */
 export const LISTS = ORDER.map((k) => `${k}: ${SLOTS[k].list.map((o) => `${o.id} (${o.name})`).join(', ')}`).join('\n');
+/** The color rules the app holds ideas to (harmony.js), for an AI. */
+export const COLOR_RULES = `- What stays comes first: the furniture, floor, walls and anything that is locked. New colors work around them.
+- Keep the weight: a dark curtain, blind or rug stays dark and a light one stays light, unless they ask for a change.
+- A curtain or blind that stands out from the wall now should go on doing so.
+- Things that hang on the same wall share a color.
+- Every strong color shows in at least two places, and no strong color is on both the curtains and the bedding.`;
 /** What the person would like, and what the room is like. `photosAt`: where the inspiration photos are; `now`: how it looks. */
 export function brief({ wish, about, keep = [], inspo = [], photosAt, now }) {
   const photos = inspo.filter((i) => i.photo), what = (i) => `for ${i.of === 'room' ? 'the whole room' : `the ${ABOUT[i.of].toLowerCase()}`}: ${{ color: 'use only its colors, not its style', feel: 'follow its look and feel (style, shapes, materials, mood), not its colors', both: 'follow both its look and feel and its colors' }[i.by]}${i.by !== 'feel' && i.palette?.length ? ` (${i.palette.join(' ')})` : ''}`;
@@ -406,6 +416,9 @@ export function askText({ set, address, ...rest }) {
 ${brief({ ...rest, photosAt: 'under the picture of my room', now: writeIdea({ name: 'Now', set }) })}
 
 No building work: never add, move or remove a window or door. The ideas change only what is in the lists below.
+
+Colors:
+${COLOR_RULES}
 
 Give me 4 different ideas. Keep words to one short line each. Then put them all in ONE link that I can tap to see them in my room, in exactly this form:
 ${address}#ideas=First_name:${ORDER.join('.')}/Second_name:${ORDER.join('.')}

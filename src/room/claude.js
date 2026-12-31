@@ -1,7 +1,7 @@
 // Asking Claude from inside the app, with the person's own API key. There is no server of ours in between:
 // the key is kept in this browser and goes to Anthropic only. It is never part of a room, so it can't end up in a link, a backup or Google Drive.
 import { ITEMS } from './plan.js';
-import { brief, choice, LISTS, ORDER, SLOTS } from './style.js';
+import { brief, choice, COLOR_RULES, LISTS, ORDER, SLOTS } from './style.js';
 
 const KEY = 'room-ideas-claude-key', API = 'https://api.anthropic.com/v1', MODEL = 'claude-opus-5-6', PRICE = { in: 4, out: 20 }; // dollars per million tokens
 export const KEYS_PAGE = 'https://platform.claude.com/keys/api-keys', BILLING_PAGE = 'https://platform.claude.com/spending/billing';
@@ -52,7 +52,7 @@ export async function useKey(text) {
 const MOST = { trim: 0, bedding: 3, art: 5 }, HEX = /^#?([0-9a-f]{6})$/i;
 const text = { type: 'string' }, things = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 /** What Claude's answer has to look like. Always the same, so that it is quick to check. */
-export const SCHEMA = things({ reply: text, ideas: { type: 'array', items: things({ name: text, why: text, layout: text, ...Object.fromEntries(ORDER.map((k) => [k, things({ id: { type: 'string', enum: SLOTS[k].list.map((o) => o.id) }, colors: { type: 'array', items: text } })])) }) } });
+export const SCHEMA = things({ reply: text, ideas: { type: 'array', items: things({ name: text, why: text, layout: text, weight: { type: 'string', enum: ['keep', 'change'] }, ...Object.fromEntries(ORDER.map((k) => [k, things({ id: { type: 'string', enum: SLOTS[k].list.map((o) => o.id) }, colors: { type: 'array', items: text } })])) }) } });
 
 const SYSTEM = `You are the interior designer inside Room Ideas, an app that shows people their own real room in 3D. You get a picture of the room as it looks in the app now, and what the person would like. They are not designers: use plain, warm, short sentences, and no ids, hex codes or technical words in anything they read.
 
@@ -63,11 +63,14 @@ For each idea:
 - name: two to four words.
 - why: one sentence, at most 25 words, on what makes it work in this room.
 - layout: the id of one of the layouts you are given, or "same" to leave the furniture where it is. Change it only when that helps with what they asked for.
+- weight: "keep" if what is dark now stays dark and what is light stays light. "change" only if they asked for something that needs it, such as a lighter room.
 - a choice for every part of the room: its id from the list, and in colors any colors of your own, as hex codes. Leave colors empty to use the choice as it is listed. Bedding takes up to three: cover, front pillows, back pillows. A picture (art) takes up to five. Trim takes none. The others take one.
 
 What makes a good idea here:
 - It could be done in a real home with things sold in shops. Balanced and personal, never generic, themed or cheap looking.
-- Colors come back in at least two places, and light, middle and dark tones are all there.
+- Light, middle and dark tones are all there.
+${COLOR_RULES}
+- The app checks these color rules and changes a color that breaks one, so follow them yourself, and name in why only colors that you really picked.
 - A patterned wall behind the bed is its own picture, so art is none there.
 - What stays, stays: repeat its id.
 - No building work. Never suggest adding, moving, removing or walling over a window or door. Covering one with curtains is fine.
@@ -87,7 +90,7 @@ export function readAnswer(answer, layouts = []) {
     }
     if (Object.keys(set).length < 4) continue;
     if (set.feature && ['paper', 'slats'].includes(choice('feature', set.feature).kind)) set.art = 'none'; // a patterned wall is its own picture
-    const layout = layouts.find((l) => l.id === i.layout)?.key; ideas.push({ name: line(i.name, 40) || 'Idea', why: line(i.why, 240), set, ...(layout ? { layout } : {}) });
+    const layout = layouts.find((l) => l.id === i.layout)?.key; ideas.push({ name: line(i.name, 40) || 'Idea', why: line(i.why, 240), weight: i.weight === 'keep' ? 'keep' : 'change', set, ...(layout ? { layout } : {}) });
   }
   return { reply: line(answer?.reply, 700), ideas };
 }

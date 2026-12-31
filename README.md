@@ -15,6 +15,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `moving.js` | Moving furniture: the one set of rules for the view from above and for dragging in the room |
 | `walls.js` | The bare wall between doors, windows and corners, the trim round them, and which of these sizes are guesses |
 | `style.js`, `swatch.js` | Looks and choices, "Don't repaint the room" (`dress`), ideas from an AI; and their small pictures |
+| `harmony.js` | The color rules for a palette or an AI's idea on a room that is there already: what stays comes first, dark stays dark and light stays light, large things stand out from the wall, neighbors share a color, strong colors come back twice |
 | `build.js`, `shapes.js`, `textures.js` | Turns a room and its choices into shapes and materials |
 | `light.js`, `studio.js` | WebGL 2 renderer with bounced light that settles in over a second or two; looking around and tapping |
 | `tips.js` | Advice on one thing, worked out from this room's sizes, furniture and colors. Shown only when *Tips for this …* in its panel is tapped |
