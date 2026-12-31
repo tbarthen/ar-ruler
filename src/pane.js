@@ -10,7 +10,7 @@ export const middleOf = (list) => [0, 1].map((k) => list.reduce((s, p) => s + p[
 /**
  * `area` holds PANE. Marks are places in the photo from 0 to 1. The owner gives:
  * `marks()` the marks now, `move(i, to, slip)` when one is dragged to a new place, `draw(points, spots)` to draw its lines over
- * the photo, `rest()` once the fingers are off, and `tap(place)`, if tapping the photo means something.
+ * the photo, `out` how far grips sit from their marks (0: right on them), `edge` the room kept free round the photo, `rest()` once the fingers are off, and `tap(place)`, if tapping the photo means something.
  */
 export class Pane {
   constructor(area, owner) {
@@ -29,7 +29,7 @@ export class Pane {
   at([x, y]) { return [x * this.canvas.width * this.view.k + this.view.x, y * this.canvas.height * this.view.k + this.view.y]; }
   /** How well a mark can be placed: by the photo, and by eye at this zoom. */
   slip() { return [this.canvas.width, this.canvas.height].map((n) => Math.max(1.2, 0.8 / this.view.k) / n); }
-  least() { return Math.min(this.area.clientWidth / this.canvas.width, this.area.clientHeight / this.canvas.height); }
+  least() { const e = 2 * (this.owner.edge ?? 0); return Math.min((this.area.clientWidth - e) / this.canvas.width, (this.area.clientHeight - e) / this.canvas.height); }
   fit() { const w = this.area.clientWidth, h = this.area.clientHeight, k = this.least(); this.view = { k, x: (w - this.canvas.width * k) / 2, y: (h - this.canvas.height * k) / 2 }; this.touched = false; }
   /** Shows these places as large as they fit, with room for the fingers round them. */
   frame(places, most = 3) {
@@ -62,7 +62,7 @@ export class Pane {
       const d = [q[0] - c[0], q[1] - c[1]], l = Math.hypot(...d) || 1, away = p.length === 4 ? [[-0.7, -0.7], [0.7, -0.7], [0.7, 0.7], [-0.7, 0.7]][i] : l > 1 ? d.map((v) => v / l) : [i ? 1 : -1, 0]; // corners keep their side, so their grips never meet
       // Straight outwards, or as near to it as stays in view and clear of the zoom buttons, farther out if nothing nearer is free.
       const spots = [1, 2.2].flatMap((far) => [0, 45, -45, 90, -90, 135, -135, 180].map((a) => { const s = Math.sin(a * Math.PI / 180), o = Math.cos(a * Math.PI / 180); return [q[0] + (away[0] * o - away[1] * s) * OUT * far, q[1] + (away[0] * s + away[1] * o) * OUT * far]; }));
-      const g = spots.find(([x, y]) => x > 24 && y > 24 && x < w - 24 && y < h - 24 && !(x > w - 90 && y > h - 146)) ?? spots[0];
+      const g = this.owner.out === 0 ? q : spots.find(([x, y]) => x > 24 && y > 24 && x < w - 24 && y < h - 24 && !(x > w - 90 && y > h - 146)) ?? spots[0];
       grips[i].style.left = `${g[0]}px`; grips[i].style.top = `${g[1]}px`; grips[i].spot = g;
     });
     this.owner.draw(p, grips.map((g) => g.spot));

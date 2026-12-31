@@ -21,7 +21,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs');
       }
       // ---- a rug of one's own ----
       await page.evaluate(() => { const b = document.createElement('button'); b.dataset.mine = 'rug'; b.id = 'toMine'; document.body.append(b); b.click(); b.remove(); });
-      await copy(); await page.waitForSelector('[data-do=pasteMine]'); await click('[data-do=pasteMine]'); await paste(true); await page.waitForSelector('.in-own [data-shape=box]'); // it goes to the rug, not to inspiration
+      await copy(); await page.waitForSelector('[data-do=pasteMine]'); await click('[data-do=pasteMine]'); await paste(true); await page.waitForSelector('.in-own [data-a=yes]'); // it goes to the rug, not to inspiration
       await context.close(); console.log('ok:', name, how);
     }
     assert.deepEqual(errors, []); console.log('ok: paste');

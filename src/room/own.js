@@ -8,8 +8,8 @@ import { inchesIn, LARGEST, sizeWords, SMALLEST } from './mine.js';
 
 const WORK = 1600, KEPT = 1400; // dots on the longer side: while working, and of what is kept
 const FEET = [[24, 36], [36, 60], [48, 72], [60, 96], [72, 108], [96, 120], [108, 144], [120, 168]], RUNNERS = [[30, 72], [30, 96], [30, 120], [36, 144]], ROUNDS = [48, 60, 72, 96, 120];
-const SHAPES = { edge: 'Follow its edge', box: 'Rectangle', oval: 'Round or oval' };
-const names = { rug: 'rug', door: 'hanging', wall: 'piece', frame: 'picture' };
+const SHAPES = { box: 'Has four corners', oval: 'Round or oval' };
+const names = { rug: 'rug', door: 'hanging', wall: 'picture', frame: 'picture' };
 
 /** Usual rug sizes with about this shape, the smallest first: [[w, h]] as the image is seen. */
 export function usualSizes(ratio) {
@@ -35,11 +35,11 @@ export function fitImage({ source, again, of, check, guess }) {
   box.innerHTML = `<div class="ip-head"><button data-a="back" aria-label="Back">${icon('M15 5l-7 7 7 7')}</button><p role="status"></p></div><div class="ip-area">${PANE}</div><div class="ip-foot"></div>`;
   document.body.append(box);
   const $ = (q) => box.querySelector(q), foot = $('.ip-foot'), say = (t) => { $('.ip-head p').textContent = t; };
-  let photo = null, dots = null, found = null, dimmed = null, shape = 'box', corners = null, stage = '', result = null, size = null, kind = 'cloth';
+  let photo = null, dots = null, found = null, shape = 'box', from = 'crop', corners = null, stage = '', result = null, size = null, kind = 'cloth';
 
   return new Promise((resolve, reject) => {
     const finish = (value) => { pane.close(); box.close(); box.remove(); resolve(value); };
-    const pane = new Pane($('.ip-area'), { marks: () => (stage === 'crop' ? corners : []), draw, rest: () => pane.draw(), move: (i, to) => { corners[i] = to; const p = foot.querySelector('.ip-oops'); if (p) p.textContent = ''; pane.draw(); } });
+    const pane = new Pane($('.ip-area'), { out: 0, edge: 26, marks: () => (stage === 'crop' ? corners : []), draw, rest: () => pane.draw(), move: (i, to) => { corners[i] = to; const p = foot.querySelector('.ip-oops'); if (p) p.textContent = ''; pane.draw(); } });
     function draw(p, spots) {
       if (stage !== 'crop') { pane.lines.replaceChildren(); return; }
       const to = (q) => q.map((v) => v.toFixed(1)).join(' '), out = `M${p.map(to).join('L')}Z`; let more = '';
@@ -52,33 +52,41 @@ export function fitImage({ source, again, of, check, guess }) {
     async function start() {
       say('Opening…');
       try { photo = smaller((await load(source)).canvas, WORK); } catch (e) { console.warn(e); box.close(); box.remove(); return reject(new Error('That image can’t be opened. A screenshot of it works')); }
-      say('Looking for its edge…'); pane.show(photo); await new Promise((r) => { setTimeout(r, 30); });
+      say(`Cutting out your ${it}…`); pane.show(photo); await new Promise((r) => { setTimeout(r, 30); });
       const { width: w, height: h } = photo; dots = pen(photo).getImageData(0, 0, w, h).data; found = findPiece(dots, w, h);
-      if (found) { // what is left out shows dark
-        dimmed = paper(w, h); const g = pen(dimmed); g.drawImage(photo, 0, 0); const d = g.getImageData(0, 0, w, h); for (let i = 0; i < w * h; i++) { if (!found.mask[i]) { for (let k = 0; k < 3; k++) d.data[i * 4 + k] = d.data[i * 4 + k] * 0.16 + 6; } d.data[i * 4 + 3] = 255; } g.putImageData(d, 0, 0);
-      }
-      corners = found?.corners.map((p) => [...p]) ?? [[0.04, 0.04], [0.96, 0.04], [0.96, 0.96], [0.04, 0.96]]; shape = found ? 'edge' : 'box'; crop();
+      corners = found?.corners.map((p) => [...p]) ?? [[0.04, 0.04], [0.96, 0.04], [0.96, 0.96], [0.04, 0.96]]; if (found) ask(); else crop();
+    }
+    /** Shows what was cut out, with nothing of the background left, and asks only whether that is right. */
+    function ask() {
+      if (cut('edge', found.corners)) { found = null; crop(); return; }
+      stage = 'ask'; box.dataset.stage = stage; say(`Did we cut out your ${it} correctly?`); pane.setGrips([]); pane.show(result.canvas); pane.draw();
+      foot.innerHTML = `<p class="ip-note">This is what will ${of === 'rug' ? 'be on your floor' : 'hang in your room'}.</p><button class="ip-go" data-a="yes">Yes, use it</button><button data-a="no">No, fix it</button>`;
     }
     function crop() {
-      stage = 'crop'; box.dataset.stage = stage; say(found ? `Is only the ${it} lit up?` : `Drag the corners onto the corners of the ${it}`);
-      foot.innerHTML = `<div class="ip-kinds">${Object.entries(SHAPES).filter(([k]) => found || k !== 'edge').map(([k, n]) => `<button data-shape="${k}">${n}</button>`).join('')}</div><p class="ip-note"></p><p class="ip-oops" role="alert"></p><button class="ip-go" data-a="next">Next</button>`;
-      pane.show(null); pickShape(shape); pane.setGrips(['Top left corner', 'Top right corner', 'Bottom right corner', 'Bottom left corner']); pane.fit(); pane.draw();
+      stage = 'crop'; box.dataset.stage = stage;
+      foot.innerHTML = `<p class="ip-ask">What shape is your ${it}?</p><div class="ip-kinds">${Object.entries(SHAPES).map(([k, n]) => `<button data-shape="${k}">${n}</button>`).join('')}</div><p class="ip-oops" role="alert"></p><button class="ip-go" data-a="next">${of === 'frame' ? 'Use it' : 'Next'}</button>`;
+      pane.show(photo); pane.setGrips(['Top left corner', 'Top right corner', 'Bottom right corner', 'Bottom left corner']); pickShape(shape); pane.fit(); pane.draw();
     }
     function pickShape(k) {
-      shape = k; const c = k === 'edge' ? dimmed : photo; if (pane.canvas !== c) { const { view, touched } = pane, had = pane.canvas; pane.show(c); if (had) { pane.view = view; pane.touched = touched; } }
-      foot.querySelectorAll('[data-shape]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.shape === k)); say(k === 'edge' ? `Is only the ${it} lit up?` : k === 'oval' ? `Drag the corners until the line runs along the edge of the ${it}` : `Drag the corners onto the corners of the ${it}`);
-      foot.querySelector('.ip-note').textContent = k === 'edge' ? 'Fringe, tassels and its outline stay as they are. To leave something out, drag a corner. If parts of it are dark, pick another shape.' : found ? 'Photos taken at an angle are straightened.' : 'The background isn’t plain enough to cut it out along its edge. Photos taken at an angle are straightened.'; if (pane.grips.length) pane.draw();
+      shape = k; foot.querySelectorAll('[data-shape]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.shape === k)); foot.querySelector('.ip-oops').textContent = '';
+      say(k === 'oval' ? `Drag the four dots until the yellow line follows the edge of your ${it}` : `Drag the four dots to the corners of your ${it}`); pane.draw();
     }
-    const small = () => { const [a, b, c, d] = corners.map(([x, y]) => [x * photo.width, y * photo.height]); return Math.abs((c[0] - a[0]) * (d[1] - b[1]) - (d[0] - b[0]) * (c[1] - a[1])) / 2 < 900; };
-    function cut() {
-      if (!goesRound(corners) || small()) { foot.querySelector('.ip-oops').textContent = 'The corners cross each other. Put each one on its own corner.'; return; }
+    const small = (q) => { const [a, b, c, d] = q.map(([x, y]) => [x * photo.width, y * photo.height]); return Math.abs((c[0] - a[0]) * (d[1] - b[1]) - (d[0] - b[0]) * (c[1] - a[1])) / 2 < 900; };
+    /** Makes `result` from what is between these corners: along its edge ('edge'), or all of it. Says what is wrong if that can't be. */
+    function cut(shape, corners) {
+      if (!goesRound(corners)) return 'The dots are mixed up. Drag each dot back to its own corner.'; if (small(corners)) return `The dots are too close together. Drag each dot to a corner of your ${it}.`;
       const { width: w, height: h } = photo, edge = shape === 'edge', ratio = Math.max(0.06, Math.min(16, shapeOf(corners, w, h))), p = corners.map(([x, y]) => [x * w, y * h]), side = (i, j) => Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]), long = Math.min(KEPT, Math.max(side(0, 1), side(3, 2), side(0, 3), side(1, 2)) * 1.1);
       const W = Math.max(16, Math.round(ratio > 1 ? long : long * ratio)), H = Math.max(16, Math.round(ratio > 1 ? long / ratio : long)), d = straighten(edge ? cutOut(dots, found.mask, w, h) : dots, w, h, corners, W, H, shape === 'oval');
-      let there = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 127) there++; if (there < W * H * 0.02) { foot.querySelector('.ip-oops').textContent = 'There’s nothing in there. Drag the corners around it.'; return; }
+      let there = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 127) there++; if (there < W * H * 0.02) return `Nothing is inside the yellow line. Drag the dots around your ${it}.`;
       const c = mainColor(d), clear = there < W * H * 0.985; if (!clear) { const fill = [1, 3, 5].map((k) => parseInt(c.slice(k, k + 2), 16)); for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 255) { const a = d[i + 3] / 255; for (let k = 0; k < 3; k++) d[i + k] = d[i + k] * a + fill[k] * (1 - a); d[i + 3] = 255; } }
-      const canvas = paper(W, H); pen(canvas).putImageData(new ImageData(d, W, H), 0, 0); result = { canvas, c, clear, ratio: W / H }; if (of === 'frame') return done();
-      if (!size || Math.abs(size.w / size.h / result.ratio - 1) > 0.02) { kind = of !== 'wall' ? 'cloth' : clear ? 'cloth' : 'framed'; first(); } sizes();
+      const canvas = paper(W, H); pen(canvas).putImageData(new ImageData(d, W, H), 0, 0); result = { canvas, c, clear, fringe: edge && clear, ratio: W / H }; return '';
     }
+    /** What was cut out is right. */
+    function go() {
+      if (of === 'frame') return done(); from = stage;
+      if (!size || Math.abs(size.w / size.h / result.ratio - 1) > 0.02) { kind = of !== 'wall' ? 'cloth' : result.clear ? 'cloth' : 'framed'; first(); } sizes();
+    }
+    function next() { const wrong = cut(shape, corners); if (wrong) foot.querySelector('.ip-oops').textContent = wrong; else go(); }
 
     // ---- how large it is ----
     /** A likely size to start with, made smaller until it fits. */
@@ -89,11 +97,11 @@ export function fitImage({ source, again, of, check, guess }) {
     }
     const made = (w, h) => ({ w, h, shape: result.clear, framed: of === 'wall' && kind === 'framed', cloth: of === 'door' || (of === 'wall' && kind === 'cloth') });
     function sizes() {
-      stage = 'size'; box.dataset.stage = stage; say(`How large is the real ${it}?`); pane.setGrips([]); pane.show(result.canvas); pane.draw();
+      stage = 'size'; box.dataset.stage = stage; say(`What size is your ${it} in real life?`); pane.setGrips([]); pane.show(result.canvas); pane.draw();
       const usual = of === 'rug' ? usualSizes(result.ratio) : [];
-      foot.innerHTML = `${of === 'wall' ? `<div class="ip-kinds">${[['framed', 'Framed'], ['plain', 'No frame'], ['cloth', 'Cloth']].map(([k, n]) => `<button data-as="${k}">${n}</button>`).join('')}</div>` : ''}${usual.length ? `<div class="ip-usual">${usual.map(([w, h]) => `<button data-size="${w}x${h}">${sizeWords(w, h, true)}</button>`).join('')}</div>` : ''}
-        <div class="ip-size"><label>Width <input id="ownW" inputmode="text" autocomplete="off"></label><b>×</b><label>Height <input id="ownH" inputmode="text" autocomplete="off"></label></div><p class="ip-note"></p><p class="ip-oops" role="status"></p><button class="ip-go" data-a="use">Use it</button>`;
-      foot.querySelector('.ip-note').textContent = `As you see it here${result.clear ? ', fringe included' : ''}. ${of === 'rug' ? 'Type inches, or feet like 5′ 3″.' : 'In inches. The shop page says how large it is.'}`;
+      foot.innerHTML = `${of === 'wall' ? `<p class="ip-ask">What is it?</p><div class="ip-kinds">${[['framed', 'Picture in a frame'], ['plain', 'Picture, no frame'], ['cloth', 'Fabric hanging']].map(([k, n]) => `<button data-as="${k}">${n}</button>`).join('')}</div>` : ''}${usual.length ? `<div class="ip-usual">${usual.map(([w, h]) => `<button data-size="${w}x${h}">${sizeWords(w, h, true)}</button>`).join('')}</div>` : ''}
+        <div class="ip-size"><label>Side to side <input id="ownW" inputmode="text" autocomplete="off"></label><b>×</b><label>Top to bottom <input id="ownH" inputmode="text" autocomplete="off"></label></div><p class="ip-note"></p><p class="ip-oops" role="status"></p><button class="ip-go" data-a="use">Put it in my room</button>`;
+      foot.querySelector('.ip-note').textContent = `Type inches, or feet like 5′ 3″.${result.fringe ? ' Include any fringe.' : ''}`;
       const typed = { w: 0, h: 0 }; let turn = 0;
       foot.querySelectorAll('.ip-size input').forEach((f, i) => { const k = 'wh'[i], other = 'hw'[i]; f.onfocus = () => f.select(); f.onchange = () => show(); f.oninput = () => { const v = inchesIn(f.value); typed[k] = ++turn; size[k] = v; if (!typed[other] && v) size[other] = Math.round((k === 'w' ? v / result.ratio : v * result.ratio) * 2) / 2; show(f); }; });
       foot.querySelectorAll('[data-size]').forEach((b) => { b.onclick = () => { [size.w, size.h] = b.dataset.size.split('x').map(Number); typed.w = typed.h = 0; show(); }; }); foot.querySelectorAll('[data-as]').forEach((b) => { b.onclick = () => { kind = b.dataset.as; show(); }; });
@@ -103,8 +111,8 @@ export function fitImage({ source, again, of, check, guess }) {
     function show(but) {
       foot.querySelectorAll('.ip-size input').forEach((f, i) => { if (f !== but) { const v = size['wh'[i]]; f.value = v ? words(v) : ''; } });
       foot.querySelectorAll('[data-size]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.size === `${size.w}x${size.h}`)); foot.querySelectorAll('[data-as]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.as === kind));
-      const bad = !(size.w >= SMALLEST && size.h >= SMALLEST && size.w <= LARGEST && size.h <= LARGEST), off = bad ? 0 : Math.abs(Math.log(size.w / size.h / result.ratio)), c = bad ? { ok: false, text: size.w && size.h ? 'Check the numbers.' : 'Type its size.' } : check(made(size.w, size.h));
-      const p = foot.querySelector('.ip-oops'); p.textContent = !c.ok || off <= 0.16 ? c.text : 'That’s not the shape of the image, so it will look stretched. Check both numbers.'; p.classList.toggle('ip-fine', c.ok && off <= 0.16 && !c.but); p.classList.toggle('ip-but', !!c.but && off <= 0.16); foot.querySelector('.ip-go').disabled = !c.ok;
+      const bad = !(size.w >= SMALLEST && size.h >= SMALLEST && size.w <= LARGEST && size.h <= LARGEST), off = bad ? 0 : Math.abs(Math.log(size.w / size.h / result.ratio)), c = bad ? { ok: false, text: size.w && size.h ? `Each number has to be between ${SMALLEST}″ and ${LARGEST / 12}′.` : 'Type both numbers.' } : check(made(size.w, size.h));
+      const p = foot.querySelector('.ip-oops'); p.textContent = !c.ok || off <= 0.16 ? c.text : 'These numbers don’t match the shape of your photo, so it will look stretched. Check both numbers.'; p.classList.toggle('ip-fine', c.ok && off <= 0.16 && !c.but); p.classList.toggle('ip-but', !!c.but && off <= 0.16); foot.querySelector('.ip-go').disabled = !c.ok;
     }
     const words = (v) => (of === 'rug' && v >= 24 ? (v % 12 ? `${Math.floor(v / 12)}′ ${+(v % 12).toFixed(1)}″` : `${v / 12}′`) : `${+v.toFixed(1)}″`);
 
@@ -112,10 +120,10 @@ export function fitImage({ source, again, of, check, guess }) {
       const m = of === 'frame' ? { ...made(24, Math.max(SMALLEST, 24 / result.ratio)), cloth: false } : made(size.w, size.h); if (m.h > LARGEST) m.h = LARGEST;
       finish({ ...m, c: result.c, ...(again ? {} : { file: await toFile(result.canvas, result.clear) }) });
     }
-    function back() { if (stage === 'size' && !again) crop(); else finish(null); }
+    function back() { if (stage === 'size' && !again) (from === 'ask' ? ask : crop)(); else if (stage === 'crop' && found) ask(); else finish(null); }
     box.addEventListener('cancel', (e) => { e.preventDefault(); back(); });
     box.addEventListener('click', (e) => {
-      const b = e.target.closest('button'), a = b?.dataset.a; if (!b) return; if (b.dataset.shape) pickShape(b.dataset.shape); else if (a === 'back') back(); else if (a === 'next') cut(); else if (a === 'use') done(); else if (a === 'closer') pane.zoom(1.5); else if (a === 'farther') pane.zoom(1 / 1.5);
+      const b = e.target.closest('button'), a = b?.dataset.a; if (!b) return; if (b.dataset.shape) pickShape(b.dataset.shape); else if (a === 'back') back(); else if (a === 'next') next(); else if (a === 'yes') go(); else if (a === 'no') crop(); else if (a === 'use') done(); else if (a === 'closer') pane.zoom(1.5); else if (a === 'farther') pane.zoom(1 / 1.5);
     });
     box.showModal();
     if (again) createImageBitmap(again.file).then((b) => { const c = paper(b.width, b.height); pen(c).drawImage(b, 0, 0); result = { canvas: c, c: again.c, clear: again.shape, ratio: c.width / c.height }; kind = again.framed ? 'framed' : again.cloth || of !== 'wall' ? 'cloth' : 'plain'; size = { w: again.w, h: again.h }; if (of === 'frame') return done(); if (again.fresh) { kind = of !== 'wall' || again.shape ? 'cloth' : 'framed'; first(); } sizes(); }).catch((e) => { pane.close(); box.close(); box.remove(); reject(e); }); else start();

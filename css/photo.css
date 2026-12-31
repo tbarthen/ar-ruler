@@ -44,3 +44,5 @@
 /* An image of the person's own for the room (src/room/own.js). */
 .in-own .ip-kinds { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; } .in-own .ip-usual { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 3px 16px; } .in-own .ip-usual button { flex: none; } .in-own .ip-usual [aria-pressed="true"] { background: #f2f2ee; color: #17181c; }
 .in-own .ip-size input { width: 116px; text-align: center; } .in-own .ip-oops { text-align: center; } .in-own .ip-oops.ip-fine { color: #a9e6ba; } .in-own .ip-oops.ip-but { color: #ffdf9a; }
+.in-own .ip-ask { text-align: center; font-size: 15px; margin-bottom: -2px; } .in-own .ip-foot > button { width: 100%; min-height: 56px; font-size: 19px; } .in-own[data-stage="ask"] .ip-area, .in-own[data-stage="size"] .ip-area { background: #80838b; }
+.in-photo.in-own .ip-area .ip-grip { z-index: 2; background: radial-gradient(circle, #ffdb40 0 5px, #ffdb4033 6px); } .in-own .ip-loupe { z-index: 3; }
