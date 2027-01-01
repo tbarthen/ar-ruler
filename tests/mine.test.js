@@ -44,7 +44,7 @@ test('what is kept for an image can be read back, and nonsense is refused', () =
   assert.equal(sizeWords(60, 96), '5′ × 8′'); assert.equal(sizeWords(24, 36.5), '24″ × 36.5″');
 });
 
-const { checkRoom, coverKey, coverSpan, makeRoom, rugPlace } = await import('../src/room/plan.js'), { dress, choice, kindOf, kindColors, ownCover, ownWords, ownAs, kindAs, LOOKS, writeIdea, readIdeas } = await import('../src/room/style.js'), { hanging, hangIdeas, hangUp, hungAt, framesOf, ownIdea, pictures, places, whereTo, inShort } = await import('../src/room/wallart.js'), { shopping } = await import('../src/room/shopping.js');
+const { checkRoom, coverKey, coverSpan, makeRoom, rugPlace, trimOf } = await import('../src/room/plan.js'), { dress, choice, kindOf, kindColors, ownCover, ownWords, ownAs, kindAs, LOOKS, writeIdea, readIdeas } = await import('../src/room/style.js'), { hanging, hangIdeas, hangUp, hungAt, framesOf, ownIdea, pictures, places, whereTo, inShort } = await import('../src/room/wallart.js'), { shopping } = await import('../src/room/shopping.js');
 const made = (more = {}) => { const r = makeRoom({ name: 'T', size: { w: 160, d: 170, h: 96 }, things: ['nightstand', 'nightstand', 'low'], openings: [{ kind: 'door', wall: 1, at: 6, width: 32, bottom: 0, top: 80 }, { kind: 'blocked', wall: 2, at: 60, width: 30, bottom: 0, top: 80 }, { kind: 'window', wall: 3, at: 60, width: 48, bottom: 36, top: 80 }], set: { ...LOOKS[0].set, floor: 'oak', wood: 'walnut' } }); r.hung = []; return Object.assign(r, more); };
 
 test('an own rug lies at its real size inside the room, turned if it only fits so, and is left out if it can’t', () => {
@@ -64,7 +64,7 @@ test('an own rug stays when a look is tried, reads as a kind of its own, and an 
 
 test('an own hanging covers the unused door or a window at its real size', () => {
   const r = made(), door = r.openings[1], window = r.openings[2], ref = 'mine-b7a282-abc123-40x72-c'; r.set[coverKey(door)] = ref; const z = coverSpan(r, door); assert.equal(z.to - z.from, 40); assert.equal(z.hi - z.lo, 72); assert.ok(z.from < 60 && z.to > 90); assert.equal(Math.round((z.from + z.to) / 2), 75);
-  r.set[coverKey(door)] = 'mine-b7a282-abc123-40x94-c'; assert.equal(coverSpan(r, door), null); delete r.set[coverKey(door)]; r.set[coverKey(window)] = ref; const y = coverSpan(r, window); assert.equal(y.to - y.from, 40); assert.equal(y.hi - y.lo, 72); assert.ok(y.hi > window.top); assert.ok(y.bare.side > 0 || window.width <= 40);
+  r.set[coverKey(door)] = 'mine-b7a282-abc123-40x94-c'; assert.equal(coverSpan(r, door), null); delete r.set[coverKey(door)]; r.set[coverKey(window)] = ref; const y = coverSpan(r, window); assert.equal(y.to - y.from, 40); assert.equal(y.hi - y.lo, 72); assert.ok(y.hi > window.top); assert.ok(y.bare.side > 0 || window.width <= 40); r.set[coverKey(window)] = `mine-b7a282-abc123-${window.width + 1}x42-c`; assert.ok(Math.abs(coverSpan(r, window).bare.frame - (trimOf(r) - 0.5)) < 0.01, 'its frame shows at the sides'); r.set[coverKey(window)] = ref;
   assert.ok(shopping(r).some((i) => i.what === 'Your own window covering')); assert.equal(coverSpan({ ...r, openings: [{ ...window, kind: 'door' }] }, { ...window, kind: 'door' }), null);
   assert.equal(ownCover(ref).c, '#b7a282'); assert.match(ownWords(ref), /own hanging/); assert.match(ownAs(ref, 'drapes'), /^drapes-/);
 });
