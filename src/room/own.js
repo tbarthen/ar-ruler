@@ -9,7 +9,7 @@ import { inchesIn, LARGEST, sizeWords, SMALLEST } from './mine.js';
 const WORK = 1600, KEPT = 1400; // dots on the longer side: while working, and of what is kept
 const FEET = [[24, 36], [36, 60], [48, 72], [60, 96], [72, 108], [96, 120], [108, 144], [120, 168]], RUNNERS = [[30, 72], [30, 96], [30, 120], [36, 144]], ROUNDS = [48, 60, 72, 96, 120];
 const SHAPES = { box: 'Has four corners', oval: 'Round or oval' };
-const names = { rug: 'rug', door: 'hanging', wall: 'picture', frame: 'picture' };
+const names = { rug: 'rug', door: 'hanging', window: 'window covering', wall: 'picture', frame: 'picture' };
 
 /** Usual rug sizes with about this shape, the smallest first: [[w, h]] as the image is seen. */
 export function usualSizes(ratio) {
@@ -26,7 +26,7 @@ const toFile = async (c, clear) => { const as = (type, quality) => new Promise((
 
 /**
  * `source`: a picture file to start from, or `again`: { file, w, h, shape, framed, cloth } of an image that is ready, to change only its size.
- * `of`: 'rug', 'door', 'wall' or 'frame' (one frame of a set, which has a size already). `check(m)` says of { w, h, framed, cloth } whether it fits: { ok, text }.
+ * `of`: 'rug', 'door', 'window', 'wall' or 'frame' (one frame of a set, which has a size already). `check(m)` says of { w, h, framed, cloth } whether it fits: { ok, text }.
  * `guess(ratio)` gives the width to start with. Resolves with { file, c, w, h, shape, framed, cloth }, without `file` if the image is the same, or null if the person leaves.
  */
 export function fitImage({ source, again, of, check, guess }) {
@@ -98,7 +98,7 @@ export function fitImage({ source, again, of, check, guess }) {
       if (usual.length) { const l = usual.filter(([a, b]) => fits(a, b)), near = (s) => Math.abs(Math.log(s[0] / s[1] / r)); const best = l.filter((s) => near(s) < Math.min(...l.map(near)) + 0.06).at(-1); if (best) { size = { w: best[0], h: best[1] }; return; } }
       let w = guess(r); for (let i = 0; i < 30 && w > 8 && !fits(w, w / r); i++) w *= 0.93; size = { w: Math.round(w), h: Math.round(w / r * 2) / 2 };
     }
-    const made = (w, h) => ({ w, h, shape: result.clear, framed: of === 'wall' && kind === 'framed', cloth: of === 'door' || (of === 'wall' && kind === 'cloth') });
+    const made = (w, h) => ({ w, h, shape: result.clear, framed: of === 'wall' && kind === 'framed', cloth: of === 'door' || of === 'window' || (of === 'wall' && kind === 'cloth') });
     function sizes() {
       stage = 'size'; box.dataset.stage = stage; say(`What size is your ${it} in real life?`); pane.setGrips([]); pane.show(result.canvas); pane.draw();
       const usual = of === 'rug' ? usualSizes(result.ratio) : [];

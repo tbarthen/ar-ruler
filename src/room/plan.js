@@ -148,11 +148,11 @@ export function coverSpan(room, o) {
   const side = (gap, end) => Math.max(0, Math.min(want, end ? gap - 1.2 : gap * 0.3)), top = Math.max(...room.openings.filter((q) => q.wall === o.wall && coverSpanKind(room, q)).map((q) => q.top)) + t;
   return { from: a - side(a - left, left === 0), to: b + side(right - b, right === L), lo: drapes ? 0.4 : o.bottom ? o.bottom - t - 1.5 : 1.5, hi: Math.min(room.size.h - 7, top + (drapes ? 5.5 : 3)), deep: drapes ? CURTAIN : 5 };
 }
-/** A hanging of the person's own before a door nobody uses, at its real size: in the middle, its rod a little over the trim, or as low as it takes. Null if it is too large for the place. `bare`: how much of the door shows, { side, under }. */
+/** A hanging or shade of the person's own before a window or a door nobody uses, at its real size: in the middle, its top a little over the trim, or as low as it takes. Null if it is too large for the place. `bare`: how much of the door or window shows, { side, under }. */
 export function mineSpan(room, o, m) {
-  if (!m || o.kind !== 'blocked') return null; const t = trimOf(room), L = wallLength(room, o.wall), here = room.openings.filter((q) => q.wall === o.wall && q !== o), mid = o.at + o.width / 2, top = o.top + t;
+  if (!m || !coverable(o)) return null; const t = trimOf(room), L = wallLength(room, o.wall), here = room.openings.filter((q) => q.wall === o.wall && q !== o), mid = o.at + o.width / 2, top = o.top + t;
   const left = Math.max(1, ...here.filter((q) => q.at < o.at).map((q) => q.at + q.width + t + 0.5)), right = Math.min(L - 1, ...here.filter((q) => q.at > o.at).map((q) => q.at - t - 0.5)); if (m.w > right - left || m.h > room.size.h - 4) return null;
-  const at = Math.max(left + m.w / 2, Math.min(right - m.w / 2, mid)), hi = Math.max(m.h + 0.5, Math.min(room.size.h - 3, top + 2)), lo = hi - m.h; return { from: at - m.w / 2, to: at + m.w / 2, lo, hi, deep: 5, bare: { side: Math.max(0, at - m.w / 2 - o.at, o.at + o.width - at - m.w / 2), under: Math.max(0, lo - 6) } };
+  const at = Math.max(left + m.w / 2, Math.min(right - m.w / 2, mid)), hi = Math.max(m.h + 0.5, Math.min(room.size.h - 3, top + 2)), lo = hi - m.h; return { from: at - m.w / 2, to: at + m.w / 2, lo, hi, deep: 5, bare: { side: Math.max(0, at - m.w / 2 - o.at, o.at + o.width - at - m.w / 2), under: Math.max(0, lo - (o.kind === 'window' ? o.bottom : 6)) } };
 }
 const coverSpanKind = (room, o) => { const c = coverOn(room, o); return c && c !== 'bare'; };
 /** Everything that hangs before a wall: [{ from, to, deep }]. */

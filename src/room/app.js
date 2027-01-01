@@ -755,10 +755,10 @@ function splitLine() {
 }
 function ownPanel() {
   const o = ownNow(), id = coverOn(room, o) ?? 'bare', now = ownCover(id), list = ownColors(now.kind), dye = (q) => `<i style="${ownDye(q)}"></i>`, stay = coverStays(room, o), all = besideOf(o), windows = [o, ...all].some((q) => q.kind === 'window');
-  const head = `<div class="head"><div><h3>${ownName(o)}</h3><small>${esc(ownWords(id))}</small></div><button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${lockLine('own', stay)}`;
+  const head = `<div class="head"><div><h3>${ownName(o)}</h3><small>${esc(now.mine && o.kind === 'window' ? 'Your own image' : ownWords(id))}</small></div><button class="round" data-do="closeSlot" aria-label="Done">${icon('close')}</button></div>${lockLine('own', stay)}`;
   if (coloring && list.length) return `${head}<button class="tips back" data-do="kinds">${icon('back')}Change the style</button><div class="strip wrap" data-of="own.${now.kind.id}">${[...(list.some((q) => q.id === id) ? [] : [{ ...now, name: ownWords(id).split(': ')[1] }]), ...list].map((q) => `<button class="chip${q.id === id ? ' on' : ''}" data-own="${esc(q.id)}">${dye(q)}${esc(q.name)}</button>`).join('')}<label class="chip"><i class="any"><input type="color" data-any="own" value="${now.c}" aria-label="Any color"></i>Any color</label></div>`;
   const next = all.find((q) => q.at > o.at) ?? all[0], twins = o.kind === 'window' ? all.filter((q) => q.kind === 'window' && coverOn(room, q) !== id) : [], line = (d, text) => `<button class="tips" data-do="${d}">${text}${icon('next')}</button>`;
-  return `${head}<div class="strip covers" data-of="own">${o.kind === 'blocked' ? mineCard('door', now.mine) : ''}${ownKinds(o).map((k) => `<button class="look${k === now.kind ? ' on' : ''}" data-own="${esc(ownAs(id, k.id))}">${ownCard(room, o, k)}<span>${k.name}</span></button>`).join('')}</div>${list.length ? `<button class="recolor" data-do="recolor"><span class="colors">${list.filter((q) => q.id !== id).slice(0, 4).map(dye).join('')}</span>Choose its color${icon('next')}</button>` : ''}${now.mine ? mineLines(now.mine, doorNote(o, now.mine)) : ''}${now.kind.why ? `<p class="where">${now.kind.why}</p>` : ''}
+  return `${head}<div class="strip covers" data-of="own">${mineCard(o.kind === 'window' ? 'window' : 'door', now.mine)}${ownKinds(o).map((k) => `<button class="look${k === now.kind ? ' on' : ''}" data-own="${esc(ownAs(id, k.id))}">${ownCard(room, o, k)}<span>${k.name}</span></button>`).join('')}</div>${list.length ? `<button class="recolor" data-do="recolor"><span class="colors">${list.filter((q) => q.id !== id).slice(0, 4).map(dye).join('')}</span>Choose its color${icon('next')}</button>` : ''}${now.mine ? mineLines(now.mine, doorNote(o, now.mine)) : ''}${now.kind.why ? `<p class="where">${now.kind.why}</p>` : ''}
     ${o.kind === 'window' && id !== 'bare' ? `<button class="switch closed" role="switch" aria-checked="${isShut(room, o)}" data-do="shutOne"><i></i>Always closed</button>` : ''}${twins.length ? line('ownTwins', `Same on the other window${twins.length > 1 ? 's' : ''}`) : ''}${next ? line('ownNext', next.kind === 'blocked' ? 'Go to the unused door' : `Go to the ${o.kind === 'window' ? 'other' : ''} window`.replace('  ', ' ')) : ''}${windows ? line('whole', 'Cover the whole wall instead') : ''}`;
 }
 /** Changes what covers single openings, and moves what would then stand in the way. */
@@ -782,29 +782,30 @@ const mineCard = (of, m) => (room.guest && !m ? '' : `<button class="look${m ? '
 /** What can be done with an image that is in the room, and what to know about it. */
 const mineLines = (m, note, turns) => `${note ? `<p class="where">${note}${isGone(m.image) ? '<br>The image isn’t on this device, so its main color shows instead.' : ''}</p>` : ''}${room.guest ? '' : `<div class="lines"><button class="tips" data-do="mineSize">${icon('ruler')}Change its size: ${sizeWords(m.w, m.h, turns)}</button>${turns && m.w !== m.h ? `<button class="tips" data-do="mineTurn">${icon('turn')}Turn it</button>` : ''}</div>`}`;
 const rugNote = (r = room) => { const p = rugPlace(r); return !p.fits ? 'It’s larger than this floor, so it isn’t shown.' : p.under.length ? `It fits. Its far end lies under the ${ITEMS[p.under[0]].name.toLowerCase()}.` : ''; };
-const doorNote = (o, m) => { const z = mineSpan(room, o, m); if (!z) return 'It’s too large for this spot, so it isn’t shown.'; const { side, under } = z.bare, l = [side > 0.5 && `${Math.ceil(side)}″ at the sides`, under > 0.5 && `${Math.ceil(under)}″ at the bottom`].filter(Boolean); return l.length ? `It doesn’t hide the whole door: ${l.join(' and ')} ${l.length > 1 || side > 0.5 ? 'show' : 'shows'}. To hide it all, it needs to be at least ${sizeWords(Math.ceil(Math.max(m.w, o.width) + (side > 0.5 ? 1 : 0)), Math.ceil(m.h + under))}.` : 'It hides the whole door.'; };
+const doorNote = (o, m) => { const z = mineSpan(room, o, m), it = o.kind === 'window' ? 'window' : 'door'; if (!z) return 'It’s too large for this spot, so it isn’t shown.'; const { side, under } = z.bare, l = [side > 0.5 && `${Math.ceil(side)}″ at the sides`, under > 0.5 && `${Math.ceil(under)}″ at the bottom`].filter(Boolean); return l.length ? `It doesn’t ${it === 'door' ? 'hide' : 'cover'} the whole ${it}: ${l.join(' and ')} ${l.length > 1 || side > 0.5 ? 'show' : 'shows'}. To ${it === 'door' ? 'hide' : 'cover'} it all, it needs to be at least ${sizeWords(Math.ceil(Math.max(m.w, o.width) + (side > 0.5 ? 1 : 0)), Math.ceil(m.h + under))}.` : it === 'door' ? 'It hides the whole door.' : 'It covers the whole window.'; };
 /** The frames of a set, each with the image that is in it or a plus. */
 const frameRow = (idea) => { const at = framesOf(idea, spot.wall); return !at.length || room.guest ? '' : `<div class="frames"><span>${at.length > 1 ? 'Your images' : 'Your image'}</span>${at.map((n, i) => { const m = mineOf(idea.pieces[n].own); return `<button data-mine="frame" data-n="${i}" aria-label="${m ? 'Change' : 'Add'} the image in frame ${i + 1}">${m ? `<img data-own-image="${m.image}" alt="" style="background:${m.c}">` : icon('plus')}</button>`; }).join('')}</div>`; };
 const thumbs = new Map();
 function fillMine(root) { root.querySelectorAll('[data-own-image]').forEach(async (e) => { const id = e.dataset.ownImage; if (!thumbs.has(id)) { const m = await keep.getMine(id).catch(() => null); if (!m) return; if (!thumbs.has(id)) thumbs.set(id, URL.createObjectURL(m.file)); } e.src = thumbs.get(id); }); }
 const placeNow = () => placeAt(room, spot.wall, spot.along);
 /** The image in the place that is being changed, if there is one. */
-const mineThere = ({ of, n }) => mineOf(of === 'rug' ? room.set.rug : of === 'door' ? coverOn(room, ownNow()) : hungAt(room, placeNow())?.pick.own?.[of === 'frame' ? n : 0]);
+const isOver = (of) => of === 'door' || of === 'window'; // what hangs before one opening
+const mineThere = ({ of, n }) => mineOf(of === 'rug' ? room.set.rug : isOver(of) ? coverOn(room, ownNow()) : hungAt(room, placeNow())?.pick.own?.[of === 'frame' ? n : 0]);
 async function mineSheet(of, n = 0) {
   mining = { of, n }; const all = (await keep.listMine().catch(() => [])).filter((i) => mineOf(i.ref)), used = new Set((await keep.listRooms()).flatMap((r) => [...usedIn(r)])); for (const id of [...usedIn(room), ...past.flatMap((p) => [...usedIn(JSON.parse(p))])]) used.add(id);
-  const what = { rug: 'your rug', door: 'your hanging', wall: 'your picture or hanging', frame: 'your picture' }[of], there = of === 'frame' && mineThere(mining);
+  const what = { rug: 'your rug', door: 'your hanging', window: 'your shade or curtain', wall: 'your picture or hanging', frame: 'your picture' }[of], there = of === 'frame' && mineThere(mining);
   sheet(`<h2>Use my own image</h2><p>Pick a photo or a shop screenshot of ${what}. A photo taken straight from the front, on a plain background, works best.</p><button class="primary" data-do="pickMine">Choose an image</button><button class="outline" data-do="pasteMine">Paste a copied image</button>${there ? `<button class="outline" data-do="dropMine">Take this one out</button>` : ''}${all.length ? `<h3>Used before</h3><div class="grid">${all.map((i) => { const m = mineOf(i.ref); return `<div class="idea"><button class="look" data-again="${i.id}"><img data-own-image="${i.id}" alt="" style="background:${m.c}"><span>${of === 'frame' ? 'Use this one' : sizeWords(m.w, m.h, of === 'rug')}</span></button>${used.has(i.id) ? '' : `<button class="round bin" data-unmine="${i.id}" aria-label="Delete">${icon('bin')}</button>`}</div>`; }).join('')}</div>` : ''}<p class="tipline">Images stay on this device, and in your own backups. A link to the room doesn’t carry them.</p>`, 'Cancel'); fillMine($('#sheet'));
 }
 /** Whether an image of this size has its place, and what to know about it then. */
 function mineFits(of, m) {
   const ref = mineRef({ image: 'aaaa', c: '#888888', ...m }), yes = (text) => ({ ok: true, text }), no = (text) => ({ ok: false, text });
   if (of === 'rug') { const r = { ...room, set: { ...room.set, rug: ref } }; return rugPlace(r).fits ? yes(rugNote(r) || 'It fits on this floor.') : no(`That’s larger than this floor. The room is ${feet(room.size.w)} × ${feet(room.size.d)}.`); }
-  if (of === 'door') { const o = ownNow(), t = mineOf(ref); const text = doorNote(o, t); return mineSpan(room, o, t) ? { ok: true, text, but: text.startsWith('It doesn’t') } : no('That’s too large for this spot.'); }
+  if (isOver(of)) { const o = ownNow(), t = mineOf(ref); const text = doorNote(o, t); return mineSpan(room, o, t) ? { ok: true, text, but: text.startsWith('It doesn’t') } : no('That’s too large for this spot.'); }
   const i = ownIdea(room, placeNow(), ref); return i.no ? no(i.no) : yes(i.behind ? `It fits. Its lower part hangs behind the ${i.behind}.` : 'It fits here.');
 }
 /** How wide an image of this shape starts out, before it is made to fit. */
 function mineGuess(of, r) {
-  if (of === 'rug') return r > 1 ? 96 : 96 * r; if (of === 'door') { const o = ownNow(); return Math.max(o.width + 6, Math.min(o.width + 24, (o.top + trimOf(room) - 4) * r)); }
+  if (of === 'rug') return r > 1 ? 96 : 96 * r; if (isOver(of)) { const o = ownNow(); return Math.max(o.width + 6, Math.min(o.width + 24, (o.top + trimOf(room) - 4) * r)); }
   const p = placeNow(), wide = (p.item ? p.wide : Math.min(p.to - p.from, 90)) * 0.7; return Math.min(wide, 60 * Math.min(1, r) * (r > 1 ? 1 : 0.9));
 }
 async function takeMine(source, again) {
@@ -815,13 +816,13 @@ async function takeMine(source, again) {
   putMine(of, n, ref);
 }
 function putMine(of, n, ref) {
-  if (of === 'rug') return choose('rug', ref); if (of === 'door') { coverWith(ref); return seeOwn(); }
+  if (of === 'rug') return choose('rug', ref); if (isOver(of)) { coverWith(ref); return seeOwn(); }
   if (of === 'wall') { slot = 'hang'; return hang('own', null, [ref]); }
   const { pick, idea } = hungAt(room, placeNow()), own = framesOf(idea, spot.wall).map((_, i) => (i === n ? ref : pick.own?.[i] ?? null)); hang(idea.id, null, own);
 }
 const pasteMine = () => pasted(true);
 async function mineAgain(id) { const m = await keep.getMine(id), was = mineOf(m.ref), now = mineThere(mining); await takeMine(null, { ...was, ...(now?.image === id ? now : { fresh: m.of === 'frame' || (m.of && m.of !== mining.of) }), file: m.file, id }); }
-const miningNow = () => (slot === 'rug' ? { of: 'rug' } : slot === 'own' ? { of: 'door' } : { of: 'wall' });
+const miningNow = () => (slot === 'rug' ? { of: 'rug' } : slot === 'own' ? { of: ownNow()?.kind === 'window' ? 'window' : 'door' } : { of: 'wall' });
 async function mineSize() { mining = miningNow(); const id = mineThere(mining).image; if (!await keep.getMine(id)) return toast('This image isn’t on this device. Add it again to change it', 5000); await mineAgain(id); }
 function mineTurn() { const m = mineOf(room.set.rug), p = rugPlace(room), next = mineRef({ ...m, turned: !p.turned }); if (rugPlace({ ...room, set: { ...room.set, rug: next } }).turned === p.turned) return toast('It only fits this way round'); choose('rug', next); }
 images.changed = () => { if (here === 'studio' && studio?.room) show(); };

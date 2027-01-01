@@ -39,6 +39,7 @@ export function shopping(room) {
   if (!have.has('curtains')) for (const o of openings) {
     if (coverStays(room, o)) continue;
     const z = coverSpan(room, o); if (!z) continue; const id = coverOn(room, o), q = ownCover(id), wide = Math.round(z.to - z.from), tall = Math.round(z.hi - z.lo), what = o.kind === 'window' ? 'window' : 'unused door', color = colorName(q.c), name = `${ownWords(id)}, for the ${what}`;
+    if (q.mine && o.kind === 'window') { add('Your own window covering', `${wide}″ wide and ${tall}″ long, mounted over the trim`, `window shade ${wide} x ${tall} inches outside mount`); continue; }
     if (q.mine) { add(name, `${wide}″ wide and ${tall}″ long, on a rod about ${wide + 2}″ long`, `tapestry wall hanging ${wide} x ${tall} inches`); continue; }
     if (q.kind.id === 'drapes') { const long = upTo([63, 72, 84, 90, 96, 108, 120, 144], z.hi - 2); add(name, `2 panels, each about ${Math.ceil(wide * 2 / 2 / 10) * 10}″ wide and ${long}″ long. Hem to ${Math.round(z.hi - 2)}″`, `${color} ${q.fabric} curtains ${long} inch`); add(`Curtain rod for the ${what}`, `${wide}″ long, with rings, ${Math.round(z.hi)}″ up`, `${wide} inch curtain rod with rings`); }
     else if (q.kind.id === 'weave') add(name, `About ${wide}″ wide and ${tall}″ long, on a rod ${wide + 2}″ long`, `large woven wall hanging ${wide} inch wide`);

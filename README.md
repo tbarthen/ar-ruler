@@ -20,7 +20,7 @@ Scan the four ceiling corners → what stays (furniture with its sizes, walls, f
 | `light.js`, `studio.js` | WebGL 2 renderer with bounced light that settles in over a second or two; looking around and tapping |
 | `tips.js` | Advice on one thing, worked out from this room's sizes, furniture and colors. Shown only when *Tips for this …* in its panel is tapped |
 | `wallart.js` | What could hang on the wall that was tapped: kind, size, shape, height, place and colors, worked out from what stands there |
-| `mine.js`, `own.js`, `cutout.js`, `images.js` | *Use my own image* for a rug, hanging or picture: how a room refers to it (`mine-color-id-size-flags`), the screens, cutting it out of a plain background and straightening it, and the images on this device. A link carries only the size and main color; backups carry the image |
+| `mine.js`, `own.js`, `cutout.js`, `images.js` | *Use my own image* for a rug, hanging, picture or window covering: how a room refers to it (`mine-color-id-size-flags`), the screens, cutting it out of a plain background and straightening it, and the images on this device. A link carries only the size and main color; backups carry the image |
 | `look.js`, `sight.js` | Measuring the room in photos of it (*From photos*): the screens, and the geometry with the search for lines |
 | `sizes.js` | The measurements over the room (*Measurements* button): what there is to say, and which of it fits on the screen |
 | `inspire.js`, `colors.js` | Inspiration photos, links and palettes; reading colors out of a photo and spreading them over the room |

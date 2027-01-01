@@ -233,6 +233,10 @@ export function build(room, open = new Set()) {
         wallBox(k, p, q, OFF, OFF + 0.25, lo, top, paper); for (const [e, g] of [[p, a], [b, q]]) wallBox(k, e, g, OFF, OFF + 1.1, lo, top, m, { grain: 2, r: 0.12 }); for (const [e, g] of [[lo, lo + 2.4], [top - 2, top]]) wallBox(k, a, b, OFF, OFF + 1.1, e, g, m, { r: 0.12 });
         wallBox(k, x - 0.25, x + 0.25, OFF, OFF + 0.65, lo + 2.4, top - 2, m, { grain: 2, detail: 0.6 }); for (let i = 1; i < rows; i++) { const z = lo + 2.4 + (top - lo - 4.4) * i / rows; wallBox(k, a, b, OFF, OFF + 0.6, z - 0.25, z + 0.25, m, { detail: 0.6 }); }
       } });
+    } else if (mine && o.kind === 'window') { // a shade: flat, with its own head rail in the image. By day drawn up, so only its upper part shows
+      const low = sunny ? Math.max(lo, hi - Math.max(11, (hi - lo) * 0.24)) : lo, part = (hi - low) / (hi - lo), i = sheet.get(mine.ref), m = M.mine(mine, true), off = OFF + 0.4;
+      s.as({ casts: !(i && mine.shape) }, () => s.grid(2, 10, (u, v) => { const [x, y] = onWall(room, k, k < 2 ? to - wide * u : from + wide * u, off); return { p: [x, y, low + (hi - low) * v], ...(i ? { uv: i.at(u, 1 - (1 - v) * part) } : {}) }; }, m, { side: 1, su: wide, sv: hi - low }));
+      if (!mine.shape) { const edge = cloth(c); for (const a of [from, to - 0.3]) wallBox(k, a, a + 0.3, 0.2, off - 0.05, low, hi, edge); wallBox(k, from, to, 0.2, off - 0.05, hi - 0.3, hi, edge); if (sunny) wallBox(k, from, to, off - 0.6, off + 0.7, low - 1.2, low + 0.4, edge, { r: 0.3 }); }
     } else if (mine) { // cut out along its own edge it comes with the rod it had in the photo, if any
       if (!mine.shape) pole(hi, 0.6, M.wood()); drapery(mine, (u, v, wave) => { const [x, y] = onWall(room, k, k < 2 ? to - wide * u : from + wide * u, OFF + 0.8 + wave * 0.35); return [x, y, lo + (hi - lo) * v]; }, 1);
     } else if (kind.id === 'weave') {

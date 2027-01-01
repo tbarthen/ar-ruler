@@ -62,9 +62,10 @@ test('an own rug stays when a look is tried, reads as a kind of its own, and an 
   assert.doesNotMatch(JSON.stringify(shopping(r)), /undefined|NaN/); assert.ok(shopping(r).some((i) => /own rug/i.test(i.what)));
 });
 
-test('an own hanging covers the unused door at its real size, and only a door that nobody uses', () => {
+test('an own hanging covers the unused door or a window at its real size', () => {
   const r = made(), door = r.openings[1], window = r.openings[2], ref = 'mine-b7a282-abc123-40x72-c'; r.set[coverKey(door)] = ref; const z = coverSpan(r, door); assert.equal(z.to - z.from, 40); assert.equal(z.hi - z.lo, 72); assert.ok(z.from < 60 && z.to > 90); assert.equal(Math.round((z.from + z.to) / 2), 75);
-  r.set[coverKey(door)] = 'mine-b7a282-abc123-40x94-c'; assert.equal(coverSpan(r, door), null); delete r.set[coverKey(door)]; r.set[coverKey(window)] = ref; assert.equal(coverSpan(r, window), null);
+  r.set[coverKey(door)] = 'mine-b7a282-abc123-40x94-c'; assert.equal(coverSpan(r, door), null); delete r.set[coverKey(door)]; r.set[coverKey(window)] = ref; const y = coverSpan(r, window); assert.equal(y.to - y.from, 40); assert.equal(y.hi - y.lo, 72); assert.ok(y.hi > window.top); assert.ok(y.bare.side > 0 || window.width <= 40);
+  assert.ok(shopping(r).some((i) => i.what === 'Your own window covering')); assert.equal(coverSpan({ ...r, openings: [{ ...window, kind: 'door' }] }, { ...window, kind: 'door' }), null);
   assert.equal(ownCover(ref).c, '#b7a282'); assert.match(ownWords(ref), /own hanging/); assert.match(ownAs(ref, 'drapes'), /^drapes-/);
 });
 
