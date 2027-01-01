@@ -503,7 +503,7 @@ const starting = () => room.base && asIs(room) === asIs(room.base);
 const opening = () => { const i = room.saved.find((q) => q.layout === 'start'); return i && !room.guest ? asSet(i) : starting(); };
 async function open(r, fresh) {
   if (!fresh) keep.saveRoom(r).catch(() => {}); // the last one worked on comes first
-  room = r; lookAgain(); ajar().clear(); room.keep ??= []; room.now ??= {}; past = []; slot = null; ways = null; tab = r.fresh ? 'colors' : 'layouts'; settle();
+  room = r; lookAgain(); ajar().clear(); room.keep ??= []; room.now ??= {}; past = []; slot = null; ways = null; tab = 'layouts'; settle();
   if ((room.checked ?? 0) < CHECKED) {
     // Curtains that already hide a door nobody uses are there to hide the wall, so they stay closed.
     for (const o of room.openings) if (o.kind === 'window' && room.openings.some((q) => q.kind === 'blocked' && q.wall === o.wall)) o.shut = true;

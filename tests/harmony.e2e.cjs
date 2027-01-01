@@ -19,7 +19,13 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs');
     const bold = await look(1); assert.match(bold, /^edge-3b4a45-/); await look(2); assert.equal(await look(0), blind); assert.equal(await look(1), bold); assert.match(await page.locator('[data-look="fresh.1"]').getAttribute('class'), / on/);
     // Ideas saved before the rules: the room opens with its starting design, and they follow the rules from there.
     await page.evaluate(async () => { const k = await import('/src/room/keep.js'), { paletteLooks } = await import('/src/room/colors.js'), q = (await k.listRooms())[0]; q.fresh = paletteLooks(['#3b4a45', '#a16c35', '#e1e1e1']); await k.saveRoom(q); });
-    await page.goto('about:blank'); await page.goto(base); await page.locator('[data-room]').first().click(); await ready(); const colors = page.locator('[data-tab=colors]'); if (await colors.count()) await colors.click(); assert.match(await look(0), /^edge-3b4a45-/);
+    await page.goto('about:blank'); await page.goto(base); await page.locator('[data-room]').first().click(); await ready();
+    // It opens on its layouts, also with ideas waiting under the colors, on a phone and on a computer. Only a link that brings ideas opens on those.
+    const tab = () => page.locator('#panel [role=tab][aria-selected=true]').getAttribute('data-tab'); assert.equal(await tab(), 'layouts'); assert.ok(await page.locator('#panel [data-of=layouts]').isVisible()); await page.locator('[data-tab=colors]').click(); await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto('about:blank'); await page.goto(base); await page.locator('[data-room]').first().click(); await ready(); assert.equal(await tab(), 'layouts'); await page.setViewportSize({ width: 412, height: 860 });
+    await page.goto('about:blank'); await page.goto(`${base}#ideas=Quiet_harbor:cream.vineblue.linen-8fa3b8.indigo.navyedge.paper.warm.none.white`); await ready(); assert.equal(await tab(), 'colors');
+    await page.evaluate(async () => { const k = await import('/src/room/keep.js'), { paletteLooks } = await import('/src/room/colors.js'), q = (await k.listRooms())[0]; q.fresh = paletteLooks(['#3b4a45', '#a16c35', '#e1e1e1']); await k.saveRoom(q); });
+    await page.goto('about:blank'); await page.goto(base); await page.locator('[data-room]').first().click(); await ready(); await page.locator('[data-tab=colors]').click(); assert.match(await look(0), /^edge-3b4a45-/);
     assert.deepEqual(errors, []); console.log('ok: color rules');
   } finally { await browser.close(); server.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });
