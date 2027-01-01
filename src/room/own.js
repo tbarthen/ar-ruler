@@ -48,6 +48,9 @@ export function fitImage({ source, again, of, check, guess }) {
       pane.lines.innerHTML = p.map((q, i) => line(`M${to(q)}L${to(spots[i])}`, true)).join('') + (shape === 'oval' ? line(out, true) + line(more) : line(out));
     }
 
+    /** The ways out under every step, in words: one step back, where there is one, and out of it all with nothing changed. */
+    const ways = (step) => `<div class="ip-ways">${step ? '<button data-a="back">Back</button>' : ''}<button data-a="cancel">Cancel</button></div>`;
+
     // ---- where it is in the image ----
     async function start() {
       say('Opening…');
@@ -60,11 +63,11 @@ export function fitImage({ source, again, of, check, guess }) {
     function ask() {
       if (cut('edge', found.corners)) { found = null; crop(); return; }
       stage = 'ask'; box.dataset.stage = stage; say(`Did we cut out your ${it} correctly?`); pane.setGrips([]); pane.show(result.canvas); pane.draw();
-      foot.innerHTML = `<p class="ip-note">This is what will ${of === 'rug' ? 'be on your floor' : 'hang in your room'}.</p><button class="ip-go" data-a="yes">Yes, use it</button><button data-a="no">No, fix it</button>`;
+      foot.innerHTML = `<p class="ip-note">This is what will ${of === 'rug' ? 'be on your floor' : 'hang in your room'}.</p><button class="ip-go" data-a="yes">Yes, use it</button><button data-a="no">No, fix it</button>${ways(false)}`;
     }
     function crop() {
       stage = 'crop'; box.dataset.stage = stage;
-      foot.innerHTML = `<p class="ip-ask">What shape is your ${it}?</p><div class="ip-kinds">${Object.entries(SHAPES).map(([k, n]) => `<button data-shape="${k}">${n}</button>`).join('')}</div><p class="ip-oops" role="alert"></p><button class="ip-go" data-a="next">${of === 'frame' ? 'Use it' : 'Next'}</button>`;
+      foot.innerHTML = `<p class="ip-ask">What shape is your ${it}?</p><div class="ip-kinds">${Object.entries(SHAPES).map(([k, n]) => `<button data-shape="${k}">${n}</button>`).join('')}</div><p class="ip-oops" role="alert"></p><button class="ip-go" data-a="next">${of === 'frame' ? 'Use it' : 'Next'}</button>${ways(!!found)}`;
       pane.show(photo); pane.setGrips(['Top left corner', 'Top right corner', 'Bottom right corner', 'Bottom left corner']); pickShape(shape); pane.fit(); pane.draw();
     }
     function pickShape(k) {
@@ -100,7 +103,7 @@ export function fitImage({ source, again, of, check, guess }) {
       stage = 'size'; box.dataset.stage = stage; say(`What size is your ${it} in real life?`); pane.setGrips([]); pane.show(result.canvas); pane.draw();
       const usual = of === 'rug' ? usualSizes(result.ratio) : [];
       foot.innerHTML = `${of === 'wall' ? `<p class="ip-ask">What is it?</p><div class="ip-kinds">${[['framed', 'Picture in a frame'], ['plain', 'Picture, no frame'], ['cloth', 'Fabric hanging']].map(([k, n]) => `<button data-as="${k}">${n}</button>`).join('')}</div>` : ''}${usual.length ? `<div class="ip-usual">${usual.map(([w, h]) => `<button data-size="${w}x${h}">${sizeWords(w, h, true)}</button>`).join('')}</div>` : ''}
-        <div class="ip-size"><label>Side to side <input id="ownW" inputmode="text" autocomplete="off"></label><b>×</b><label>Top to bottom <input id="ownH" inputmode="text" autocomplete="off"></label></div><p class="ip-note"></p><p class="ip-oops" role="status"></p><button class="ip-go" data-a="use">Put it in my room</button>`;
+        <div class="ip-size"><label>Side to side <input id="ownW" inputmode="text" autocomplete="off"></label><b>×</b><label>Top to bottom <input id="ownH" inputmode="text" autocomplete="off"></label></div><p class="ip-note"></p><p class="ip-oops" role="status"></p><button class="ip-go" data-a="use">Put it in my room</button>${ways(!again)}`;
       foot.querySelector('.ip-note').textContent = `Type inches, or feet like 5′ 3″.${result.fringe ? ' Include any fringe.' : ''}`;
       const typed = { w: 0, h: 0 }; let turn = 0;
       foot.querySelectorAll('.ip-size input').forEach((f, i) => { const k = 'wh'[i], other = 'hw'[i]; f.onfocus = () => f.select(); f.onchange = () => show(); f.oninput = () => { const v = inchesIn(f.value); typed[k] = ++turn; size[k] = v; if (!typed[other] && v) size[other] = Math.round((k === 'w' ? v / result.ratio : v * result.ratio) * 2) / 2; show(f); }; });
@@ -123,7 +126,7 @@ export function fitImage({ source, again, of, check, guess }) {
     function back() { if (stage === 'size' && !again) (from === 'ask' ? ask : crop)(); else if (stage === 'crop' && found) ask(); else finish(null); }
     box.addEventListener('cancel', (e) => { e.preventDefault(); back(); });
     box.addEventListener('click', (e) => {
-      const b = e.target.closest('button'), a = b?.dataset.a; if (!b) return; if (b.dataset.shape) pickShape(b.dataset.shape); else if (a === 'back') back(); else if (a === 'next') next(); else if (a === 'yes') go(); else if (a === 'no') crop(); else if (a === 'use') done(); else if (a === 'closer') pane.zoom(1.5); else if (a === 'farther') pane.zoom(1 / 1.5);
+      const b = e.target.closest('button'), a = b?.dataset.a; if (!b) return; if (b.dataset.shape) pickShape(b.dataset.shape); else if (a === 'back') back(); else if (a === 'cancel') finish(null); else if (a === 'next') next(); else if (a === 'yes') go(); else if (a === 'no') crop(); else if (a === 'use') done(); else if (a === 'closer') pane.zoom(1.5); else if (a === 'farther') pane.zoom(1 / 1.5);
     });
     box.showModal();
     if (again) createImageBitmap(again.file).then((b) => { const c = paper(b.width, b.height); pen(c).drawImage(b, 0, 0); result = { canvas: c, c: again.c, clear: again.shape, ratio: c.width / c.height }; kind = again.framed ? 'framed' : again.cloth || of !== 'wall' ? 'cloth' : 'plain'; size = { w: again.w, h: again.h }; if (of === 'frame') return done(); if (again.fresh) { kind = of !== 'wall' || again.shape ? 'cloth' : 'framed'; first(); } sizes(); }).catch((e) => { pane.close(); box.close(); box.remove(); reject(e); }); else start();
