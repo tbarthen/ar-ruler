@@ -21,7 +21,7 @@ import { THIS, tipsFor } from './tips.js';
 import { shopping } from './shopping.js';
 import { bringBack as putBack, buzz, cannot, carry, middle, setAside, turned } from './moving.js';
 import { canScan, scan } from './scan.js';
-import { placeSizes, Sizes, sizesOf } from './sizes.js';
+import { hidden, placeSizes, Sizes, sizesOf } from './sizes.js';
 import { bareWalls, inches, notePhoto, setBare, setTrim, sits, trimGuessed, wallBehind } from './walls.js';
 
 const $ = (q, root = document) => root.querySelector(q);
@@ -859,7 +859,8 @@ function tellSizes() { const all = sizesOf(room, ajar()); $('#sizes').setAttribu
 function measurements() {
   measuring = !measuring; $('#measuring').setAttribute('aria-pressed', measuring); $('#sizes').hidden = !measuring; if (!measuring) { sizes?.clear(); $('#tip').hidden = true; return; }
   const all = tellSizes();
-  slideAway(); tip(all.some((s) => !s.sure) ? '~ is an estimate. Turn or zoom in to see more' : 'Turn or zoom in to see more', 6000); drawSizes();
+  slideAway(); const back = [...new Set(hidden(room).map((o) => (o.kind === 'blocked' ? 'door' : o.kind)))]; // the one thing on the screen that explains itself least
+  tip(`${all.some((s) => !s.sure) ? '~ is an estimate. ' : ''}${back.length ? `Dashed lines show the ${back.join(' and ')} behind ${back.length > 1 ? 'their coverings' : 'its covering'}` : 'Turn or zoom in to see more'}`, 7000); drawSizes();
 }
 
 // ---- what to hang on the wall that was tapped ----

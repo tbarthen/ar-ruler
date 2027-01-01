@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkRoom, gapsRound, giveSize, makeItem, makeRoom, openDrawers, setTall, troubles, startingDesign } from '../src/room/plan.js';
 import { fromLink, stamp, toLink } from '../src/room/keep.js';
-import { entered, placeSizes, say, sizesOf } from '../src/room/sizes.js';
+import { entered, hidden, placeHidden, placeSizes, say, sizesOf } from '../src/room/sizes.js';
 import { LOOKS } from '../src/room/style.js';
 
 const OPEN = [{ kind: 'window', wall: 3, at: 48, width: 54, bottom: 36, top: 82 }, { kind: 'door', wall: 2, at: 6, width: 32, bottom: 0, top: 80 }, { kind: 'closet', wall: 2, at: 78, width: 60, bottom: 0, top: 80 }];
@@ -40,9 +40,10 @@ test('the numbers are the lengths of the lines they stand on', () => {
     assert.ok(Math.abs(long - said) < 2.6, `${s.id}: ${said} on a line of ${long}`);
   }
 });
-test('no two numbers cover each other, and nothing shows through furniture or from behind a wall', () => {
-  const r = room(), look = (eye, to) => { const v = to.map((q, k) => q - eye[k]), l = Math.hypot(...v), dir = v.map((q) => q / l), m = Math.hypot(dir[0], dir[1]), right = [dir[1] / m, -dir[0] / m, 0], up = [right[1] * dir[2], -right[0] * dir[2], m], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const look = (eye, to) => { const v = to.map((q, k) => q - eye[k]), l = Math.hypot(...v), dir = v.map((q) => q / l), m = Math.hypot(dir[0], dir[1]), right = [dir[1] / m, -dir[0] / m, 0], up = [right[1] * dir[2], -right[0] * dir[2], m], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     return { eye, width: 412, height: 860, seen: (p) => { const q = p.map((c, k) => c - eye[k]), far = dot(q, dir); return [(dot(q, right) / far / 0.5 + 1) / 2, (1 - dot(q, up) / far / 1.04) / 2, far]; } }; };
+test('no two numbers cover each other, and nothing shows through furniture or from behind a wall', () => {
+  const r = room();
   for (const eye of [[14, 14, 60], [140, 14, 60], [140, 130, 60], [14, 130, 60]]) {
     const view = look(eye, [78, 72, 30]), list = placeSizes(r, view); assert.ok(list.length > 2);
     list.forEach((a, n) => list.slice(n + 1).forEach((b) => assert.ok(Math.abs(a.at[0] - b.at[0]) >= (a.w + b.w) / 2 || Math.abs(a.at[1] - b.at[1]) >= (a.h + b.h) / 2, `${a.id} and ${b.id}`)));
@@ -57,10 +58,19 @@ test('each stretch of free floor is said once', () => {
 test('open drawers show how far they come out and what is left to the thing before them, the same as the note about it', () => {
   const r = room(); r.openings = []; const bed = { ...r.items.find((i) => i.kind === 'bed'), x: 70, y: 0, turn: 0 }, tall = { ...makeItem('tall'), y: 60, turn: 1 }, at = (gap) => ({ ...r, items: [bed, { ...tall, x: bed.x + bed.w / 2 + gap + tall.d }] }), open = new Set([tall.id]);
   const now = at(27), o = openDrawers(now, now.items[1]), list = sizesOf(now, open), of = (k) => list.find((s) => s.id === `${tall.id}.${k}`);
-  assert.deepEqual([o.pull, Math.round(o.left), o.thing], [15, 12, 'bed']); assert.equal(of('pull').text, '~15″'); assert.equal(of('left').text, '~12″'); assert.equal(of('left').word, 'To the bed');
+  assert.deepEqual([o.pull, Math.round(o.left), o.thing], [15, 12, 'bed']); assert.equal(of('pull').text, '~15″'); assert.equal(of('left').text, '~12″'); assert.equal(of('left').words[0], 'To the bed');
   now.size = { ...now.size, w: now.items[1].x }; assert.match(troubles(now).find((t) => t.stand).text, /you have 12″ to stand in\. 15″ is comfortable/);
   for (const s of [of('pull'), of('left')]) for (const l of s.lines) assert.ok(Math.abs(Math.hypot(...l.a.map((v, k) => v - l.b[k])) - (s === of('pull') ? 15 : 12)) < 0.6);
   assert.ok(sizesOf(now).some((s) => s.id.startsWith('gap.') && s.text === '~27″') && !list.some((s) => s.id.startsWith('gap.') && s.text === '~27″'), 'the same floor is not told twice');
   const tight = at(6); assert.deepEqual([Math.round(openDrawers(tight, tight.items[1]).pull), openDrawers(tight, tight.items[1]).left], [6, 0]); assert.ok(!sizesOf(tight, open).some((s) => s.id === `${tall.id}.left`));
   assert.equal(openDrawers(now, bed), null); assert.equal(openDrawers(now, { ...tall, d: 12, x: 130 }).full, 9, 'a shallow piece has short drawers');
+});
+test('a height always says what it is of, and what a covering hides is outlined where it really is', () => {
+  const r = room({ things: [] }), [win, door] = r.openings; r.items = [];
+  for (const o of r.openings) assert.ok(!of(r, `${o.id}.h`).words.includes('')); assert.deepEqual(of(r, `${win.id}.up`).words, ['Floor to window']);
+  assert.deepEqual(hidden(r).map((o) => o.id), [win.id], 'the curtained window, not the door in use');
+  const view = look([150, 72, 60], [0, 75, 55]), [back] = placeHidden(r, view), near = ([x, y], p) => { const q = view.seen(p); return Math.hypot(x - q[0] * 412, y - q[1] * 860) < 2; }; assert.equal(back.runs.length, 1);
+  for (const [y, z] of [[win.at, win.bottom], [win.at, win.top], [win.at + win.width, win.top], [win.at + win.width, win.bottom]]) assert.ok(back.runs[0].some((p) => near(p, [8, y, z])), `corner ${y}, ${z}`);
+  const shelf = { ...r, items: [{ id: 'a', kind: 'shelf', w: 30, d: 13, h: 60, x: 9, y: 75, turn: 3 }] }; assert.ok(placeHidden(shelf, view)[0].runs.flat().length < back.runs[0].length, 'not through what stands before it');
+  assert.deepEqual(placeHidden(r, look([-100, 72, 60], [0, 75, 55])), [], 'nor from behind the wall'); assert.ok(placeSizes(r, view).find((s) => s.id === `${win.id}.h`).text.startsWith('Window')); assert.equal(door.kind, 'door');
 });

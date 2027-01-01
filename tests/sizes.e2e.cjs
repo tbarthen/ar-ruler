@@ -15,13 +15,13 @@ const { start, server, out, PHONE } = require('./phone.cjs');
       const shot = (n) => page.screenshot({ path: path.join(out, `sizes-${name}-${n}.png`) }), wait = (ms) => page.waitForTimeout(ms), shown = () => page.evaluate(() => over.shown.map(({ id, kind, text, at, w, h }) => ({ id, kind, text, at, w, h })));
       await page.goto(base); await page.waitForSelector('html[data-ready]', { state: 'attached' }); await page.click('[data-do=sample]'); await page.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); await page.waitForFunction(() => view.painter.settled); await wait(300);
       await shot('off'); assert.equal((await page.textContent('#measuring')).trim(), 'Measurements'); assert.ok(await page.isHidden('#sizes'));
-      await page.click('#measuring'); await wait(1200); assert.equal(await page.getAttribute('#measuring', 'aria-pressed'), 'true'); assert.match(await page.textContent('#tip'), /~ is an estimate/); await shot('on');
-      const seen = new Set(), sound = async (where) => {
+      await page.click('#measuring'); await wait(1200); assert.equal(await page.getAttribute('#measuring', 'aria-pressed'), 'true'); assert.match(await page.textContent('#tip'), /~ is an estimate\. Dashed lines show the window behind its covering/); await shot('on');
+      const pieces = new Set([...await page.evaluate(() => view.room.items.map((i) => i.id)), 'room']), seen = new Set(), sound = async (where) => {
         const list = await shown(); assert.ok(list.length > 3, `${where}: ${list.length} shown`); for (const s of list) seen.add(s.id);
         const ui = await page.evaluate(() => { const c = view.canvas.getBoundingClientRect(); return [...document.querySelectorAll('.top button, #modes > *, #studio .zoom button')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - c.left, r.top - c.top, r.right - c.left, r.bottom - c.top]); });
         const boxes = list.map((s) => [s.at[0] - s.w / 2, s.at[1] - s.h / 2, s.at[0] + s.w / 2, s.at[1] + s.h / 2]), meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
         boxes.forEach((b, n) => { for (const o of [...boxes.slice(n + 1), ...ui]) assert.ok(!meet(b, o), `${where}: ${list[n].text} is covered`); });
-        for (const s of list) assert.match(s.text, /^((Door|Window|Closet) )?~/, `${s.id} is an estimate`); return list;
+        for (const s of list) assert.match(s.text, /^((Door|Window|Closet)( width| height)? |Floor to (window|door|closet) )?~/, `${s.id} is an estimate`); for (const s of list.filter((q) => /\.(h|up)$/.test(q.id) && !pieces.has(q.id.split('.')[0]))) assert.match(s.text, /^(Door|Window|Closet|Floor)/, `${s.id} says what it is`); return list;
       };
       await sound('at first'); await page.waitForFunction(() => document.querySelector('#tip').hidden); for (let k = 1; k <= 4; k++) { await page.click('[data-do=rotate]'); await wait(1300); await sound(`turned ${k}`); await shot(`turned${k}`); }
       for (const what of [/^room\.w/, /^room\.d/, /\.w$/, /^bare/, ...(name === 'small' ? [] : [/^gap/])]) assert.ok([...seen].some((id) => what.test(id)), `${what} was seen while turning`);
