@@ -8,7 +8,7 @@ const { answer, start, server, out, PHONE, fakePhone } = require('./phone.cjs'),
   assert.ok(await page.locator('#madeUp').isVisible(), 'the sample room says that it is one');
   const box = await page.locator('#stage, canvas').first().boundingBox(), seen = new Set();
   for (let y = 0.92; y > 0.15; y -= 0.13) for (let x = 0.08; x < 1; x += 0.21) {
-    const at = [box.x + box.width * x, box.y + box.height * y]; if (await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#looking'), at)) continue; // that one opens a sheet, as it should
+    const at = [box.x + box.width * x, box.y + box.height * y]; if (await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id !== 'view', at)) continue; // not the room
     await page.mouse.click(...at); await page.waitForTimeout(250);
     assert.equal(await page.locator('dialog[open]').count(), 0, 'a tap opened a sheet');
     const line = page.locator('#panel [data-do=tips]'); if (await line.count()) seen.add(await line.innerText());
@@ -21,9 +21,9 @@ const { answer, start, server, out, PHONE, fakePhone } = require('./phone.cjs'),
   }
   // The plant, wherever the room puts it: look round, from outside, until a tap lands on it.
   const plant = async () => /Plant/.test(await page.locator('#panel').innerText()); await page.mouse.move(200, 250); await page.mouse.wheel(0, 3000); await page.waitForTimeout(400);
-  for (let y = 396; y > 290 && !await plant(); y -= 14) for (const x of [322, 308, 336]) { if (await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#looking'), [x, y])) continue; await page.mouse.click(x, y); if (await plant()) break; } // where it mostly is; else everywhere
+  for (let y = 396; y > 290 && !await plant(); y -= 14) for (const x of [322, 308, 336]) { if (await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id !== 'view', [x, y])) continue; await page.mouse.click(x, y); if (await plant()) break; } // where it mostly is; else everywhere
   for (let turn = 0; turn < 5 && !await plant(); turn++) {
-    for (let y = 290; y < 430 && !await plant(); y += 24) for (let x = 370; x > 30; x -= 18) {
+    for (let y = 150; y < 430 && !await plant(); y += 24) for (let x = 370; x > 30; x -= 18) {
       const hit = await page.evaluate(([x, y]) => { const c = document.querySelector('#view'); return document.elementFromPoint(x, y) === c; }, [x, y]); if (!hit) continue;
       await page.mouse.click(x, y); if (await plant()) break;
     }

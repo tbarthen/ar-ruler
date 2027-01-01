@@ -49,22 +49,33 @@ svg use { pointer-events: none; } button svg { width: 24px; height: 24px; fill: 
 .zoom { position: absolute; right: 12px; bottom: 34px; display: grid; gap: 8px; } #studio .zoom .round { background: #1c1714b8; color: #fff; } #plan header { position: relative; } #plan h2 { min-height: 44px; align-content: center; padding-right: 110px; } #plan .zoom { right: 0; top: 0; bottom: auto; grid-auto-flow: column; } #plan .zoom .round { box-shadow: 0 1px 6px #5a402030; }
 /* Lit while they are on: sizes over the room, furniture that can be moved. */
 #modes { position: absolute; left: 12px; right: 68px; bottom: 34px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; } #modes > * { flex: none; pointer-events: auto; } #turns, #moving { margin-right: 100%; } #modes #looking { padding: 0 14px 0 11px; } /* rows of their own; the two about sizes share one, so more of the room can be tapped */
-@media (max-width: 411px) { #modes { right: 12px; } #turns { margin-right: 0; } #measuring { margin-right: 100%; } #measuring, #moving { order: 1; } } /* too narrow for that beside the zoom buttons: next to Rotate */ #modes button { display: flex; align-items: center; gap: 8px; padding: 0 18px 0 14px; border-radius: 24px; background: #1c1714b8; color: #fff; font-size: 15px; } #modes button[aria-pressed=true] { background: #ffc46b; color: #1c1714; box-shadow: 0 0 0 3px #ffc46b55, 0 2px 14px #0006; }
-#turns { display: flex; align-items: center; border-radius: 24px; background: #1c1714b8; color: #fff; font-size: 15px; font-weight: 600; } #modes #turns button { padding: 0 14px; background: none; }
+#modes button { display: flex; align-items: center; gap: 8px; padding: 0 18px 0 14px; border-radius: 24px; background: #1c1714b8; color: #fff; font-size: 15px; } #modes button[aria-pressed=true] { background: #ffc46b; color: #1c1714; box-shadow: 0 0 0 3px #ffc46b55, 0 2px 14px #0006; }
+#modes .pair { display: flex; align-items: center; border-radius: 24px; background: #1c1714b8; color: #fff; font-size: 15px; font-weight: 600; } #modes .pair button { padding: 0 14px; background: none; } #modes #nearer, #modes #corner { display: none; }
+/* On a phone they are in one menu in the corner. Closed, only what is turned on shows beside its button. */
+@media not all and (orientation: landscape) and (min-width: 640px), (max-height: 560px) {
+  #studio .zoom { display: none; } #modes { right: 12px; flex-wrap: wrap-reverse; } #turns, #moving { margin-right: 0; } #modes #corner { display: flex; order: -1; }
+  #modes:not(.open) > :not(#corner, [aria-pressed=true]) { display: none; }
+  #modes.open { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: 400px; padding: 6px; border-radius: 26px; background: #1c1714e0; pointer-events: auto; z-index: 4; } #modes.open #nearer { display: flex; } #modes.open #corner { grid-area: 3 / 1; }
+  #modes.open > * { min-width: 0; border-radius: 20px; } #modes.open > .pair { justify-content: space-between; } #modes.open > *, #modes.open > button:not([aria-pressed=true]) { background: #ffffff17; } #modes.open > button { padding: 0 8px 0 12px; white-space: nowrap; }
+}
+@media (max-width: 379px) { #modes.open > button { font-size: 14px; gap: 6px; padding-left: 9px; } }
 #sizes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #cover { position: absolute; inset: 0; background: #1c1714; color: #f3e9da; display: grid; place-content: center; justify-items: center; gap: 18px; font-size: 20px; transition: opacity .5s; z-index: 2; } #cover i { width: 200px; height: 6px; border-radius: 3px; background: #ffffff22; overflow: hidden; } #cover b { display: block; height: 100%; width: 0; background: #ffc46b; transition: width .2s; } #cover.gone { opacity: 0; pointer-events: none; }
 .top { position: absolute; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; z-index: 3; } .top span { flex: 1; } #madeUp { display: inline-block; background: #1c1714d9; color: #fff; font-size: 13px; line-height: 1.25; padding: 7px 12px; border-radius: 14px; } #madeUp[hidden] { display: none; } .top .round { background: #1c1714b8; color: #fff; }
 #tip { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); width: max-content; max-width: 90%; background: #1c1714d9; color: #fff; padding: 9px 18px; border-radius: 22px; font-weight: 600; pointer-events: none; text-align: center; }
 #panel { background: var(--paper); border-radius: 24px 24px 0 0; margin-top: -20px; padding: 12px 0 max(12px, env(safe-area-inset-bottom)); position: relative; z-index: 1; }
-/* Looking around slides the panel off the screen; a small tab brings it back. */
-#bringBack { display: none; }
+/* Beside the room the box is nothing but its panel. Elsewhere it has a handle, to pull it down out of the way and up again. Down, the handle stays, with what is in the box. */
+#box { display: contents; } #grip { display: none; }
 @media not all and (orientation: landscape) and (min-width: 640px) {
-  #studio.free #panel { position: absolute; left: 0; right: 0; bottom: 0; transition: transform .28s ease; }
-  #studio.free #modes { bottom: calc(68px + env(safe-area-inset-bottom)); } /* above the tab */
-  #studio.away #panel { transform: translateY(calc(100% + 4px)); visibility: hidden; transition: transform .28s ease, visibility 0s .28s; }
-  #studio.free #bringBack { display: flex; align-items: center; gap: 8px; position: absolute; left: 50%; bottom: 0; transform: translate(-50%, 110%); min-height: calc(54px + env(safe-area-inset-bottom)); padding: 0 26px env(safe-area-inset-bottom) 20px; border-radius: 22px 22px 0 0; background: var(--paper); font-size: 17px; box-shadow: 0 -2px 14px #0003; transition: transform .22s ease; touch-action: none; }
-  #studio.away #bringBack { transform: translate(-50%, 0); transition-delay: .14s; }
+  #box { display: block; flex: none; position: relative; z-index: 1; margin-top: -20px; background: var(--paper); border-radius: 24px 24px 0 0; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 14px #0003; } #panel { background: none; margin: 0; padding: 0 0 12px; z-index: auto; }
+  #grip { --peek: 66px; display: block; position: relative; z-index: 1; width: 100%; min-height: 0; height: 30px; padding: 0; background: none; border-radius: 24px 24px 0 0; touch-action: none; cursor: grab; } #grip:active { transform: none; cursor: grabbing; } #grip::after { content: ""; position: absolute; inset: -12px 0 0; } /* a near miss counts */
+  #grip i { position: absolute; left: 50%; top: 11px; width: 64px; height: 6px; margin-left: -32px; border-radius: 3px; background: #8a7b6b; } #grip:is(:active, :hover) i { background: var(--go); }
+  #grip b { position: absolute; left: 0; right: 0; top: 24px; height: 36px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; visibility: hidden; }
+  #studio.free #box { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; transform: translateY(calc(100% - var(--shown))); transition: transform .28s ease; } #studio.free #modes { bottom: calc(var(--shown) + 14px); transition: bottom .28s ease, opacity .18s; }
+  #studio.pulling :is(#box, #modes) { transition: none; }
+  #studio.away:not(.pulling) #panel { visibility: hidden; transition: visibility 0s .28s; } #studio.away:not(.pulling) #grip b { visibility: visible; transition: visibility 0s .2s; } #studio.away #grip::after { bottom: -60px; }
 }
+#studio :is(.top, #modes) { transition: opacity .18s, visibility 0s; } #studio.bare :is(.top, #modes) { opacity: 0; visibility: hidden; transition: opacity .18s, visibility 0s .18s; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 16px; min-height: 44px; } .head h3 { font-size: 19px; } .head > div { flex: 1; min-width: 0; } .head small { display: block; color: var(--soft); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strip { display: flex; gap: 10px; overflow-x: auto; padding: 8px 16px 10px; scrollbar-width: none; overscroll-behavior-x: contain; } .strip::-webkit-scrollbar { display: none; }
 .look { flex: none; width: 132px; padding: 0; overflow: hidden; border-radius: 18px; font-size: 14px; background: var(--card); } .look svg, .look img { width: 132px; height: 91px; display: block; stroke: none; object-fit: cover; } .look span { display: block; padding: 6px 6px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .look.on { box-shadow: 0 0 0 3px var(--go); }

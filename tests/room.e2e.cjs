@@ -1,6 +1,6 @@
 // Room Ideas in a real browser, on a pretend phone: scan a room of known size, then design it, share it and bring it back.
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
-const { start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
+const { tool, start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
 
 (async () => {
   const { base, browser } = await start();
@@ -47,14 +47,14 @@ const { start, server, root, out, PHONE, fakePhone } = require('./phone.cjs');
     await chosen.click(); await wait(300); [room] = await rooms(); assert.equal(room.set[slot], id); await click('[data-do=undo]'); await wait(200); [room] = await rooms(); assert.notEqual(room.set[slot], id); await click('[data-do=closeSlot]');
     await click('[data-look="look.cocoon"]'); await wait(300); [room] = await rooms(); assert.equal(room.set.walls, 'cream', 'the walls are not repainted');
     await click('#panel [data-keep=walls]'); await click('[data-look="look.cocoon"]'); await wait(300); [room] = await rooms(); assert.notEqual(room.set.walls, 'cream'); await click('#panel [data-keep=walls]'); await wait(300); [room] = await rooms(); assert.equal(room.set.walls, 'cream', 'and come back');
-    await click('[data-do=surprise]'); await click('.top [data-do=day]'); await wait(1500); await shot('day'); await click('.top [data-do=day]'); await click('[data-do=rotate]');
+    await click('[data-do=surprise]'); await click('.top [data-do=day]'); await wait(1500); await shot('day'); await click('.top [data-do=day]'); await tool(page, '[data-do=rotate]');
     assert.equal(await page.locator('[data-do=ideas]').count(), 0, 'nothing of their own yet'); await click('[data-do=save]'); await page.waitForSelector('[data-offer]'); await click('[data-do=closeSheet]'); await click('[data-tab=layouts]'); await page.waitForSelector('#panel [data-layout=first]', { timeout: 60000 }); await shot('one-place'); assert.equal(await page.locator('[data-do=ideas]').count(), 0, 'all layouts are in one place'); await click('[data-tab=colors]');
-    // ---- looking around slides the panel away; the tab, or tapping a thing, brings it back ----
+    // ---- the handle puts the box away and brings it back; looking around and turning the phone leave everything as it is ----
     const pull = async () => { await page.mouse.move(150, 250); await page.mouse.down(); await page.mouse.move(190, 250, { steps: 4 }); await page.mouse.up(); await wait(600); }, tall = () => page.evaluate(() => document.querySelector('#view').clientHeight), low = await tall();
-    await pull(); assert.ok(await page.isHidden('#panel'), 'the panel is out of the way'); assert.equal(await tall(), 860); await shot('away');
-    await click('#bringBack'); await page.waitForSelector('#studio:not(.free)'); assert.ok(await page.isVisible('#panel') && await page.isHidden('#bringBack')); near(await tall(), low);
-    await pull(); await page.mouse.click(206, 560); await page.waitForSelector('[data-do=closeSlot]'); await page.waitForSelector('#studio:not(.free)'); await click('[data-do=closeSlot]');
-    await pull(); await page.setViewportSize({ width: 860, height: 412 }); await wait(400); assert.ok(await page.isVisible('#panel') && await page.isHidden('#bringBack'), 'on a wide screen the panel stays beside the room'); await page.setViewportSize({ width: 412, height: 860 }); await wait(400); near(await tall(), low);
+    await pull(); assert.ok(await page.isVisible('#panel')); near(await tall(), low); await click('#grip'); await page.waitForSelector('#panel', { state: 'hidden' }); assert.equal(await tall(), 860); await shot('away');
+    await click('#grip'); await page.waitForSelector('#studio:not(.free)'); assert.ok(await page.isVisible('#panel')); near(await tall(), low);
+    await pull(); await page.mouse.click(206, 330); await page.waitForSelector('[data-do=closeSlot]'); await page.waitForSelector('#studio:not(.free)'); await click('[data-do=closeSlot]');
+    await click('#grip'); await page.waitForSelector('#panel', { state: 'hidden' }); await page.setViewportSize({ width: 860, height: 412 }); await wait(400); assert.ok(await page.isVisible('#panel') && await page.isHidden('#grip'), 'on a wide screen the panel stays beside the room'); await page.setViewportSize({ width: 412, height: 860 }); await wait(400); near(await tall(), low);
     // ---- zooming all the way out steps out of the room; the thing in the middle can still be tapped ----
     await page.mouse.move(206, 250); await page.mouse.wheel(0, 3000); await wait(700); await shot('outside'); await pull(); await shot('outside-turned');
     let hit = false; for (const y of [380, 420, 460, 340]) { await page.mouse.click(206, y); await wait(300); if (hit = await page.isVisible('[data-do=closeSlot]')) break; } assert.ok(hit, 'a tap from outside finds something'); await page.waitForSelector('#studio:not(.free)'); await click('[data-do=closeSlot]'); await page.mouse.move(206, 250); await page.mouse.wheel(0, -630); await wait(300);

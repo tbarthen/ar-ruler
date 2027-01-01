@@ -1,5 +1,5 @@
 // Tap furniture in the room, measure the real one, and the room is fitted to it; then the other device catches up.
-const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
+const { tool, start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
 (async () => {
   const { base, browser } = await start(), errors = [];
   const device = async (phone) => {
@@ -9,7 +9,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
   };
   const open = async (p, url) => { await p.goto('about:blank'); await p.goto(url); await p.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); await p.waitForTimeout(900); };
   const items = (p) => p.evaluate(async () => (await (await import('/src/room/keep.js')).listRooms())[0].items), shot = (p, n) => p.screenshot({ path: path.join(out, `size-${n}.png`) });
-  const find = async (p, words, spots) => { for (const [x, y] of spots) { if (await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#looking'), [x, y])) continue; await p.mouse.click(x, y); await p.waitForTimeout(350); if (words.test(await p.locator('#panel').innerText())) return; } throw new Error(`${words} not found`); };
+  const find = async (p, words, spots) => { for (const [x, y] of spots) { if (await p.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id !== 'view', [x, y])) continue; await p.mouse.click(x, y); await p.waitForTimeout(350); if (words.test(await p.locator('#panel').innerText())) return; } throw new Error(`${words} not found`); };
   const grid = (x0, x1, y0, y1, s) => { const l = []; for (let y = y1; y >= y0; y -= s) for (let x = x0; x <= x1; x += s) l.push([x, y]); return l; };
   const phone = await device(true), pc = await device(false); await phone.goto(base);
   const link = await phone.evaluate(async () => {
@@ -30,7 +30,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
   await phone.waitForTimeout(2500); await shot(phone, 'bed-done'); assert.match(await phone.locator('#panel').innerText(), /Real size: 6/); await phone.click('[data-do=closeSlot]');
 
   // A dresser, from another place in the room; leaving the camera brings up its size to type.
-  let found; for (let n = 0; n < 3 && !found; n++) { await phone.click('[data-do=rotate]'); await phone.waitForTimeout(1200); await shot(phone, `turn-${n}`); found = await find(phone, /Tall dresser/, grid(30, 390, 210, 380, 60)).then(() => true, () => false); if (!found) await phone.locator('#panel [data-do=closeSlot]').click({ timeout: 500 }).catch(() => {}); }
+  let found; for (let n = 0; n < 3 && !found; n++) { await tool(phone, '[data-do=rotate]'); await phone.waitForTimeout(1200); await shot(phone, `turn-${n}`); found = await find(phone, /Tall dresser/, grid(30, 390, 210, 380, 60)).then(() => true, () => false); if (!found) await phone.locator('#panel [data-do=closeSlot]').click({ timeout: 500 }).catch(() => {}); }
   assert.ok(found, 'the dresser can be tapped'); await shot(phone, 'tall-panel'); await begin(); const x = await phone.locator('#scan [data-do=leave]').boundingBox(); assert.ok(x.y >= 56 && x.width >= 60); await phone.click('.step [data-do=ok]'); await shot(phone, 'scan'); await phone.mouse.click(x.x + x.width + 12, x.y + x.height + 10); await phone.waitForSelector('dialog [data-do=again]');
   await low(); await phone.click('[data-do=again]'); await phone.click('.step [data-do=ok]'); await phone.waitForFunction(() => /Now the tall/.test(document.querySelector('.step h2').textContent)); await phone.click('.step [data-do=ok]');
   await mark(0.6, 2.5, 0); await mark(1.82, 2.5, 0); await mark(1.82, 2.5, 1.4); await mark(1.82, 3.06, 0); await phone.click('[data-do=useSize]'); await phone.waitForTimeout(500);

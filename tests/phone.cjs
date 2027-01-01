@@ -47,4 +47,9 @@ const answer = async (p, save) => {
   await p.click(save ? '[data-do=pageSave]' : '[data-do=pageDrop]'); await p.waitForTimeout(300); if (!save) return;
   await p.waitForFunction(() => document.querySelector('#sheet[open] [data-offer]') || (!document.querySelector('#toast').hidden && /^Saved/.test(document.querySelector('#toast').innerText))); if (await p.locator('#sheet[open] [data-offer]').count()) await p.click('#sheet [data-do=closeSheet]'); await p.waitForTimeout(300);
 };
-module.exports = { answer, start, server, root, out, PHONE, TEAL, fakePhone };
+/** Taps one of the controls over the room. On a phone most are in the corner menu, which is opened for it and closed again. */
+const tool = async (p, s) => {
+  const open = () => p.evaluate(() => document.querySelector('#modes').classList.contains('open')); if (!await p.isVisible(s) && await p.isVisible('#corner') && !await open()) await p.click('#corner');
+  await p.click(s); if (await p.isVisible('#corner') && await open()) await p.click('#corner');
+};
+module.exports = { answer, tool, start, server, root, out, PHONE, TEAL, fakePhone };

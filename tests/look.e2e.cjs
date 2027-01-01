@@ -1,5 +1,5 @@
 // Measuring in photos of the room: the app finds where a drawn photo was taken, lays the tape, and the room takes the sizes.
-const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
+const { tool, start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
 /** In the page: a photo of a wall with a door (32), 28 inches of bare wall, a closet (50) and a dresser of 38 × 20 × 34. */
 async function draw() {
   const { camera, cornersOf, feetOf } = await import('/src/room/sight.js'), W = 1800, H = 1350, real = { size: { w: 140, d: 150, h: 96 }, openings: [] }, t = 2.6;
@@ -29,7 +29,7 @@ const errors = [];
     await p.goto('about:blank'); await p.goto(`${base}?own${link}`); await p.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); const before = await saved();
 
     // The app finds the door by itself; its width is typed once, and stays the person's own.
-    await p.click('#looking'); await p.waitForSelector('[data-a=pick]'); assert.equal(await p.locator('[data-a=take]').count(), name === 'phone' ? 1 : 0); await shot('choose'); await p.setInputFiles('#lookPick', { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no') }); await p.waitForFunction(() => /can’t be opened/.test(document.querySelector('.ip-oops').textContent));
+    await tool(p, '#looking'); await p.waitForSelector('[data-a=pick]'); assert.equal(await p.locator('[data-a=take]').count(), name === 'phone' ? 1 : 0); await shot('choose'); await p.setInputFiles('#lookPick', { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no') }); await p.waitForFunction(() => /can’t be opened/.test(document.querySelector('.ip-oops').textContent));
     await p.setInputFiles('#lookPick', file); await p.waitForSelector('.in-room[data-stage=door]'); await tap(photo.door); await p.waitForSelector('.in-room[data-stage=place]'); await shot('place'); assert.match(await p.textContent('.ip-head p'), /fit the door/);
     await p.fill('.ip-width input', '32.5'); await p.locator('.ip-width input').blur(); assert.match(await p.textContent('.ip-foot'), /You measured this width/); await p.fill('.ip-width input', '32'); await p.click('[data-a=fits]'); await p.waitForSelector('.in-room[data-stage=browse]'); assert.equal((await saved()).openings[0].taped, 32);
 
@@ -42,16 +42,16 @@ const errors = [];
 
     // The bare wall and the closet, by tapping them.
     await tap(photo.bare); await pick('bare wall'); await shot('bare'); near(await inches(), 28, 1.5, 'bare wall'); await p.click('[data-a=right]'); await tap(photo.closet); await pick('The closet'); near(await inches(), 50, 2, 'closet'); await p.click('[data-a=right]'); await p.click('[data-a=skip]'); now = await saved(); near(now.openings[1].width, 50, 2, 'closet in the room'); assert.equal(now.openings[1].taped, undefined, 'still an estimate');
-    await shot('all'); await p.click('[data-a=done]'); await p.waitForFunction(() => !document.querySelector('.in-room')); assert.match(await p.textContent('#toast'), /3 things measured/); await p.waitForTimeout(400); await p.click('#measuring'); assert.match(await p.getAttribute('#sizes', 'aria-label'), new RegExp(`Low dresser width ~${w}″`)); await p.click('#measuring');
+    await shot('all'); await p.click('[data-a=done]'); await p.waitForFunction(() => !document.querySelector('.in-room')); assert.match(await p.textContent('#toast'), /3 things measured/); await p.waitForTimeout(400); await tool(p, '#measuring'); assert.match(await p.getAttribute('#sizes', 'aria-label'), new RegExp(`Low dresser width ~${w}″`)); await tool(p, '#measuring');
 
     // The photo is there again, on this device only: not in a link. Undo brings the old sizes back.
-    await p.click('#looking'); await p.waitForSelector('.ip-saved img'); await p.click('.ip-saved button'); await p.waitForSelector('.in-room[data-stage=browse]'); await p.waitForTimeout(150); await shot('again'); await p.click('[data-a=back]'); await p.click('[data-a=back]'); await p.waitForFunction(() => !document.querySelector('.in-room'));
+    await tool(p, '#looking'); await p.waitForSelector('.ip-saved img'); await p.click('.ip-saved button'); await p.waitForSelector('.in-room[data-stage=browse]'); await p.waitForTimeout(150); await shot('again'); await p.click('[data-a=back]'); await p.click('[data-a=back]'); await p.waitForFunction(() => !document.querySelector('.in-room'));
     assert.ok(await p.evaluate(async () => { const k = await import('/src/room/keep.js'), [r] = await k.listRooms(); return (await k.getLooks(r)).length === 1 && !JSON.stringify(await k.fromLink(await k.toLink(r))).includes('corners'); }));
     await p.click('.top [data-do=undo]'); await p.waitForTimeout(200); now = await saved(); assert.deepEqual([now.openings[0].taped, now.openings[1].width, now.items.find((i) => i.kind === 'low').w], [undefined, before.openings[1].width, 34]);
 
     // With a key, Claude says what is where, and the app sizes it. A pretend Claude, which gets the photo and nothing else about the person.
     let asked = null; await p.route('https://api.anthropic.com/**', (q) => { asked = q.request().postDataJSON(); const [x0, y0, x1, y1] = photo.box.map((v) => Math.round(v * 1000)); return q.fulfill({ json: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ furniture: [{ kind: 'low', left: x0, top: y0, right: x1, bottom: y1 }] }) }] } }); });
-    await p.evaluate(() => { localStorage['room-ideas-claude-key'] = 'sk-ant-pretend-0000000000000000000000'; }); await p.click('#looking'); await p.click('.ip-saved button'); await p.waitForSelector('.in-room[data-stage=browse]'); await p.evaluate(() => {}); const find = p.locator('[data-a=find]');
+    await p.evaluate(() => { localStorage['room-ideas-claude-key'] = 'sk-ant-pretend-0000000000000000000000'; }); await tool(p, '#looking'); await p.click('.ip-saved button'); await p.waitForSelector('.in-room[data-stage=browse]'); await p.evaluate(() => {}); const find = p.locator('[data-a=find]');
     if (!await find.count()) { await p.click('[data-a=another]'); await p.setInputFiles('#lookPick', file); await p.waitForSelector('.in-room[data-stage=door]'); await tap(photo.door); await p.click('[data-a=fits]'); }
     await find.click(); await p.waitForSelector('[data-a=useAll]'); await shot('claude'); assert.equal(asked.messages[0].content[0].type, 'image'); await p.click('[data-a=useAll]'); now = await saved(); near(now.items.find((i) => i.kind === 'low').w, 38, 3, 'width by Claude’s box'); await p.click('[data-a=done]');
     await p.evaluate(async () => { const k = await import('/src/room/keep.js'), [r] = await k.listRooms(); await k.deleteRoom(r); window.left = await k.getLooks(r); }); assert.equal(await p.evaluate(() => left.length), 0, 'the photos go with the room'); await c.close();

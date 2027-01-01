@@ -9,9 +9,9 @@ import { pictures } from './wallart.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Studio {
-  /** `onTap({ slot, item })`; either may be missing. `onSettled()` when the light is done. While furniture can be moved (`arranging`) and a piece is dragged: `onMove(what it does)`, then `onMoved(how all stands, what it does)`. `onDrawn()` whenever the view or what stands in it changed. */
-  constructor(canvas, { onTap, onSettled, onProblem, onLook, onMove, onMoved, onDrawn }) {
-    this.canvas = canvas; this.on = { onTap, onSettled, onProblem, onLook, onMove, onMoved, onDrawn }; this.grab = null; this.movable = false; this.under = 0; this.free = 0; this.freed = 0;
+  /** `onTap({ slot, item })`; either may be missing. `onPress()` comes before it, for a tap anywhere on the room; if it gives true, that was all. `onSettled()` when the light is done. While furniture can be moved (`arranging`) and a piece is dragged: `onMove(what it does)`, then `onMoved(how all stands, what it does)`. `onDrawn()` whenever the view or what stands in it changed. */
+  constructor(canvas, { onTap, onPress, onSettled, onProblem, onLook, onMove, onMoved, onDrawn }) {
+    this.canvas = canvas; this.on = { onTap, onPress, onSettled, onProblem, onLook, onMove, onMoved, onDrawn }; this.grab = null; this.movable = false; this.under = 0; this.free = 0; this.freed = 0;
     this.yaw = 0; this.pitch = 0; this.zoom = 1; this.speed = 6; this.picked = 0; this.pick = -1; this.running = false;
     this.fingers = new Map(); this.open = new Set(); // the pieces whose drawers are out
     canvas.addEventListener('pointerdown', this.down); canvas.addEventListener('pointermove', this.move);
@@ -148,7 +148,7 @@ export class Studio {
   zoomBy(k) { this.zoom = clamp(this.zoom * k, FARTHEST, 4); this.dirty = true; }
 
   touch(x, y) {
-    if (!this.painter.rounds) return;
+    if (this.on.onPress?.() || !this.painter.rounds) return;
     const r = this.canvas.getBoundingClientRect(), { object } = this.painter.find(this.camera(), (x - r.x) / r.width, (y - r.y) / r.height);
     this.dirty = true;
     const slot = Object.keys(SLOTS).find((k) => SLOTS[k].object === object), item = this.room.items[object - ITEM];

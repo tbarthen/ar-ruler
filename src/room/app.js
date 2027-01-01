@@ -444,6 +444,7 @@ function useBare() {
 }
 // ---- measuring in photos of the room (look.js): what each new size does to it ----
 async function measurePhotos() {
+  setCorner(false);
   if (moving) setMoving(false); const more = untold(), r = room, before = JSON.stringify({ ...JSON.parse(snapshot()), size: r.size, openings: r.openings, casing: r.casing ?? null, taped: r.taped ?? null }), all = () => [...r.items, ...(r.aside ?? [])], sides = (i, z) => (i.hand ?? (i.real ? ['w', 'd', 'h', 'top'] : [])).filter((k) => !(k in z)); // what a person entered stays theirs
   const kept = (z) => Object.fromEntries(Object.entries(z).filter(([k]) => LIMITS[k]).map(([k, v]) => [k, Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v))])), saved = () => { r.edited = Date.now(); keep.saveRoom(r).catch(() => {}); };
   const holeAt = (o, at, width) => { const near = r.openings.filter((q) => q !== o && q.wall === o.wall), t = 2 * trimOf(r), lo = Math.max(0, ...near.filter((q) => q.at < o.at).map((q) => q.at + q.width + t)), hi = Math.min(wallLength(r, o.wall), ...near.filter((q) => q.at > o.at).map((q) => q.at - t)); o.width = Math.max(10, Math.min(width, hi - lo)); o.at = Math.max(lo, Math.min(at, hi - o.width)); };
@@ -519,7 +520,7 @@ async function open(r, fresh) {
     $('#cover').classList.remove('gone');
     try {
       import('./warm.js').then(({ warm }) => warm()).catch(() => {}); const { Studio } = await import('./studio.js');
-      const made = new Studio($('#view'), { onMove, onMoved, onTap, onSettled: keepPicture, onProblem: trouble, onLook: slideAway, onDrawn: drawSizes });
+      const made = new Studio($('#view'), { onMove, onMoved, onTap, onSettled: keepPicture, onProblem: trouble, onPress, onLook: () => setCorner(false), onDrawn: drawSizes });
       await made.start((p) => { $('#cover b').style.width = `${Math.round(p * 100)}%`; });
       studio = made;
     } catch (e) { console.error(e); return trouble(e); }
@@ -705,25 +706,66 @@ function drawPanel() {
   fillMine(p);
   for (const strip of p.querySelectorAll('.strip')) if (left[strip.dataset.of]) [strip.scrollLeft, strip.scrollTop] = left[strip.dataset.of]; else { const on = $('.on', strip); if (on) { strip.scrollLeft = on.offsetLeft + on.offsetWidth <= strip.clientWidth ? 0 : on.offsetLeft - 80; strip.scrollTop = on.offsetTop - strip.offsetTop - 60; } }
 }
-// ---- looking around slides the panel out of the way ----
+// ---- on a phone the panel is in a box at the bottom, which is pulled down and up by its handle. Nothing else raises or lowers it, but for turning on something that is about the room itself. ----
+// Up, a tap on the room changes what was tapped. Down, it hides or shows everything that lies over the room.
 const beside = matchMedia('(orientation: landscape) and (min-width: 640px)'); // there the panel is not over the room
-let settling;
-function slideAway() {
-  const s = $('#studio'), p = $('#panel'); if (beside.matches || s.classList.contains('away')) return;
-  clearTimeout(settling); const under = p.offsetHeight - 20;
-  $('#bringBack span').textContent = !slot ? 'Ideas' : slot === 'hang' ? 'For this wall' : slot === 'own' ? ownName(ownNow()) : picked && ['piece', 'wood'].includes(slot) ? ITEMS[picked.kind].name : SLOTS[slot].name;
-  s.classList.add('free'); studio.slide(under, 1, studio.under ? studio.free : 0); p.offsetHeight; // laid out before it moves
-  s.classList.add('away');
+const stage = $('#studio'), box = $('#box'), grip = $('#grip'), isDown = () => stage.classList.contains('away');
+let settling, pulled = false; // pulled: the handle was just dragged, so what follows is no tap on it
+const PEEK = () => parseFloat(getComputedStyle(grip).getPropertyValue('--peek')) + (parseFloat(getComputedStyle(box).paddingBottom) || 0); // how much of it stays on the screen
+const shownAt = (px) => stage.style.setProperty('--shown', `${px}px`);
+/** Lays the box over the room, which then reaches down to the edge of the screen. Gives its height. */
+function float() {
+  clearTimeout(settling); const tall = box.offsetHeight;
+  if (!stage.classList.contains('free')) { shownAt(tall); stage.classList.add('free'); studio?.slide(tall - 20, 0, 0); box.offsetHeight; } // laid out before it moves
+  return tall;
 }
-function bringBack() {
-  const s = $('#studio'); if (!s.classList.contains('away')) return;
-  s.classList.remove('away'); studio.slide($('#panel').offsetHeight - 20, 0, studio.free);
-  clearTimeout(settling); settling = setTimeout(settle, 420);
+function lower() {
+  if (beside.matches || isDown()) return;
+  const tall = float(), name = !slot ? 'Ideas' : slot === 'hang' ? 'For this wall' : slot === 'own' ? ownName(ownNow()) : picked && ['piece', 'wood'].includes(slot) ? ITEMS[picked.kind].name : SLOTS[slot].name;
+  $('span', grip).textContent = name; grip.setAttribute('aria-label', `Show the box: ${name}`); grip.setAttribute('aria-expanded', false);
+  stage.classList.add('away'); shownAt(PEEK()); studio?.slide(tall - 20, 1, studio.free);
 }
-/** The panel in its own place, with the room above it. */
-function settle() { clearTimeout(settling); $('#studio').classList.remove('free', 'away'); studio?.slide(0, 0, 0); }
+function raise() {
+  if (!stage.classList.contains('free')) return; const tall = float();
+  isUp(); shownAt(tall); studio?.slide(tall - 20, 0, studio.free); settling = setTimeout(settle, 420);
+}
+function isUp() { stage.classList.remove('away'); setClear(false); grip.setAttribute('aria-label', 'Hide the box'); grip.setAttribute('aria-expanded', true); }
+/** The box in its own place, with the room above it. */
+function settle() { clearTimeout(settling); isUp(); stage.classList.remove('free', 'pulling'); studio?.slide(0, 0, 0); }
 beside.addEventListener('change', settle);
-{ let y = null; const b = $('#bringBack'); b.addEventListener('pointerdown', (e) => { y = e.clientY; b.setPointerCapture(e.pointerId); }); b.addEventListener('pointermove', (e) => { if (y !== null && y - e.clientY > 14) { y = null; bringBack(); } }); b.addEventListener('pointerup', () => { y = null; }); }
+/** Lowered by hand. */
+function putAway() {
+  lower(); let n = 3; try { n = +localStorage.roomClear || 0; if (n < 3) localStorage.roomClear = n + 1; } catch { /* private window */ } // told until it was done once, and three times at most
+  if (n < 3 && !moving) tip('Tap the room to hide the controls', 5000);
+}
+{
+  let from = null; // where the finger came down: { y, shown, tall, peek, last }
+  grip.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.button) return; pulled = false; const peek = PEEK(), tall = box.offsetHeight; from = { y: e.clientY, peek, tall, shown: isDown() ? peek : tall, down: isDown(), last: [[e.clientY, e.timeStamp]] }; grip.setPointerCapture(e.pointerId); });
+  grip.addEventListener('pointermove', (e) => {
+    if (!from || !e.isPrimary) return; if (!pulled) { if (Math.abs(e.clientY - from.y) < 7) return; pulled = true; float(); stage.classList.add('pulling'); }
+    from.last = [...from.last, [e.clientY, e.timeStamp]].slice(-4); const shown = Math.max(from.peek, Math.min(from.tall, from.shown + from.y - e.clientY)), f = (from.tall - shown) / Math.max(1, from.tall - from.peek);
+    shownAt(shown); studio?.slide(from.tall - 20, f, f); from.part = f;
+  });
+  const end = (e) => {
+    if (!from || !e.isPrimary) return; const f = from, [y, t] = f.last[0], speed = (e.clientY - y) / Math.max(1, e.timeStamp - t); from = null; if (!pulled) return; setTimeout(() => { pulled = false; }, 350);
+    stage.classList.remove('pulling'); const down = e.type === 'pointercancel' ? f.down : Math.abs(speed) > 0.35 ? speed > 0 : f.part > (f.down ? 0.75 : 0.25); // a flick, or a good part of the way
+    if (!down) raise(); else if (f.down) { shownAt(f.peek); studio?.slide(f.tall - 20, 1, studio.free); } else putAway();
+  };
+  for (const e of ['pointerup', 'pointercancel']) grip.addEventListener(e, end);
+  stage.addEventListener('transitionend', (e) => { if (studio && (e.target === box || e.target.id === 'modes')) studio.dirty = true; }); // the measurements keep clear of where these are now
+}
+/** What lies over the room, gone or there again. The handle and the measurements stay. */
+function setClear(on) { stage.classList.toggle('bare', on); if (on) { setCorner(false); $('#tip').hidden = true; } if (studio) studio.dirty = true; }
+/** The corner menu, on phones. What is turned on shows beside it while it is closed. */
+function setCorner(open) { $('#modes').classList.toggle('open', open); const b = $('#corner'); b.setAttribute('aria-expanded', open); $('span', b).textContent = open ? 'Close' : 'Tools'; $('use', b).setAttribute('href', open ? '#i-close' : '#i-tools'); if (studio) studio.dirty = true; }
+const cornerOpen = () => $('#modes').classList.contains('open');
+/** A tap on the room itself, before anything is made of it. True if that was all it was for. */
+function onPress() {
+  if (cornerOpen() && $('#corner').offsetWidth) { setCorner(false); return true; }
+  if (!isDown()) return false;
+  if (moving) { tip('Drag a piece to move it', 3000); return true; }
+  setClear(!stage.classList.contains('bare')); try { localStorage.roomClear = 3; } catch { /* private window */ } return true;
+}
 
 let picked = null;
 function onTap(tapped) {
@@ -741,7 +783,7 @@ function pageFor({ slot: s, item, at }) {
 function openPage(tapped) {
   $('#tip').hidden = true; picked = tapped.item ?? null; spot = tapped.at ?? null; coloring = false;
   const [s, o] = pageFor(tapped); slot = s; if (o) covering = o;
-  drawPanel(); bringBack();
+  drawPanel(); raise();
 }
 // ---- one window, or one door nobody uses, with a covering of its own ----
 let covering = null; // the opening whose covering the panel is about
@@ -835,8 +877,8 @@ images.changed = () => { if (here === 'studio' && studio?.room) show(); };
 let said = '', moving = false;
 function setMoving(on) { moving = on; if (on && ajar().size) { ajar().clear(); show(); drawPanel(); tellSizes(); } if (studio) studio.arranging = on; $('#moving').setAttribute('aria-pressed', on); }
 function moveFurniture() {
-  setMoving(!moving); if (!moving) { $('#tip').hidden = true; return; }
-  slideAway(); tip('Drag a piece to move it. At the edge of the screen, the room turns', 7000);
+  setMoving(!moving); setCorner(false); if (!moving) { $('#tip').hidden = true; return; }
+  lower(); tip('Drag a piece to move it. At the edge of the screen, the room turns', 7000);
 }
 /** What a move would do, while it goes on; null once it is over. */
 function onMove(v) {
@@ -852,7 +894,7 @@ function onMoved(next, v) {
 
 // ---- measurements over the room, for as long as their button is lit ----
 let measuring = false, sizes = null; const over = () => (sizes ??= new Sizes($('#sizes')));
-const covers = () => [...document.querySelectorAll('.top button:not([hidden]), #madeUp:not([hidden]), #modes > :not([hidden]), #studio .zoom button, #tip:not([hidden]), #bringBack, #studio:not(.away) #panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+const covers = () => [...document.querySelectorAll('.top button:not([hidden]), #madeUp:not([hidden]), #modes > :not([hidden]), #modes.open, #studio .zoom button, #tip:not([hidden]), #box, #panel')].filter((e) => !stage.classList.contains('bare') || e === box).map((e) => e.getBoundingClientRect()).filter((r) => r.width);
 const covered = () => { const c = studio.canvas.getBoundingClientRect(); return covers().map((r) => ({ x0: r.left - c.left, x1: r.right - c.left, y0: r.top - c.top, y1: r.bottom - c.top })); };
 /** Draws them anew, whenever the view or the room did. */
 function drawSizes() {
@@ -862,9 +904,9 @@ function drawSizes() {
 /** The same in words, for who can't see them. */
 function tellSizes() { const all = sizesOf(room, ajar()); $('#sizes').setAttribute('aria-label', all.map((s) => `${s.name} ${s.text}`).join(', ')); return all; }
 function measurements() {
-  measuring = !measuring; $('#measuring').setAttribute('aria-pressed', measuring); $('#sizes').hidden = !measuring; if (!measuring) { sizes?.clear(); $('#tip').hidden = true; return; }
+  measuring = !measuring; $('#measuring').setAttribute('aria-pressed', measuring); setCorner(false); $('#sizes').hidden = !measuring; if (!measuring) { sizes?.clear(); $('#tip').hidden = true; return; }
   const all = tellSizes();
-  slideAway(); const back = [...new Set(hidden(room).map((o) => (o.kind === 'blocked' ? 'door' : o.kind)))]; // the one thing on the screen that explains itself least
+  lower(); const back = [...new Set(hidden(room).map((o) => (o.kind === 'blocked' ? 'door' : o.kind)))]; // the one thing on the screen that explains itself least
   tip(`${all.some((s) => !s.sure) ? '~ is an estimate. ' : ''}${back.length ? `Dashed lines show the ${back.join(' and ')} behind ${back.length > 1 ? 'their coverings' : 'its covering'}` : 'Turn or zoom in to see more'}`, 7000); drawSizes();
 }
 
@@ -1311,7 +1353,7 @@ const zoom = (k) => (here === 'plan' ? plan.zoomBy(k) : studio?.glide(k));
 addEventListener('keydown', (e) => {
   if ($('#sheet').open || /INPUT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || !['studio', 'plan'].includes(here)) return;
   const look = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.09], ArrowDown: [0, -0.09] }[e.key];
-  if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (look && here === 'studio' && studio) studio.turnBy(look[0] / studio.zoom, look[1] / studio.zoom); else if (e.key === 'Escape' && here === 'studio' && (slot || moving || measuring)) { if (slot) actions.closeSlot(); else if (moving) moveFurniture(); else measurements(); } else if (e.key === 'Delete' && here === 'plan' && plan.picked) actions.remove(); else return;
+  if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (look && here === 'studio' && studio) studio.turnBy(look[0] / studio.zoom, look[1] / studio.zoom); else if (e.key === 'Escape' && here === 'studio' && cornerOpen()) setCorner(false); else if (e.key === 'Escape' && here === 'studio' && (slot || moving || measuring)) { if (slot) actions.closeSlot(); else if (moving) moveFurniture(); else measurements(); } else if (e.key === 'Delete' && here === 'plan' && plan.picked) actions.remove(); else return;
   e.preventDefault();
 });
 
@@ -1321,7 +1363,7 @@ const actions = {
   sample: async () => open(await sampleRoom(), true),
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave, undo: () => { pinning = null; const p = past.pop(); if (trial && past.length < trial.past.length) trial = null; if (p) { const { back, ...was } = JSON.parse(p); if (back && !room.saved.some((i) => i.id === back.id)) room.saved.unshift(back); Object.assign(room, was); changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); },
-  moveFurniture, measurements, measurePhotos, drawers, shut: () => change(() => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') keepShut(o, on); }), recolor: () => { coloring = true; drawPanel(); }, kinds: () => { coloring = false; drawPanel(); }, rotate: () => studio.rotate(), rotateLeft: () => studio.rotate(-1), bringBack, share: shareSheet, closeSlot: () => leavePage(() => { trial = null; slot = null; drawPanel(); }), pageSave: () => answerPage('save'), pageDrop: () => answerPage('drop'), closeSheet,
+  moveFurniture, measurements, measurePhotos, drawers, shut: () => change(() => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') keepShut(o, on); }), recolor: () => { coloring = true; drawPanel(); }, kinds: () => { coloring = false; drawPanel(); }, rotate: () => studio.rotate(), rotateLeft: () => studio.rotate(-1), corner: () => setCorner(!cornerOpen()), grip: () => { if (pulled) pulled = false; else if (isDown()) raise(); else putAway(); }, share: shareSheet, closeSlot: () => leavePage(() => { trial = null; slot = null; drawPanel(); }), pageSave: () => answerPage('save'), pageDrop: () => answerPage('drop'), closeSheet,
   surprise: surpriseMe,
   move: moveThings, ideas, save: () => saveIdea(), saveNew, layoutNamed, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend, askHere, answer: answerSheet, keySheet: () => keySheet(), newKey: () => { keySheet(' '); $('#sheet .oops').remove(); }, saveKey, removeKey: () => { claude.removeKey(); drawPanel(); closeSheet(); toast('Key removed from this browser'); },
   pin: pinSheet, unpin: () => change(() => { room.pins = []; }), restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) { if (ways?.list) ways.kept[room.layout] = held(); change(() => { putOn({ ...structuredClone(room.base), dropped: [], on: null }, 'start'); loosen(); }); } },

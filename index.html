@@ -57,6 +57,7 @@
 <svg hidden><defs>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
@@ -111,13 +112,15 @@
   </nav>
   <p id="tip" hidden></p>
   <canvas id="sizes" role="img" hidden></canvas>
-  <div id="modes"><div id="turns" role="group" aria-label="Rotate"><button data-do="rotateLeft" aria-label="Rotate left"><svg aria-hidden="true"><use href="#i-turn-left"/></svg></button><span aria-hidden="true">Rotate</span><button data-do="rotate" aria-label="Rotate right"><svg aria-hidden="true"><use href="#i-turn"/></svg></button></div>
+  <div id="modes"><div id="turns" class="pair" role="group" aria-label="Rotate"><button data-do="rotateLeft" aria-label="Rotate left"><svg aria-hidden="true"><use href="#i-turn-left"/></svg></button><span aria-hidden="true">Rotate</span><button data-do="rotate" aria-label="Rotate right"><svg aria-hidden="true"><use href="#i-turn"/></svg></button></div>
+  <div id="nearer" class="pair" role="group" aria-label="Zoom"><button data-do="farther" aria-label="Zoom out"><svg aria-hidden="true"><use href="#i-minus"/></svg></button><span aria-hidden="true">Zoom</span><button data-do="closer" aria-label="Zoom in"><svg aria-hidden="true"><use href="#i-plus"/></svg></button></div>
   <button id="measuring" data-do="measurements" aria-pressed="false"><svg aria-hidden="true"><use href="#i-ruler"/></svg>Measurements</button>
   <button id="looking" data-do="measurePhotos" aria-label="Measure from photos" title="Measure from photos" hidden><svg aria-hidden="true"><use href="#i-photo"/></svg>From photos</button>
-  <button id="moving" data-do="moveFurniture" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#i-armchair"/></svg>Move furniture</button></div>
+  <button id="moving" data-do="moveFurniture" aria-pressed="false" hidden><svg aria-hidden="true"><use href="#i-armchair"/></svg>Move furniture</button>
+  <button id="corner" data-do="corner" aria-expanded="false" aria-controls="modes"><svg aria-hidden="true"><use href="#i-tools"/></svg><span>Tools</span></button></div>
   <div class="zoom"><button class="round" data-do="closer" aria-label="Zoom in"><svg><use href="#i-plus"/></svg></button><button class="round" data-do="farther" aria-label="Zoom out"><svg><use href="#i-minus"/></svg></button></div></div>
-  <div id="panel"></div>
-  <button id="bringBack" data-do="bringBack"><svg aria-hidden="true"><use href="#i-up"/></svg><span></span></button>
+  <div id="box"><button id="grip" data-do="grip" aria-expanded="true" aria-controls="panel" aria-label="Hide the box"><i></i><b><svg aria-hidden="true"><use href="#i-up"/></svg><span></span></b></button>
+  <div id="panel"></div></div>
 </main>
 
 <main id="plan" class="screen" hidden>

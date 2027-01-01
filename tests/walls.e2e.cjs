@@ -1,5 +1,5 @@
 // A dresser between a closet and a door: the app says the wall there is a guess, takes the real size, and the room follows.
-const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
+const { tool, start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
 (async () => {
   const { base, browser } = await start(), errors = [];
   for (const [name, options] of [['phone', { viewport: { width: 412, height: 860 }, userAgent: PHONE, hasTouch: true }], ['pc', { viewport: { width: 1200, height: 760 } }]]) {
@@ -14,7 +14,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
     await p.goto('about:blank'); await p.goto(`${base}?own${link}`); await p.waitForSelector('#cover.gone', { state: 'attached', timeout: 60000 }); await p.waitForFunction(() => view.painter.settled);
     const room = async () => { await p.waitForTimeout(300); return (await p.evaluate(async () => (await import('/src/room/keep.js')).listRooms()))[0]; };
     const spot = () => p.evaluate(() => { const c = view.canvas, r = c.getBoundingClientRect(); for (let y = 0.9; y > 0.1; y -= 0.03) for (let x = 0.05; x < 1; x += 0.03) if (document.elementFromPoint(r.x + x * r.width, r.y + y * r.height) === c && view.pieceOf(view.painter.find(view.camera(), x, y)) === 0) return [r.x + x * r.width, r.y + y * r.height]; });
-    let at; for (let n = 0; n < 4 && !(at = await spot()); n++) { await p.click('[data-do=rotate]'); await p.waitForFunction(() => !view.turning); }
+    let at; for (let n = 0; n < 4 && !(at = await spot()); n++) { await tool(p, '[data-do=rotate]'); await p.waitForFunction(() => !view.turning); }
     assert.ok(at, 'the dresser shows'); await shot('before'); await p.mouse.click(...at); await p.waitForSelector('[data-do=bare]'); await p.waitForTimeout(900); await shot('panel'); assert.match(await p.textContent('[data-do=bare]'), /guess: ~34¾″/);
     // Only the trim is known: the wall gets narrower with it, and is still called a guess.
     await p.click('[data-do=bare]'); for (let i = 0; i < 2; i++) await p.click('[data-more="bare.trim"]'); assert.match(await p.textContent('[data-do=useBare]'), /trim width/); await shot('trim'); await p.click('[data-do=useBare]');
