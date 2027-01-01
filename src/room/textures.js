@@ -11,19 +11,12 @@ export const LAYER = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 // how light, tilt to the right, tilt upwards, and how much of the second colour or how tall the pile. Colours are the material's own.
 const SCANS = ['linen', 'burlap', 'velvet', 'teddy', 'plaster', 'pile', 'wood', 'boards', 'planks'];
 export const SCAN = 1024, SCANNED = Object.fromEntries(SCANS.map((n, i) => [n, i]));
-/** Fetches them all; `put(number, dots)` gets each one. One that can't be had is left plain, and the room still shows. */
-export async function scans(put) {
-  let turn = Promise.resolve(); // fetched together, unpacked one by one: that takes less memory
-  await Promise.all(SCANS.map(async (name, k) => {
-    const all = new Uint8Array(SCAN * SCAN * 4).fill(128); for (let i = 3; i < all.length; i += 4) all[i] = 255;
-    try {
-      const response = await fetch(new URL(`../../assets/${name}.webp`, import.meta.url)); if (!response.ok) throw new Error(`${name}: ${response.status}`);
-      const file = await response.blob(), before = turn; let done; turn = new Promise((r) => { done = r; }); await before;
-      try { const picture = await createImageBitmap(file, { colorSpaceConversion: 'none' }), c = new OffscreenCanvas(SCAN, SCAN * 4).getContext('2d', { willReadFrequently: true }); c.drawImage(picture, 0, 0); picture.close();
-      for (let part = 0; part < 4; part++) { const d = c.getImageData(0, part * SCAN, SCAN, SCAN).data; for (let i = 0; i < d.length; i += 4) all[i + part] = d[i]; } } finally { done(); }
-    } catch (error) { console.warn(error); }
-    put(k, all);
-  }));
+/** Turns one scanned picture file into dots, one grey picture per channel. */
+export async function unpack(file) {
+  const all = new Uint8Array(SCAN * SCAN * 4), picture = await createImageBitmap(file, { colorSpaceConversion: 'none' }), c = new OffscreenCanvas(SCAN, SCAN * 4).getContext('2d', { willReadFrequently: true });
+  c.drawImage(picture, 0, 0); picture.close();
+  for (let part = 0; part < 4; part++) { const d = c.getImageData(0, part * SCAN, SCAN, SCAN).data; for (let i = 0; i < d.length; i += 4) all[i + part] = d[i]; }
+  return all;
 }
 
 /** Smooth noise that repeats after `px`×`py` cells. */
@@ -41,6 +34,17 @@ function layered(px, py, seed, octaves) {
   return (u, v) => n.reduce((s, f, k) => s + f(u * (px << k), v * (py << k)) / 2 ** k, 0) / total;
 }
 
+let cloth = null; // how light and how high the linen is at every dot: six patterns are woven on it
+function weaveLinen() {
+  const a = layered(4, 170, 41, 1), b = layered(170, 4, 43, 1), slub = layered(3, 60, 45, 3), slab = layered(60, 3, 47, 3), N = 128;
+  const dot = (u, v) => {
+    const over = (Math.floor(u * N) + Math.floor(v * N)) % 2, x = Math.sin(Math.PI * ((u * N) % 1)), y = Math.sin(Math.PI * ((v * N) % 1)), h = over ? y : x;
+    return [112 + h * 20 + (a(u, v) + b(u, v) - 1) * 24 + (slub(u, v) + slab(u, v) - 1) * 18, 90 + h * 110];
+  };
+  const all = new Float64Array(SIZE * SIZE * 2);
+  for (let j = 0, o = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++, o += 2) { const q = dot((i + 0.5) / SIZE, (j + 0.5) / SIZE); all[o] = q[0]; all[o + 1] = q[1]; }
+  return all;
+}
 const MAKE = {
   plain: () => [128, 0, 128, 0],
   plaster() {
@@ -59,13 +63,7 @@ const MAKE = {
     const w = layered(2, 40, 31, 5), p = layered(6, 220, 33, 2), wave = layered(2, 4, 35, 3);
     return (u, v) => { const g = w(u, v + (wave(u, v) - 0.5) * 0.12); return [128 + (g - 0.5) * 105 + (p(u, v) - 0.5) * 30, g * 200, 128 + (p(u, v) - 0.5) * 18, 0]; };
   },
-  linen() {
-    const a = layered(4, 170, 41, 1), b = layered(170, 4, 43, 1), slub = layered(3, 60, 45, 3), slab = layered(60, 3, 47, 3), N = 128;
-    return (u, v) => {
-      const over = (Math.floor(u * N) + Math.floor(v * N)) % 2, x = Math.sin(Math.PI * ((u * N) % 1)), y = Math.sin(Math.PI * ((v * N) % 1)), h = over ? y : x;
-      return [112 + h * 20 + (a(u, v) + b(u, v) - 1) * 24 + (slub(u, v) + slab(u, v) - 1) * 18, 0, 90 + h * 110, 0];
-    };
-  },
+  linen: () => { cloth ??= weaveLinen(); return (u, v) => { const o = (Math.floor(v * SIZE) * SIZE + Math.floor(u * SIZE)) * 2; return [cloth[o], 0, cloth[o + 1], 0]; }; },
   velvet() { const b = layered(6, 6, 51, 4), f = layered(256, 256, 53, 1); return (u, v) => [128 + (b(u, v) - 0.5) * 44 + (f(u, v) - 0.5) * 16, 0, 128 + (f(u, v) - 0.5) * 40, 0]; },
   pile() { const f = layered(120, 120, 61, 2), b = layered(7, 7, 63, 4); return (u, v) => { const h = f(u, v); return [112 + (h - 0.5) * 62 + (b(u, v) - 0.5) * 40 + 12, 0, h * 255, 0]; }; },
   boucle() { const f = layered(44, 44, 71, 3), g = layered(90, 90, 73, 1); return (u, v) => { const h = Math.abs(f(u, v) - 0.5) * 2; return [146 - h * 60 + (g(u, v) - 0.5) * 24, 0, 235 - h * 200, 0]; }; },
@@ -112,29 +110,21 @@ function sprig(c, l, leafInk, flowerInk) {
   for (let k = 0; k < 5; k++) { c.beginPath(); c.arc(l * 0.78 + Math.cos(k * 1.257) * l * 0.13, Math.sin(k * 1.257) * l * 0.13, l * 0.12, 0, 7); c.fill(); }
 }
 
-let ready = null;
-/** All repeating patterns, one after another. Made once. */
-export async function patterns(progress = () => {}) {
-  if (ready) return ready;
-  const all = new Uint8Array(SIZE * SIZE * 4 * NAMES.length);
-  for (let k = 0; k < NAMES.length; k++) {
-    const name = NAMES[k];
-    let make;
-    if (name === 'sprigs') {
-      const canvas = new OffscreenCanvas(SIZE, SIZE), c = canvas.getContext('2d', { willReadFrequently: true });
-      drawSprigs(c);
-      const d = c.getImageData(0, 0, SIZE, SIZE).data, l = MAKE.linen();
-      make = (u, v) => { const i = (Math.floor(v * SIZE) * SIZE + Math.floor(u * SIZE)) * 4, w = l(u, v); return [w[0], d[i + 1], w[2], d[i]]; };
-    } else make = MAKE[name]();
-    const fixed = typeof make === 'function' ? null : make;
-    for (let j = 0, o = k * SIZE * SIZE * 4; j < SIZE; j++) for (let i = 0; i < SIZE; i++, o += 4) {
-      const q = fixed ?? make((i + 0.5) / SIZE, (j + 0.5) / SIZE);
-      for (let c = 0; c < 4; c++) all[o + c] = Math.max(0, Math.min(255, q[c]));
-    }
-    progress((k + 1) / NAMES.length);
-    await new Promise((r) => setTimeout(r));
+/** One repeating pattern. */
+export function pattern(name) {
+  const all = new Uint8Array(SIZE * SIZE * 4); let make;
+  if (name === 'sprigs') {
+    const canvas = new OffscreenCanvas(SIZE, SIZE), c = canvas.getContext('2d', { willReadFrequently: true });
+    drawSprigs(c);
+    const d = c.getImageData(0, 0, SIZE, SIZE).data, l = MAKE.linen();
+    make = (u, v) => { const i = (Math.floor(v * SIZE) * SIZE + Math.floor(u * SIZE)) * 4, w = l(u, v); return [w[0], d[i + 1], w[2], d[i]]; };
+  } else make = MAKE[name]();
+  const fixed = typeof make === 'function' ? null : make;
+  for (let j = 0, o = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++, o += 4) {
+    const q = fixed ?? make((i + 0.5) / SIZE, (j + 0.5) / SIZE);
+    for (let c = 0; c < 4; c++) all[o + c] = Math.max(0, Math.min(255, q[c]));
   }
-  return (ready = all);
+  return all;
 }
 
 // ---- wallpaper: one at a time, 1024 dots for 48 inches, same meaning of the colours as above ----

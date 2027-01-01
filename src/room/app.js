@@ -66,6 +66,11 @@ function drawLayouts() {
 }
 /** From the list into the room. */
 function enter() { if (here !== 'layouts') return; settle(); slot = null; tab = 'layouts'; go('studio'); }
+/** The buttons that start a room. */
+function drawStart(has = !!$('#rooms').children.length) {
+  const begin = scannable ? '<button class="NEW" data-do="scan">Scan my room</button><button class="outline" data-do="type">Type the size instead</button>' : '<button class="NEW" data-do="type">Start with my room</button>';
+  $('#start').innerHTML = has ? begin.replace('NEW', 'outline').replace('Scan my room', 'Scan another room').replace('Start with my room', 'Add another room') : `<img class="hero" src="assets/hero.jpg" alt="A cozy bedroom made with this app">${begin.replace('NEW', 'primary')}<button class="outline" data-do="loadRooms">Load my saved rooms</button><button class="plain" data-do="sample">Look around a sample room</button>`;
+}
 async function home() {
   if (here === 'studio') await keepPicture();
   draft = null; slot = null; go('home', true);
@@ -77,8 +82,7 @@ async function home() {
   $('#rooms').innerHTML = html.join(''); const pair = rooms.find((r) => rooms.some((q) => q !== r && sameName(q, r)));
   $('#twins').innerHTML = pair ? `<button class="pill tap" data-compare="${esc(pair.id)}">${icon('eye')}<span>${rooms.filter((q) => sameName(q, pair)).length} rooms are called ${esc(pair.name)}<small>See how they differ</small></span></button>` : '';
   drawCloud(); if (!coming) syncNow();
-  const begin = scannable ? '<button class="NEW" data-do="scan">Scan my room</button><button class="outline" data-do="type">Type the size instead</button>' : '<button class="NEW" data-do="type">Start with my room</button>';
-  $('#start').innerHTML = rooms.length ? begin.replace('NEW', 'outline').replace('Scan my room', 'Scan another room').replace('Start with my room', 'Add another room') : `<img class="hero" src="assets/hero.jpg" alt="A cozy bedroom made with this app">${begin.replace('NEW', 'primary')}<button class="outline" data-do="loadRooms">Load my saved rooms</button><button class="plain" data-do="sample">Look around a sample room</button>`;
+  drawStart(rooms.length);
   $('#keep').hidden = !rooms.length;
 }
 
@@ -514,7 +518,7 @@ async function open(r, fresh) {
   if (!studio) {
     $('#cover').classList.remove('gone');
     try {
-      const { Studio } = await import('./studio.js');
+      import('./warm.js').then(({ warm }) => warm()).catch(() => {}); const { Studio } = await import('./studio.js');
       const made = new Studio($('#view'), { onMove, onMoved, onTap, onSettled: keepPicture, onProblem: trouble, onLook: slideAway, onDrawn: drawSizes });
       await made.start((p) => { $('#cover b').style.width = `${Math.round(p * 100)}%`; });
       studio = made;
@@ -1375,7 +1379,12 @@ document.addEventListener('input', (e) => { if (e.target.id === 'roomName') draf
 document.addEventListener('visibilitychange', () => { if (document.hidden && here === 'studio' && room) keepPicture(); if (!document.hidden && here === 'home' && !$('#sheet').open) syncNow(); });
 
 history.replaceState({ screen: 'home' }, '');
-scannable = await canScan(); const back = await drive.comeBack();
+{ // Some phones take long to say whether the camera can measure. The last answer does meanwhile, and the buttons follow if it has changed.
+  let known = null; try { known = localStorage.getItem('room-ideas-scan'); } catch { /* private window */ }
+  const asked = canScan().then((can) => { const other = scannable !== can; scannable = can; try { localStorage.setItem('room-ideas-scan', can ? '1' : ''); } catch { /* private window */ } return other; });
+  if (known === null) await asked; else { scannable = !!known; asked.then((other) => { if (other && here === 'home' && $('#start').children.length) drawStart(); }); }
+}
+const back = await drive.comeBack();
 waiting = await inbox().catch(() => null); if (/[?&]shared\b/.test(location.search)) history.replaceState({ screen: 'home' }, '', location.pathname);
 if (await keep.knownFolder().catch(() => null) && keep.noteFolder((await spaces().catch(() => [])).map((r) => r.id)) && localStorage.getItem('room-ideas-main') === null) setMain({ kind: 'here' }); // a folder from before rooms knew where they are saved, and before there was a main place
 if (!await openLink()) {
@@ -1384,5 +1393,10 @@ if (!await openLink()) {
 }
 if (back === 'refused' || back === 'setup') toast('Google Drive wasn’t connected', 5000); else if (back) await signedIn(back).catch((e) => toast(e.message, 6000));
 document.documentElement.dataset.ready = '1';
+// While the list of rooms is looked at, all that a room needs is made ready in the background.
+const early = () => { if (navigator.deviceMemory < 4) return; import('./warm.js').then(({ warm }) => warm()).then(keepFiles).catch(() => {}); if (!studio) import('./studio.js').catch(() => {}); };
+if (here === 'home') { const soonest = () => (window.requestIdleCallback ? requestIdleCallback(early, { timeout: 1500 }) : setTimeout(early, 300)); if (document.readyState === 'complete') soonest(); else addEventListener('load', soonest, { once: true }); }
 addEventListener('hashchange', () => openLink());
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Keeps the files on the device. The first time that waits until the page has them, so that nothing is fetched twice at once.
+let kept = false; function keepFiles() { if (kept || !('serviceWorker' in navigator) || location.protocol !== 'https:') return; kept = true; navigator.serviceWorker.register('sw.js').catch(() => {}); }
+if (navigator.serviceWorker?.controller) keepFiles(); else setTimeout(keepFiles, 10000);

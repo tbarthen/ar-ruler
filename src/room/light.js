@@ -2,7 +2,8 @@
 // Light is found by sending many tiny lights round the room: from every lamp, and from the places that
 // lamplight lands on. Each adds what it can see to a light map. The camera then moves freely at no cost,
 // and the picture settles from rough to soft within a few seconds after a change.
-import { LAYER, SCAN, SCANNED, SIZE, patterns, scans } from './textures.js';
+import { LAYER, SCAN, SCANNED, SIZE } from './textures.js';
+import { surfaces } from './warm.js';
 
 export const FLAG = { metal: 1, cutout: 2, mirror: 4, paper: 8, art: 16, sky: 32, lampshade: 64, shape: 128 };
 const TILE = 256, NEAR = 0.4, FAR = 700;
@@ -230,12 +231,11 @@ export class Painter {
     const gl = this.gl, n = Object.keys(LAYER).length, count = Object.keys(SCANNED).length;
     this.scans = this.texture(gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, gl.RGBA8, SCAN, SCAN, count);
     this.garden = this.texture(gl.TEXTURE_2D, gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([190, 215, 235, 255]));
-    const [data] = await Promise.all([patterns(progress), this.outside(), scans((k, dots) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.scans); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, SCAN, SCAN, 1, gl.RGBA, gl.UNSIGNED_BYTE, dots); })]);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.scans); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); this.sharpen(gl.TEXTURE_2D_ARRAY);
-    this.patterns = this.texture(gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, SIZE, SIZE, n);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, SIZE, SIZE, n, gl.RGBA, gl.UNSIGNED_BYTE, data);
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY); this.sharpen(gl.TEXTURE_2D_ARRAY);
+    this.patterns = this.texture(gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, SIZE, SIZE, n);
+    const put = (to, size) => (k, dots) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, to); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, dots ?? plain()); };
+    const plain = () => { const all = new Uint8Array(SCAN * SCAN * 4).fill(128); for (let i = 3; i < all.length; i += 4) all[i] = 255; return all; };
+    await Promise.all([surfaces(put(this.patterns, SIZE), put(this.scans, SCAN), progress), this.outside()]);
+    for (const t of [this.scans, this.patterns]) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); this.sharpen(gl.TEXTURE_2D_ARRAY); }
   }
 
   /** What the window looks out on. Without it there is just sky. */

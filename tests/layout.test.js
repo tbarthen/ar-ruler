@@ -401,3 +401,10 @@ test('another layout is seen from the same spot, unless something tall stands th
   assert.equal(seen('dresser', 34, 20, 14), spot); assert.equal(seen('wardrobe', 78, 140, 20), spot);
   for (const [x, y] of [[20, 14], [40, 40]]) { const s = seen('wardrobe', 78, x, y); assert.equal(s.yaw, spot.yaw); assert.equal(s.pitch, spot.pitch); assert.ok(Math.abs(s.eye[0] - x) > 18 || Math.abs(s.eye[1] - y) > 11, 'not inside it'); assert.notDeepEqual(s.eye, spot.eye); }
 });
+
+test('the page asks for all of the app’s files at once, and for no others', () => {
+  const root = new URL('../', import.meta.url), found = new Set(), walk = (url) => { if (found.has(url.href)) return; found.add(url.href); for (const [, from] of readFileSync(url, 'utf8').matchAll(/^import .*?from '(\..*?)';/gm)) walk(new URL(from, url)); };
+  for (const f of ['app', 'studio', 'warm', 'textures-worker']) walk(new URL(`src/room/${f}.js`, root));
+  const named = [...readFileSync(new URL('index.html', root), 'utf8').matchAll(/rel="modulepreload".*? href="(.*?)"/g)].map(([, f]) => new URL(f, root).href);
+  assert.deepEqual(named.sort(), [...found].sort());
+});
