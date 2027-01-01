@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRoom, gapsRound, giveSize, makeItem, makeRoom, openDrawers, troubles, startingDesign } from '../src/room/plan.js';
+import { checkRoom, gapsRound, giveSize, makeItem, makeRoom, openDrawers, setTall, troubles, startingDesign } from '../src/room/plan.js';
 import { fromLink, stamp, toLink } from '../src/room/keep.js';
 import { entered, placeSizes, say, sizesOf } from '../src/room/sizes.js';
 import { LOOKS } from '../src/room/style.js';
@@ -27,6 +27,12 @@ test('who measured what is kept with the room, in links and in its starting desi
   const back = checkRoom(JSON.parse(JSON.stringify(r))); assert.deepEqual(back.taped, ['w', 'd']); assert.deepEqual(back.items.find((i) => i.id === d.id).hand, ['w']);
   const got = await fromLink(await toLink(r)), link = got.room ?? got; assert.deepEqual(link.taped, ['w', 'd']); assert.deepEqual(link.items.find((i) => i.id === d.id).hand, ['w']);
   assert.equal(checkRoom({ ...r, taped: 'x', items: [{ ...d, hand: 'w' }] }).taped, undefined);
+});
+test('a height entered by hand has no tilde, in links too, and how high a window sits stays an estimate', async () => {
+  const r = room(), [win, door] = r.openings; setTall(r, win, 33.25); setTall(r, door, 81.5);
+  assert.deepEqual([win.bottom, win.top, door.bottom, door.top], [48.75, 82, 0, 81.5]);
+  for (const q of [r, checkRoom(JSON.parse(JSON.stringify(r))), (await fromLink(await toLink(r))).room]) { assert.equal(of(q, `${win.id}.h`).text, '33¼″'); assert.equal(of(q, `${door.id}.h`).text, '81½″'); assert.match(of(q, `${win.id}.up`).text, /^~49/); }
+  door.top = 84; assert.equal(of(r, `${door.id}.h`).text, '~84″', 'changed since'); setTall(r, win, 90); assert.deepEqual([win.bottom, win.top], [1, 91]); setTall(r, door, 200); assert.equal(door.top, 93);
 });
 test('the numbers are the lengths of the lines they stand on', () => {
   for (const s of sizesOf(room())) for (const l of s.lines) {

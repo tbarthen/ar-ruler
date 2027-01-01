@@ -1,6 +1,6 @@
 // Measurements over the room: what there is to say, and which of it fits on the screen from where one looks.
 // Nothing here draws the room or changes it. A tilde stands before whatever the app worked out; what a person entered has none.
-import { drawerRows, feet, footprint, gapsRound, horizontal, ITEMS, onWall, openDrawers, OPENINGS, trimOf, TV_LOW, veils, wallLength } from './plan.js';
+import { drawerRows, feet, footprint, gapsRound, horizontal, ITEMS, onWall, openDrawers, OPENINGS, tallKnown, trimOf, TV_LOW, veils, wallLength } from './plan.js';
 import { bareWalls, inches } from './walls.js';
 
 /** Whether a person entered this side of a piece ('w', 'd' or 'h'). `hand` is kept once the camera had a part in it. */
@@ -30,7 +30,7 @@ export function sizesOf(room, open = new Set()) {
   for (const o of room.openings) {
     const word = OPENINGS[o.kind === 'blocked' ? 'door' : o.kind], b = o.at + o.width, mid = o.at + o.width / 2, up = Math.min(h - 2, o.top + t + 2), low = o.bottom > 0;
     add(`${o.id}.w`, 'thing', 1.5, `${word} width`, o.width, o.taped === o.width, [on(o.wall, o.at, b, up), on(o.wall, o.at, b, (o.top + o.bottom) / 2)], { word });
-    add(`${o.id}.h`, 'thing', 4.5, `${word} height`, o.top - o.bottom, false, [on(o.wall, mid, mid, o.bottom, o.top), on(o.wall, o.at + 2, o.at + 2, o.bottom, o.top)]);
+    add(`${o.id}.h`, 'thing', 4.5, `${word} height`, o.top - o.bottom, tallKnown(o), [on(o.wall, mid, mid, o.bottom, o.top), on(o.wall, o.at + 2, o.at + 2, o.bottom, o.top)]);
     if (low) add(`${o.id}.up`, 'space', 5, `Floor to the ${word.toLowerCase()}`, o.bottom, false, [on(o.wall, mid, mid, 0.5, o.bottom), on(o.wall, o.at + 2, o.at + 2, 0.5, o.bottom)]);
   }
   for (const k of [0, 1, 2, 3]) for (const b of bareWalls(room, k)) if (b.size >= 2 && !veiled(k, b)) add(`bare.${k}.${b.n}`, 'space', 2, 'Bare wall', b.size, b.sure && !b.photo, [on(k, b.from, b.to, 6), on(k, b.from, b.to, 60), on(k, b.from, b.to, 40)]);

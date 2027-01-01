@@ -1,7 +1,7 @@
 // Measuring the room in photos of it. The app finds out by itself where a photo was taken and lays a tape over what the
 // person taps; they drag its ends where they belong, or take it as it is. How far they go is up to them: whatever they
 // leave alone keeps the app's estimate. The geometry is in sight.js; what a size does to the room is up to the caller.
-import { ITEMS, OPENINGS, wallLength, onWall, trimOf, TV_LOW, INWARD } from './plan.js';
+import { ITEMS, OPENINGS, wallLength, onWall, tallKnown, trimOf, TV_LOW, INWARD } from './plan.js';
 import { bareWalls } from './walls.js';
 import { entered, say } from './sizes.js';
 import { above, cornersOf, edgeNear, feetOf, findDoor, findPiece, focal, fromOpening, grows, hit, linesIn, onLevel, onWallAt, placedAt } from './sight.js';
@@ -162,8 +162,9 @@ export function measureRoom(api, { phone = false } = {}) {
     }
     function measureHole(id) {
       const o = room().openings.find((q) => q.id === id), name = word(o), snap = (s, side) => edgeNear(now.fine, now.cam, room(), o.wall, s, o.bottom + 0.2 * (o.top - o.bottom), o.top - 4, { trim: side * trimOf(room()) }); if (o === reference()) return place_();
-      const hand = o.taped === o.width, a = hand ? o.at : snap(o.at, -1), b = hand ? o.at + o.width : snap(o.at + o.width, 1), half = (v) => Math.round(v * 2) / 2;
-      start(rect({ name, wall: o.wall, a, b, z0: o.bottom, z1: o.top, was: o, keys: [...(hand ? [] : ['w']), 'top', ...(o.bottom > 0 ? ['bottom'] : [])], save: (q, skipped) => api.opening(id, { ...(hand || skipped.has('w') ? {} : { at: q.a, width: half(q.b - q.a) }), ...(skipped.has('top') ? {} : { top: Math.round(q.z1) }), ...(o.bottom > 0 && !skipped.has('bottom') ? { bottom: Math.round(q.z0) } : {}) }) }));
+      const hand = o.taped === o.width, tall = tallKnown(o); if (hand && tall && !o.bottom) return browse(`You entered the size of the ${name} yourself, so there’s nothing to estimate.`);
+      const a = hand ? o.at : snap(o.at, -1), b = hand ? o.at + o.width : snap(o.at + o.width, 1), half = (v) => Math.round(v * 2) / 2;
+      start(rect({ name, wall: o.wall, a, b, z0: o.bottom, z1: o.top, was: o, keys: [...(hand ? [] : ['w']), ...(tall ? [] : ['top']), ...(o.bottom > 0 ? ['bottom'] : [])], save: (q, skipped) => api.opening(id, { ...(hand || skipped.has('w') ? {} : { at: q.a, width: half(q.b - q.a) }), ...(tall || skipped.has('top') ? {} : { top: Math.round(q.z1) }), ...(o.bottom > 0 && !skipped.has('bottom') ? { bottom: Math.round(q.z0) } : {}) }) }));
     }
     function measureBare(key) {
       const [wall, n] = key.split('.').map(Number), b = bareWalls(room(), wall)[n], up = clamp(hit(now.cam, px(tapped), room())?.up ?? 60, 12, 90), snap = (s, o, side) => (o ? edgeNear(now.fine, now.cam, room(), wall, s, up - 12, up + 16, { trim: side * trimOf(room()) }) : s);

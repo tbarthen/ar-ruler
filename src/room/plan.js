@@ -24,6 +24,13 @@ export const ITEMS = {
   petbed: { name: 'Pet bed', w: 25, d: 25, h: 7, loose: true },
 };
 export const OPENINGS = { door: 'Door', closet: 'Closet', window: 'Window', blocked: 'Door never used' };
+/** Whether a person entered how tall an opening is, and nothing changed it since. Links round to a tenth, hence the slack. */
+export const tallKnown = (o) => Number.isFinite(o.tall) && Math.abs(o.tall - (o.top - o.bottom)) < 0.2;
+/** An opening made `tall` high by hand. A door stands on the floor; a window keeps its top, and moves up only where the floor is in the way. */
+export function setTall(room, o, tall) {
+  const most = room.size.h - 3, low = o.bottom > 0 ? 1 : 0; o.tall = Math.max(20, Math.min(most - low, tall));
+  if (low) { o.bottom = Math.max(low, o.top - o.tall); } o.top = o.bottom + o.tall;
+}
 export const WALK = 24; // inches a person needs to pass
 export const TRIM = 2.6; // the boards round doors and windows, until someone measures theirs
 export const trimOf = (room) => room.casing ?? TRIM;
@@ -629,7 +636,7 @@ export function checkRoom(r) {
   const room = { v: 1, id: text(r.id, newId()), name: text(r.name, 'My room'), size, set: {}, day: !!r.day, saved: [], edited: n(r.edited, 0, 1e14, 0), ...(r.touched > 0 ? { touched: n(r.touched, 0, 1e14, 0) } : {}), checked: n(r.checked, 0, 99, 0), decor: n(r.decor, 0, 99, 0) };
   room.openings = list(r.openings).slice(0, 20).filter((o) => OPENINGS[o?.kind] && [0, 1, 2, 3].includes(o.wall)).map((o) => {
     const L = [2, 0].includes(o.wall) ? size.w : size.d, width = n(o.width, 10, L - 2, 32);
-    return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}), ...Object.fromEntries(['before', 'after', 'taped'].filter((k) => Number.isFinite(o[k])).map((k) => [k, n(o[k], 0, L, 0)])), ...Object.fromEntries(['beforePhoto', 'afterPhoto', 'trimPhoto'].filter((k) => o[k] === true).map((k) => [k, true])) };
+    return { id: text(o.id, newId()), kind: o.kind, wall: o.wall, width, at: n(o.at, 0, L - width, 0), bottom: n(o.bottom, 0, size.h - 10, 0), top: n(o.top, 20, size.h - 2, 80), ...(o.shut && o.kind === 'window' ? { shut: true } : {}), ...Object.fromEntries(['before', 'after', 'taped'].filter((k) => Number.isFinite(o[k])).map((k) => [k, n(o[k], 0, L, 0)])), ...(Number.isFinite(o.tall) ? { tall: n(o.tall, 0, size.h, 0) } : {}), ...Object.fromEntries(['beforePhoto', 'afterPhoto', 'trimPhoto'].filter((k) => o[k] === true).map((k) => [k, true])) };
   });
   if (Number.isFinite(r.casing)) room.casing = n(r.casing, 0.5, 8, TRIM);
   const taped = ['w', 'd', 'h'].filter((k) => list(r.taped).includes(k)); if (taped.length) room.taped = taped; // the sides of the room a person entered; the rest are estimates
