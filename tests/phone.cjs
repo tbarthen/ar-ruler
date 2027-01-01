@@ -41,4 +41,10 @@ const start = async () => {
   await new Promise((r) => server.listen(0, r));
   return { base: `http://localhost:${server.address().port}/`, browser: await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }) };
 };
-module.exports = { start, server, root, out, PHONE, TEAL, fakePhone };
+/** Answers the question that comes when a page with changes on it is left, if it is there: saves them to the layout, or not. */
+const answer = async (p, save) => {
+  await p.waitForTimeout(300); if (!await p.locator('#sheet [data-do=pageSave]').count() || !await p.evaluate(() => document.querySelector('#sheet').open)) return;
+  await p.click(save ? '[data-do=pageSave]' : '[data-do=pageDrop]'); await p.waitForTimeout(300); if (!save) return;
+  await p.waitForFunction(() => document.querySelector('#sheet[open] [data-offer]') || (!document.querySelector('#toast').hidden && /^Saved/.test(document.querySelector('#toast').innerText))); if (await p.locator('#sheet[open] [data-offer]').count()) await p.click('#sheet [data-do=closeSheet]'); await p.waitForTimeout(300);
+};
+module.exports = { answer, start, server, root, out, PHONE, TEAL, fakePhone };

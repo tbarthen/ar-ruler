@@ -1,5 +1,5 @@
 // "Use my own image" for a rug, a hanging over a door nobody uses, a wall piece and one frame of a set: cut out, straightened, sized, turned, undone, reloaded, sent, backed up.
-const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
+const { answer, start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
 (async () => {
   const { base, browser } = await start(), errors = [];
   const device = async (o) => {
@@ -13,7 +13,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
     const { makeRoom } = await import('/src/room/plan.js'), { toLink } = await import('/src/room/keep.js'), { LOOKS } = await import('/src/room/style.js');
     return toLink(makeRoom({ name: 'Test', size: { w: 170, d: 170, h: 96 }, things: ['nightstand', 'nightstand', 'wide'], openings: [{ kind: 'window', wall: 1, at: 60, width: 48, bottom: 36, top: 80 }, { kind: 'blocked', wall: 3, at: 26, width: 32, bottom: 0, top: 80 }], set: { floor: 'oak', wood: 'walnut', ...LOOKS[0].set } }));
   });
-  const open = async (p) => { await p.goto(base); await p.goto(`${base}?own${await link(p)}`); await ready(p); }, shot = (p, n) => p.screenshot({ path: path.join(out, `mine-${n}.png`) }), panel = (p) => p.locator('#panel').innerText(), tap = (p, o) => p.evaluate((o) => studio.on.onTap(o), o);
+  const open = async (p) => { await p.goto(base); await p.goto(`${base}?own${await link(p)}`); await ready(p); }, shot = (p, n) => p.screenshot({ path: path.join(out, `mine-${n}.png`) }), panel = (p) => p.locator('#panel').innerText(), tap = async (p, o) => { await p.evaluate((o) => { studio.on.onTap(o); }, o); await answer(p, true); };
   /** A made up piece: fringed on a plain floor, or leaning away on a busy wall. */
   const image = async (p, kind) => Buffer.from(await p.evaluate(async (kind) => {
     const c = document.createElement('canvas'); c.width = 900; c.height = 1100; const g = c.getContext('2d');
@@ -46,7 +46,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
 
     // it is all there after a reload, in a copy, and in a backup on another device; a link has only the colors
     const both = [(await saved(p)).set.rug, door], file = await p.evaluate(async () => { const k = await import('/src/room/keep.js'), f = await k.backup(await k.listRooms()); return f.text(); });
-    await p.click('[data-do=closeSlot]'); await p.click('[data-do=save]'); await p.waitForTimeout(700); await p.reload(); await p.waitForSelector('html[data-ready]'); if (await p.locator('[data-room]').first().isVisible()) await p.locator('[data-room]').first().click(); await ready(p); assert.deepEqual([(await saved(p)).set.rug, (await saved(p)).door], both); assert.equal(await p.evaluate(async (id) => !!(await import('/src/room/images.js')).imageOf(id), door.split('-')[2]), true);
+    await p.click('[data-do=closeSlot]'); await answer(p, true); await p.reload(); await p.waitForSelector('html[data-ready]'); if (await p.locator('[data-room]').first().isVisible()) await p.locator('[data-room]').first().click(); await ready(p); assert.deepEqual([(await saved(p)).set.rug, (await saved(p)).door], both); assert.equal(await p.evaluate(async (id) => !!(await import('/src/room/images.js')).imageOf(id), door.split('-')[2]), true);
     const sent = await p.evaluate(async () => { const k = await import('/src/room/keep.js'); return k.toLink((await k.listRooms())[0]); }); assert.ok(sent.length < 6000, `${sent.length}`);
     const other = await device({ viewport: { width: 1000, height: 640 } }); await other.goto(base + sent); await ready(other); await other.locator('#panel .look').first().click(); await other.waitForTimeout(1500); await shot(other, 'guest'); await tap(other, { slot: 'rug' }); assert.match(await panel(other), /Your own rug/); assert.doesNotMatch(await panel(other), /Change its size/);
     const last = await device({ viewport: { width: 1000, height: 640 } }); await last.goto(base); assert.equal(await last.evaluate(async ([text, id]) => { const k = await import('/src/room/keep.js'); await k.restore(new File([text], 'b.json', { type: 'application/json' }), JSON.parse(text).rooms.map((r) => r.id)); return (await k.getMine(id))?.file instanceof Blob; }, [file, door.split('-')[2]]), true);
@@ -57,7 +57,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
     await p.click('[data-do=mineSize]'); await p.click('[data-as=cloth]'); await use(p); assert.match((await saved(p)).hung.find((h) => h.id === 'own').own[0], /-20x35-c$/);
     await p.click('[data-hang=three]'); await p.waitForTimeout(400); assert.equal(await p.locator('.frames button').count(), 3); if (await p.locator('.frames img').count()) await p.locator('.frames button').nth(1).click(); else await p.locator('.frames button').first().click(); await pick(p, 'fringed'); await p.click('[data-a=no]'); await p.click('[data-a=next]'); await p.waitForSelector('.in-own', { state: 'detached' }); await p.waitForTimeout(500);
     assert.ok((await saved(p)).hung.find((h) => h.id === 'three').own.filter(Boolean).length >= 1); await shot(p, 'frames');
-    await p.click('[data-do=closeSlot]'); await p.click('[data-tab=colors]'); await tap(p, { slot: 'rug' }); await p.click('[data-mine=rug]'); await pick(p, 'fringed'); await p.click('[data-a=yes]'); await p.waitForSelector('#ownW'); await use(p); const rug = (await saved(p)).set.rug; await p.click('[data-do=closeSlot]'); await p.click('[data-tab=colors]'); await p.locator('[data-look]').nth(3).click(); await p.waitForTimeout(500); assert.equal((await saved(p)).set.rug, rug, 'a look leaves the rug they own'); await shot(p, 'desk');
+    await p.click('[data-do=closeSlot]'); await answer(p, true); await p.click('[data-tab=colors]'); await tap(p, { slot: 'rug' }); await p.click('[data-mine=rug]'); await pick(p, 'fringed'); await p.click('[data-a=yes]'); await p.waitForSelector('#ownW'); await use(p); const rug = (await saved(p)).set.rug; await p.click('[data-do=closeSlot]'); await answer(p, true); await p.click('[data-tab=colors]'); await p.locator('[data-look]').nth(3).click(); await p.waitForTimeout(500); assert.equal((await saved(p)).set.rug, rug, 'a look leaves the rug they own'); await shot(p, 'desk');
   })()]);
   if (errors.length) throw new Error(errors.join('\n')); console.log('mine ok'); await browser.close(); server.close();
 })().catch((e) => { console.error(e); process.exit(1); });

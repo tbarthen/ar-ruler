@@ -97,7 +97,9 @@ export const drawersMeet = (a, b) => { const p = drawersOf(a), q = drawersOf(b);
 const cramped = (room, a) => { const z = drawersOf(a); return !!z && (z.x0 < -1 || z.y0 < -1 || z.x1 > room.size.w + 1 || z.y1 > room.size.d + 1); };
 
 /** Whether any daylight comes in: only through a window that isn't kept covered. */
-export const daylight = (room) => room.openings.some((o) => o.kind === 'window' && !o.shut);
+export const daylight = (room) => room.openings.some((o) => o.kind === 'window' && !isShut(room, o));
+/** Whether a window is always kept covered. Each layout says so for itself, in its `set` under `shut_` and the opening's id. One that doesn't goes by the room's own answer, `o.shut`. */
+export const shutKey = (o) => `shut_${o.id}`, isShut = (room, o) => { const own = room.set?.[shutKey(o)]; return own ? own === '1' : !!o.shut; };
 // A window, or a door nobody uses, can have a covering of its own instead of curtains from wall to wall. Which one is in `room.set`
 // under `on_` and the opening's id, so that versions, undo, links and backups hold it like any other choice (`ownCover` in style.js reads it).
 export const coverKey = (o) => `on_${o.id}`, coverable = (o) => o.kind === 'window' || o.kind === 'blocked';
@@ -116,10 +118,14 @@ export function unlock(room, keys) {
   const keep = new Set(room.keep ?? []); if (keys.some((k) => k === 'curtains' || k.startsWith('on_')) && keep.delete('curtains')) for (const o of room.openings) if (coverOn(room, o)) keep.add(coverKey(o));
   for (const k of keys) keep.delete(k); room.keep = [...keep]; noteCovers(room);
 }
-/** Remembers the kept coverings as they are now, and forgets those that are gone. */
+/** Remembers the kept coverings as they are now, and forgets those that are gone from every layout. */
 export function noteCovers(room) {
   const keep = room.keep ?? []; if (keep.includes('curtains')) { room.now = withCovers(room.now ?? {}, room.set); return; }
-  const now = withCovers(room.now ?? {}, {}); room.keep = keep.filter((k) => !k.startsWith('on_') || room.set[k]); for (const k of room.keep) if (k.startsWith('on_')) now[k] = room.set[k]; room.now = now;
+  const now = withCovers(room.now ?? {}, {}); room.keep = keep.filter((k) => !k.startsWith('on_') || [room, room.base, ...(room.saved ?? [])].some((d) => d?.set?.[k])); for (const k of room.keep) if (k.startsWith('on_') && room.set[k]) now[k] = room.set[k]; room.now = now;
+}
+/** What is locked, as it is in the layout on show. A lock holds off new ideas; it never carries a choice from one layout to another. */
+export function nowHere(room) {
+  const keep = room.keep ?? [], now = withCovers(room.now ?? {}, keep.includes('curtains') ? room.set : {}); for (const k of keep) if (room.set[k]) now[k] = room.set[k]; return now;
 }
 /** Choices with the coverings that stay put back. The rest of the wall of one that stays keeps a covering too, instead of going bare. */
 export function heldCovers(room, set) {
@@ -598,11 +604,9 @@ export function makeRoom({ name = 'My room', size, taped, openings = [], bed = '
 export const makeItem = (kind) => { const { w, d, h } = ITEMS[kind]; return { id: newId(), kind, w, d, h, x: 0, y: 0, turn: 0 }; };
 export const makeBed = (bedSize) => ({ ...makeItem('bed'), bed: bedSize, w: BEDS[bedSize].w + 6, d: BEDS[bedSize].l + 6 });
 
-/** The design a room opens with, brought up to date with what is known about the room itself: real sizes, doors, and what stays. */
+/** A design, brought up to date with what is known about the room itself: real sizes and doors. Its colors and coverings are its own. */
 export function startingDesign(room) {
   const { base } = room, r = { ...room, set: { ...base.set }, items: structuredClone(base.items), hung: structuredClone(base.hung) };
-  for (const k of room.keep ?? []) if (room.now?.[k]) r.set[k] = room.now[k];
-  r.set = heldCovers(room, r.set);
   r.aside = structuredClone(base.aside ?? []); const out = room.aside ?? [];
   for (const i of [...room.items, ...out].filter((q) => q.real)) { // a real piece is never lost: what has no place in this design is kept aside
     const kept = r.aside.find((q) => q.id === i.id); if (kept) { Object.assign(kept, { w: i.w, d: i.d, h: i.h, real: true, hand: i.hand, ...(i.top ? { top: i.top } : {}), ...(i.bed ? { bed: i.bed } : {}) }); continue; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkRoom, coverKey, coverOn, coverSpan, coverStays, curtainOn, keepCover, makeRoom, startingDesign, tidy, troubles, unlock, veils, withCovers } from '../src/room/plan.js';
+import { checkRoom, coverKey, coverOn, coverSpan, coverStays, curtainOn, keepCover, makeRoom, noteCovers, nowHere, startingDesign, tidy, troubles, unlock, veils, withCovers } from '../src/room/plan.js';
 import { brief, choice, coversStay, dress, dye, lockedOut, lockedWords, LOOKS, OWN, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords, seenCurtains, seenSet, SLOTS } from '../src/room/style.js';
 import { apart, paletteLooks, toLab } from '../src/room/colors.js';
 import { fromLink, toLink } from '../src/room/keep.js';
@@ -73,8 +73,9 @@ test('each covering has its own Keep', () => {
   // Rooms from before kept all of them with one switch. Turning one off leaves the other kept.
   const old = make(), [a, b] = old.openings; old.keep = ['walls', 'curtains']; old.now = withCovers({ curtains: old.set.curtains }, old.set); assert.ok(coverStays(old, a) && coverStays(old, b)); s = dress(old, look); assert.equal(s[coverKey(a)], old.set[coverKey(a)]);
   keepCover(old, a); assert.deepEqual(old.keep, ['walls', coverKey(b)]); s = dress(old, look); assert.notEqual(s[coverKey(a)], old.set[coverKey(a)]); assert.equal(s[coverKey(b)], old.set[coverKey(b)]);
-  // One that stays comes along to a design without it, and the window beside it isn't left bare.
-  const plain = startingDesign({ ...old, base: { set: withCovers(old.set, {}), items: old.items, hung: [] } }); assert.equal(plain.set[coverKey(b)], old.set[coverKey(b)]); assert.equal(plain.set[coverKey(a)], old.set[coverKey(a)]);
+  // Another layout has coverings of its own. A lock takes nothing there, and is still on when this one comes back.
+  const bare = withCovers(old.set, {}), plain = startingDesign({ ...old, base: { set: bare, items: old.items, hung: [] } }); assert.deepEqual(plain.set, bare);
+  const there = { ...old, set: bare, saved: [{ set: old.set }] }; there.now = nowHere(there); assert.ok(!(coverKey(b) in there.now)); noteCovers(there); assert.ok(there.keep.includes(coverKey(b))); assert.equal(nowHere({ ...there, set: old.set })[coverKey(b)], old.set[coverKey(b)]);
   r = room(['shade-2c3b59', 'bare']); r.set.curtains = 'shoji'; assert.equal(seenSet(r).curtains, 'linen-2c3b59'); assert.equal(seenSet(room()).curtains, 'linen');
 });
 

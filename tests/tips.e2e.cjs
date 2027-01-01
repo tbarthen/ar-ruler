@@ -1,5 +1,5 @@
 // Tapping a thing must never open its tips by itself: they wait behind one line in its panel.
-const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert = require('assert'), path = require('path');
+const { answer, start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert = require('assert'), path = require('path');
 (async () => {
   const { base, browser } = await start(), page = await (await browser.newContext({ viewport: { width: 412, height: 915 }, userAgent: PHONE, hasTouch: true, isMobile: true, serviceWorkers: 'block' })).newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message)); await page.addInitScript(fakePhone);
@@ -15,7 +15,7 @@ const { start, server, out, PHONE, fakePhone } = require('./phone.cjs'), assert 
     if (await line.count() && /this rug/.test(await line.innerText()) && !seen.done) {
       seen.done = true; await shot('panel'); await line.click(); await page.waitForSelector('dialog[open] .advice li'); await shot('sheet');
       const text = await page.locator('.advice').innerText(); assert.match(text, /′ × \d+′ rug/);
-      const show = page.locator('.advice button').first(); if (await show.count()) { await show.click(); await page.waitForTimeout(1500); assert.equal(await page.locator('dialog[open]').count(), 0); await shot('shown'); }
+      const show = page.locator('.advice button').first(); if (await show.count()) { await show.click(); await page.waitForTimeout(1500); assert.equal(await page.locator('dialog[open]').count(), 0); await shot('shown'); await page.click('[data-do=closeSlot]'); await answer(page, false); }
       else { await page.keyboard.press('Escape'); await page.waitForTimeout(500); }
     }
   }

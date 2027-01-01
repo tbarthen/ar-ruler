@@ -4,7 +4,7 @@ import { FLAG } from './light.js';
 import { ARTS, choice, ownCover, rgb, SLOTS, PAINTS } from './style.js';
 import { hanging, lookArt } from './wallart.js';
 import { inksFrom } from './colors.js';
-import { onWall, drawerRows, openDrawers, trimOf, wallLength, coverOn, coverSpan, curtainOn, oneByOne, daylight, horizontal, mainOf, rugPlace } from './plan.js';
+import { onWall, drawerRows, openDrawers, trimOf, wallLength, coverOn, coverSpan, curtainOn, oneByOne, daylight, isShut, horizontal, mainOf, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
 import { mineOf } from './mine.js';
 import { atSize } from './images.js';
@@ -175,7 +175,7 @@ export function build(room, open = new Set()) {
   // ---- doors, closets, windows ----
   let mirror = null, sky = 0;
   for (const o of room.openings) {
-    const { wall: k, at: a, width: w, top, bottom } = o, b = a + w, sunny = day && !o.shut;
+    const { wall: k, at: a, width: w, top, bottom } = o, b = a + w, sunny = day && !isShut(room, o);
     s.as({ object: ['window', 'blocked'].includes(o.kind) ? O.curtains : O.trim }, () => {
       const c = trimW;
       wallBox(k, a - c, a, 0, 1, bottom ? bottom - c : 0, top + c, trim, { r: 0.25 }); wallBox(k, b, b + c, 0, 1, bottom ? bottom - c : 0, top + c, trim, { r: 0.25 }); wallBox(k, a, b, 0, 1, top, top + c, trim, { r: 0.25 });
@@ -248,12 +248,12 @@ export function build(room, open = new Set()) {
   s.as({ object: O.curtains, finer: 1.15 }, () => {
     for (let k = 0; k < 4; k++) {
       const own = oneByOne(room, k), c = own ? { from: 0, to: wallLength(room, k) } : curtainOn(room, k); if (!c) continue;
-      const sunny = day && room.openings.some((o) => o.wall === k && o.kind === 'window' && !o.shut) && !own; // a window kept covered stays so by day
+      const sunny = day && room.openings.some((o) => o.wall === k && o.kind === 'window' && !isShut(room, o)) && !own; // a window kept covered stays so by day
       const cloth = (name, colour, more) => mat(name, () => (cu.fabric === 'velvet' ? { colour: rgb(colour), ...VELVET, rough: 0.9, sheen: 1.1 } : { colour: rgb(colour), ...LINEN, tilt: 1.3, rough: 0.95, sheen: 0.25, ...more }));
       const lit = (name, colour) => mat(`${name}lit`, () => ({ colour: mixed(rgb(colour), [1, 1, 1], 0.45), glow: 1.5, rough: 0.95 })); // thin cloth or paper with the day behind it
       const timber = () => mat('screen', () => ({ colour: rgb(cu.c), second: rgb(cu.c2 ?? cu.c), ...WOOD, rough: 0.5 }));
       const m = cu.fabric === 'wood' ? timber() : cloth('curtain', cu.c), board = () => mat('board', () => ({ colour: pick.trim.match ? times(wallColour, 0.9) : trimColour, rough: 0.6 }));
-      const wide = c.to - c.from, mid = (c.from + c.to) / 2, sash = room.openings.filter((o) => o.wall === k && o.kind === 'window' && !o.shut).map((o) => [o.at - 1, o.at + o.width + 1]);
+      const wide = c.to - c.from, mid = (c.from + c.to) / 2, sash = room.openings.filter((o) => o.wall === k && o.kind === 'window' && !isShut(room, o)).map((o) => [o.at - 1, o.at + o.width + 1]);
       const rolled = sunny ? Math.min(0.17, 20 / wide + 0.04) : 0.5; // how much of the wall each side takes
       const rod = (z) => { const p = onWall(room, k, c.from + 0.5, 4), q = onWall(room, k, c.to - 0.5, 4); s.tube([[...p, z], [...q, z]], 0.62, M.brass(), { n: 10 }); for (const e of [p, q]) s.ball(...e, z, 1.2, M.brass(), { n: 12 }); };
       /** Cloth in folds from `lo` to `hi` off the floor. `wave`: even ones from a track, or else pinched pleats. */
@@ -270,7 +270,7 @@ export function build(room, open = new Set()) {
           const [px, py] = onWall(room, k, y, Math.max(0.7, x)); return { p: [px, py, z] };
         }, made, { side: k < 2 ? -1 : 1 });
       };
-      if (own) { for (const o of room.openings) if (o.wall === k && coverSpan(room, o)) coverOne(o, ownCover(coverOn(room, o)), coverSpan(room, o), day && o.kind === 'window' && !o.shut, { k, hang, lit }); continue; }
+      if (own) { for (const o of room.openings) if (o.wall === k && coverSpan(room, o)) coverOne(o, ownCover(coverOn(room, o)), coverSpan(room, o), day && o.kind === 'window' && !isShut(room, o), { k, hang, lit }); continue; }
       // By day they open just for the window: a door that is never used stays behind them.
       const hidden = room.openings.filter((o) => o.wall === k && o.kind === 'blocked'), lo = Math.min(...sash.map((q) => q[0])), hi = Math.max(...sash.map((q) => q[1]));
       const left = !sunny ? mid + 2 : hidden.some((o) => o.at + o.width <= lo + 4 && o.at + o.width > c.from) ? lo - 1 : c.from + wide * rolled, right = !sunny ? mid - 2 : hidden.some((o) => o.at >= hi - 4 && o.at < c.to) ? hi + 1 : c.to - wide * rolled;

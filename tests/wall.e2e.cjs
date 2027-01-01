@@ -1,5 +1,5 @@
 // Tap a wall, see what could hang there, pick, recolor, take back, and find it again after a reload and on another device.
-const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
+const { answer, start, server, out, PHONE } = require('./phone.cjs'), assert = require('assert/strict'), path = require('path');
 (async () => {
   const { base, browser } = await start(), errors = [];
   const device = async (o) => { const c = await browser.newContext({ serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'], ...o }), p = await c.newPage(); await p.addInitScript(() => { try { localStorage.roomQuality = '0.12'; } catch { /* a blank page */ } }); p.setDefaultTimeout(20000); p.on('pageerror', (e) => errors.push(e.stack)); return p; };
@@ -25,13 +25,13 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   await phone.click('[data-do=undo]'); await phone.waitForTimeout(400); assert.equal((await hung(phone)).at(-1).colors, 'match');
   await phone.click('[data-do=undo]'); await phone.waitForTimeout(400); assert.equal((await hung(phone)).length, begun);
   await phone.locator('[data-hang]').nth(1).click(); await phone.waitForTimeout(600); const kept = await hung(phone); assert.equal(kept.length, begun + 1);
-  await phone.click('[data-do=closeSlot]'); await phone.click('[data-do=save]'); await phone.waitForTimeout(700); await phone.reload(); await phone.waitForSelector('html[data-ready]'); await phone.click('[data-room]'); await ready(phone); assert.deepEqual(await hung(phone), kept, 'it opens with its starting design, as it was saved'); await phone.click('[data-layout=first]', { timeout: 60000 }); await phone.waitForTimeout(400); assert.equal((await hung(phone)).length, begun); await phone.click('[data-layout=start]'); await phone.waitForTimeout(400); assert.deepEqual(await hung(phone), kept);
+  await phone.click('[data-do=closeSlot]'); await answer(phone, true); await phone.reload(); await phone.waitForSelector('html[data-ready]'); await phone.click('[data-room]'); await ready(phone); assert.deepEqual(await hung(phone), kept, 'it opens with its starting design, as it was saved'); await phone.click('[data-layout=first]', { timeout: 60000 }); await phone.waitForTimeout(400); assert.equal((await hung(phone)).length, begun); await phone.click('[data-layout=start]'); await phone.waitForTimeout(400); assert.deepEqual(await hung(phone), kept);
 
   // On the computer: every wall gets an answer, zoomed out so that two show at once.
   await pc.mouse.move(400, 300); await pc.mouse.wheel(0, 3000); await pc.waitForTimeout(400); const seen = new Set();
   for (let turn = 0; turn < 3; turn++) {
     for (const [x, y] of [[280, 230], [330, 270], [480, 230], [530, 270]]) {
-      await pc.mouse.click(x, y); await pc.waitForTimeout(120); if (!await pc.locator('[data-do=hang]').count()) continue;
+      await pc.mouse.click(x, y); await answer(pc, true); if (!await pc.locator('[data-do=hang]').count()) continue;
       await pc.click('[data-do=hang]'); await pc.waitForTimeout(250); const t = await panel(pc); assert.ok(/off the floor|left bare|Bare is best/.test(t), t); seen.add(t.split('\n')[0]);
     }
     await pc.mouse.move(400, 500); await pc.mouse.down(); await pc.mouse.move(650, 500, { steps: 5 }); await pc.mouse.up(); await pc.waitForTimeout(200);

@@ -1,5 +1,5 @@
 // Room Ideas: the screens and what the buttons do.
-import { arrange, BEDS, bedSize, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight, atExit, mainOf, spotOf, troubles, wayOut, trimOf, drawersMeet, openDrawers, pullOf, STAND, NOTES, coverable, coverKey, coverOn, coverStays, curtainOn, heldCovers, keepCover, noteCovers, mineSpan, oneByOne, ownCovers, rugPlace, unlock, withCovers } from './plan.js';
+import { arrange, BEDS, bedSize, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight, atExit, mainOf, spotOf, troubles, wayOut, trimOf, drawersMeet, openDrawers, pullOf, STAND, NOTES, coverable, coverKey, coverOn, coverStays, curtainOn, isShut, keepCover, nowHere, noteCovers, shutKey, mineSpan, oneByOne, ownCovers, rugPlace, unlock, withCovers } from './plan.js';
 import { ABOUT, askText, choice, coversStay, dress, dye, LIKED, lockedOut, lockedWords, LOOKS, readIdeas, SLOTS, surprise, KINDS, kindAs, kindColors, kindOf, kindSample, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords, seenSet } from './style.js';
 import { lookCard, ownCard, ownDye, planCard, swatch, wallCard, kindCard } from './swatch.js';
 import { apart, findLayouts, keepsPins, namesOf, pieces, wallNames } from './layouts.js';
@@ -37,7 +37,7 @@ const sampleRoom = async () => (await keep.listRooms().catch(() => [])).find(isS
 let room = null, studio = null, plan = null, slot = null, past = [], draft = null, tipTimer, scannable = false;
 
 // ---- moving between screens: rooms, a room's layouts, one of them. Every way back goes one screen back. ----
-let here = 'home';
+let here = 'home', arrived = null; // arrived: when the screen that was gone back to is there
 function go(name, replace) {
   document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== name; });
   if (name !== here) history[replace ? 'replaceState' : 'pushState']({ screen: name, over: replace ? history.state?.over : here }, '', location.pathname + location.search); // `over`: what is one step back
@@ -48,13 +48,16 @@ addEventListener('popstate', (e) => {
   if ($('#sheet').open) { $('#sheet').close(); history.pushState({ screen: here }, ''); return; }
   if (here === 'plan' && plan.done && !draft) { finishPlan(); return; }
   if (here === 'ask' && draft && draft.step > 0) { history.pushState({ screen: here }, ''); askBack(); return; }
-  if (here === 'studio' && hasLayouts()) { showLayouts(e.state?.screen === 'layouts'); return; }
-  home();
+  if (here === 'studio' && untold()) { history.pushState({ screen: here, over: e.state?.screen }, ''); leave(); return; }
+  if (here === 'studio' && hasLayouts()) { arrived = showLayouts(e.state?.screen === 'layouts'); return; }
+  arrived = home();
 });
 const hasLayouts = () => !!room && !room.guest && room.items.length > 0;
-function leave() {
-  const to = here === 'studio' && hasLayouts() ? 'layouts' : 'home'; if (history.state?.over === to) return history.back();
-  if (to === 'layouts') showLayouts(true); else home();
+function leave() { if (here === 'studio') return leavePage(goBack); goBack(); }
+function goBack() {
+  trial = null;
+  const to = here === 'studio' && hasLayouts() ? 'layouts' : 'home'; if (history.state?.over === to) return new Promise((done) => { addEventListener('popstate', () => done(arrived), { once: true }); history.back(); });
+  return to === 'layouts' ? showLayouts(true) : home();
 }
 /** All layouts of this room, to pick one from. */
 async function showLayouts(replace) { await keepPicture(); slot = null; findWays(); drawLayouts(); go('layouts', replace); }
@@ -401,7 +404,7 @@ function realSheet() {
 function useSize() {
   const r = inRoom(), i = r.items.find((q) => q.id === sizing.id), name = ITEMS[i.kind].name.toLowerCase(), got = giveSize(r, i.id, { ...sizing.z, hand: sizing.hand ?? ['w', 'd', 'h', 'top'] }); // what the camera said and nobody changed stays an estimate
   closeSheet(); const put = () => { r.items = got.items; };
-  if (here === 'plan') { put(); redraw(); } else { change(() => { put(); repin(); }); picked = r.items.find((q) => q.id === i.id); drawPanel(); }
+  if (here === 'plan') { put(); redraw(); } else { asFact(() => change(() => { put(); repin(); })); picked = r.items.find((q) => q.id === i.id); drawPanel(); }
   toast({ stay: `The ${name} is now its real size`, slide: `Now its real size. I moved the ${name} ${got.moved}″ so it fits`, wall: `At its real size it didn’t fit there, so the ${name} is in a new spot`, all: `Now its real size. I moved a few things so it all fits`, tight: `Now its real size. ${got.trouble}. Tap Move furniture to put it somewhere else` }[got.how], got.how === 'stay' ? 3000 : 7000);
 }
 // ---- the bare wall beside a door and the trim round it: guesses until someone holds a tape to them ----
@@ -431,13 +434,13 @@ function useBare() {
   const over = n === null ? 0 : size - now[wall][n].size, off = over > 0.3 || was.some((l, k) => l.some((b, m) => b.sure && !(k === wall && m === n) && Math.abs(now[k][m].size - b.size) > 0.3)), t = tidy({ ...r, openings: next.openings, casing: next.casing }); closeSheet();
   const put = () => { r.openings = next.openings; r.casing = next.casing; if (t) r.items = t.items; };
   if (here === 'plan') { put(); redraw(); } else {
-    past.push(JSON.stringify({ ...JSON.parse(snapshot()), openings: room.openings, casing: room.casing ?? null })); put(); repin(); picked = room.items.find((q) => q.id === picked?.id) ?? picked; changed();
+    past.push(JSON.stringify({ ...JSON.parse(snapshot()), openings: room.openings, casing: room.casing ?? null })); asFact(() => { put(); repin(); picked = room.items.find((q) => q.id === picked?.id) ?? picked; changed(); });
   }
   toast(over > 0.3 ? `That’s ${inches(Math.max(0.25, over))} more than fits on this wall. Tap Rearrange and check how wide ${[...new Set(next.openings.filter((o) => o.wall === wall).map(nextTo))].join(' and ')} should be` : off ? 'These sizes don’t add up along the wall. Check the door widths and the room’s size too' : t?.moved ? `The room now matches. I moved the ${t.moved} so everything fits` : 'The room now matches', off || t?.moved ? 7000 : 3000);
 }
 // ---- measuring in photos of the room (look.js): what each new size does to it ----
 async function measurePhotos() {
-  if (moving) setMoving(false); const r = room, before = JSON.stringify({ ...JSON.parse(snapshot()), size: r.size, openings: r.openings, casing: r.casing ?? null, taped: r.taped ?? null }), all = () => [...r.items, ...(r.aside ?? [])], sides = (i, z) => (i.hand ?? (i.real ? ['w', 'd', 'h', 'top'] : [])).filter((k) => !(k in z)); // what a person entered stays theirs
+  if (moving) setMoving(false); const more = untold(), r = room, before = JSON.stringify({ ...JSON.parse(snapshot()), size: r.size, openings: r.openings, casing: r.casing ?? null, taped: r.taped ?? null }), all = () => [...r.items, ...(r.aside ?? [])], sides = (i, z) => (i.hand ?? (i.real ? ['w', 'd', 'h', 'top'] : [])).filter((k) => !(k in z)); // what a person entered stays theirs
   const kept = (z) => Object.fromEntries(Object.entries(z).filter(([k]) => LIMITS[k]).map(([k, v]) => [k, Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], v))])), saved = () => { r.edited = Date.now(); keep.saveRoom(r).catch(() => {}); };
   const holeAt = (o, at, width) => { const near = r.openings.filter((q) => q !== o && q.wall === o.wall), t = 2 * trimOf(r), lo = Math.max(0, ...near.filter((q) => q.at < o.at).map((q) => q.at + q.width + t)), hi = Math.min(wallLength(r, o.wall), ...near.filter((q) => q.at > o.at).map((q) => q.at - t)); o.width = Math.max(10, Math.min(width, hi - lo)); o.at = Math.max(lo, Math.min(at, hi - o.width)); };
   studio?.stop();
@@ -452,7 +455,7 @@ async function measurePhotos() {
     find: claude.hasKey() ? claude.findFurniture : null,
   }, { phone: keep.onPhone() });
   if (here !== 'studio' || room !== r) return; if (JSON.stringify({ ...JSON.parse(snapshot()), size: r.size, openings: r.openings, casing: r.casing ?? null, taped: r.taped ?? null }) === before) return show();
-  const t = tidy(r); if (t) r.items = t.items; past.push(before); repin(); picked = r.items.find((q) => q.id === picked?.id) ?? null; if (!picked) slot = null; changed(false); if (measuring) tellSizes();
+  const t = tidy(r); if (t) r.items = t.items; past.push(before); repin(); picked = r.items.find((q) => q.id === picked?.id) ?? null; if (!picked) slot = null; if (trial && more) Object.assign(trial.was, startingDesign({ ...room, base: trial.was })); else trial = null; changed(false); if (measuring) tellSizes();
   toast(`${n ? `${n} thing${n === 1 ? '' : 's'} measured. ` : ''}The room now matches${t?.moved ? `. I moved the ${t.moved} so everything fits` : ''}`, 5000);
 }
 /** Beside a door a few inches show. While they are a guess, the panel of what stands there says so. */
@@ -492,7 +495,7 @@ function startOver(fresh) {
   const last = snapshot(), was = room.base && !room.guest && asIs(room), older = !fresh && !room.base;
   if (!room.guest && (room.decor ?? 0) < DECOR) { room.decor = DECOR; room.hung = startWith(room); }
   room.base ??= { set: room.guest || fresh ? { ...room.set } : withCovers(dress(room, { ...room.set, ...LOOKS[0].set }), room.set), items: structuredClone(room.items), aside: structuredClone(room.aside ?? []), hung: structuredClone(room.guest || fresh ? room.hung ?? [] : startWith(room)) };
-  room.base = startingDesign(room); const revised = !room.guest && room.saved.find((i) => i.layout === 'start'); Object.assign(room, structuredClone(room.base), { layout: 'start', dropped: [], on: null }, revised ? asSaved(revised) : {}); loosen(); if (older || (was && was !== asIs(room))) past.push(last);
+  room.base = startingDesign(room); const revised = !room.guest && room.saved.find((i) => i.layout === 'start'); putOn({ ...structuredClone(room.base), dropped: [], on: null, ...(revised ? asSaved(revised) : {}) }, 'start'); loosen(); if (older || (was && was !== asIs(room))) past.push(last);
   keep.saveRoom(room).catch(() => {});
 }
 const starting = () => room.base && asIs(room) === asIs(room.base);
@@ -569,7 +572,7 @@ const keyOf = (i) => (i.layout && room.saved.find((q) => q.layout === i.layout) 
 const current = () => room.saved.find((i) => i.id === room.on) ?? room.saved.find((i) => i.layout && i.layout === room.layout);
 /** A saved one as it goes in the room, with what is known by now: real sizes, and what stays. */
 function asSaved(i) {
-  const d = startingDesign({ ...room, base: { set: withCovers({ ...room.set, ...i.set }, i.set), items: i.items ?? room.items, aside: (i.items ? i.aside : room.aside) ?? [], hung: i.hung ?? room.hung ?? [] } });
+  const d = startingDesign({ ...room, base: { set: withCovers({ ...(room.base ?? room).set, ...i.set }, i.set), items: i.items ?? room.items, aside: (i.items ? i.aside : room.aside) ?? [], hung: i.hung ?? room.hung ?? [] } });
   return { ...d, dropped: (i.dropped ?? []).filter((id) => d.aside.some((q) => q.id === id)), on: i.id };
 }
 const asSet = (i) => asIs(room) === asIs(asSaved(i));
@@ -577,13 +580,17 @@ const asSet = (i) => asIs(room) === asIs(asSaved(i));
 const keptOf = (key) => { if (!ways.kept[key]) { const i = room.saved.find((q) => keyOf(q) === key); if (i) ways.kept[key] = asSaved(i); } return ways.kept[key]; };
 let shown = ''; // one of the app's layouts just as it was put in the room
 const unsaved = () => { if (room.guest || room.layout === 'mine' && !current()) return false; const i = current(); return i ? !asSet(i) : !starting() && asIs(room) !== shown; };
-/** `anew`: as the app made it, not as it was left or saved. */
-function useLayout(key, set, anew) {
-  if (key === room.layout && !set && !anew) return; const l = ways.list?.find((q) => q.key === key); if (key !== room.layout || !anew) ways.kept[room.layout] = held(); const own = ways.own || Object.keys(ownCovers(room.set)).length; let next = anew ? null : structuredClone(keptOf(key)); const made = !next;
+/** The colors of a layout nobody changed yet: those the room started with, never what was picked in another one. */
+const plainSet = () => (ways?.base ?? room.base)?.set ?? room.set;
+/** Puts a layout in the room. What is locked is from then on as it is in that one. */
+const putOn = (d, layout) => { Object.assign(room, d, { layout }); room.now = nowHere(room); };
+/** `paint`: gives the colors for it, from the room with that layout in it. `anew`: as the app made it, not as it was left or saved. */
+function useLayout(key, paint, anew) {
+  if (key === room.layout && !paint && !anew) return; const l = ways.list?.find((q) => q.key === key); if (key !== room.layout || !anew) ways.kept[room.layout] = held(); const own = ways.own || Object.keys(ownCovers(room.set)).length; let next = anew ? null : structuredClone(keptOf(key)); const made = !next;
   if (!next && (key === FIRST || (key === 'start' && ways.base))) next = { ...structuredClone(ways.base ?? startingDesign(room)), dropped: [], on: null };
-  if (!next) { const has = new Set([...l.items, ...l.aside].map((i) => i.id)), known = isOwn(room.layout) || room.layout === FIRST ? [...ways.aside, ...[...room.items, ...(room.aside ?? [])].filter((i) => i.real && !ways.aside.some((q) => q.id === i.id))] : (room.aside ?? []).filter((i) => !room.dropped?.includes(i.id)), aside = known.filter((i) => !has.has(i.id)), one = structuredClone({ items: l.items, aside: [...aside, ...l.aside], dropped: l.aside.map((i) => i.id), set: room.set }); next = { ...one, hung: startWith({ ...room, ...one }), on: null }; }
-  if (set) next.set = set; for (const k of room.keep) if (room.now[k]) next.set[k] = room.now[k]; next.set = heldCovers(room, next.set);
-  change(() => { Object.assign(room, next, { layout: key }); const t = own && tidy(room); if (t) room.items = t.items; if (!isOwn(key)) room.pins = structuredClone(ways.pins); loosen(); seen(); if (made) shown = asIs(room); }); if (next.dropped.length) tip(`No room for the ${ITEMS[next.aside.find((i) => next.dropped.includes(i.id)).kind].name.toLowerCase()} in this one`, 4000);
+  if (!next) { const has = new Set([...l.items, ...l.aside].map((i) => i.id)), known = isOwn(room.layout) || room.layout === FIRST ? [...ways.aside, ...[...room.items, ...(room.aside ?? [])].filter((i) => i.real && !ways.aside.some((q) => q.id === i.id))] : (room.aside ?? []).filter((i) => !room.dropped?.includes(i.id)), aside = known.filter((i) => !has.has(i.id)), one = structuredClone({ items: l.items, aside: [...aside, ...l.aside], dropped: l.aside.map((i) => i.id), set: plainSet() }); next = { ...one, hung: startWith({ ...room, ...one }), on: null }; }
+  if (paint) { const r = { ...room, ...next }; next.set = { ...paint({ ...r, now: nowHere(r) }) }; }
+  change(() => { putOn(next, key); const t = (own || Object.keys(ownCovers(room.set)).length) && tidy(room); if (t) room.items = t.items; if (!isOwn(key)) room.pins = structuredClone(ways.pins); loosen(); seen(); if (made) shown = asIs(room); }); if (next.dropped.length) tip(`No room for the ${ITEMS[next.aside.find((i) => next.dropped.includes(i.id)).kind].name.toLowerCase()} in this one`, 4000);
 }
 // Layouts come in plans: one for each place of the main piece, such as the bed, with a few ways to set up the rest in each.
 // Every plan has a card that stays where it is, whichever is picked. The ways of the picked one are in a row of their own below.
@@ -595,7 +602,7 @@ function layoutCards() {
   const loved = (key) => room.saved.some((i) => i.loved && keyOf(i) === key), card = (l, name, small) => `<button class="look${l.key === room.layout ? ' on' : ''}" data-layout="${l.key}">${planCard(room, l.items, l.set)}<span>${esc(name)}${small ? `<small>${esc(small)}</small>` : ''}${loved(l.key) ? '<small class="heart">♥ Loved</small>' : ''}</span></button>`, put = (key, l, ...text) => card({ ...(key === room.layout ? held() : l()), key }, ...text);
   const own = (ways ? room.saved.filter((i) => isOwn(keyOf(i))).reverse() : []).map((i) => put(keyOf(i), () => keptOf(keyOf(i)), i.name)).join('');
   if (!ways?.list) return `${isOwn(room.layout) ? '' : `<button class="look on">${planCard(room, room.items, room.set)}<span>This one</span></button>`}${own}<p class="where finding">Finding other ways it all fits…</p>`;
-  const list = [...(room.layout === 'mine' || ways.kept.mine ? [{ key: 'mine' }] : []), ...offered()].map((l) => ({ ...l, ...(l.key === room.layout ? held() : keptOf(l.key) ?? { set: l.key === 'start' && ways.base ? ways.base.set : room.set }) })), names = namesOf(room, list.map((l) => l.items), ways.list[0].items).map((q, n) => (list[n].key === 'mine' ? ['Your own', ''] : q));
+  const list = [...(room.layout === 'mine' || ways.kept.mine ? [{ key: 'mine' }] : []), ...offered()].map((l) => ({ ...l, ...(l.key === room.layout ? held() : keptOf(l.key) ?? { set: plainSet() }) })), names = namesOf(room, list.map((l) => l.items), ways.list[0].items).map((q, n) => (list[n].key === 'mine' ? ['Your own', ''] : q));
   const first = revised() ? put(FIRST, () => ways.kept[FIRST] ?? ways.base ?? room.base, 'Starting design', 'As it first was') : '', only = list.length < 2 && !own ? `<p class="where finding">${room.pins?.length ? 'This is the only way with what stays.' : 'This is the only way it all fits.'}</p>` : '', tight = (l) => (l.note ? 'A little tight' : '');
   const lead = list.map((l) => mainOf(l.items)).find(Boolean), spot = (l) => (l.key === 'mine' || !l.items ? 'mine' : spotOf(room, l.items)), spots = lead ? [...new Set(list.map(spot))] : [];
   // The saved one on show can be deleted right here. For one of the app's own that goes back to how the app made it.
@@ -623,7 +630,10 @@ function pinSheet() {
   sheet(`<h2>Where should the ${n} stay?</h2><p>The other furniture is arranged around it.</p><div role="radiogroup" aria-label="Where">${row('here', p?.how === 'here', 'Exactly here', 'It won’t move at all')}${i.kind === 'table' && at === 4 ? row('4', p?.how === 'wall', 'In the middle', 'It may shift a little') : row(String(at), p?.how === 'wall', 'On this wall', `${cap(walls[at])}. It may shift along it`)}${[0, 1, 2, 3].filter((k) => k !== at).map((k) => row(String(k), false, cap(walls[k]), /doesn’t fit there/.test(why(k)) ? 'It doesn’t fit there' : 'Move it there', /doesn’t fit there/.test(why(k)))).join('')}</div>${p ? `<button class="primary" data-pin="off">Let it move again</button>` : ''}`, 'Cancel');
 }
 function pin(how) {
-  const i = room.items.find((q) => q.id === pinSheet.id), rest = (room.pins ?? []).filter((p) => p.id !== i.id), before = snapshot(); closeSheet();
+  closeSheet(); if (how === 'off') pinTo(how); else leavePage(() => pinTo(how));
+}
+function pinTo(how) {
+  const i = room.items.find((q) => q.id === pinSheet.id), rest = (room.pins ?? []).filter((p) => p.id !== i.id), before = snapshot();
   if (how === 'off') { change(() => { room.pins = rest; }); return toast(`The ${its(i)} may move again`); }
   const wrong = how === 'here' && troubles(room).find((t) => cannot(t) && t.items.includes(i.id)); if (wrong) return toast(`It can’t stay exactly there. ${wrong.text}`, 7000);
   pinning = { id: i.id, how, wall: how === 'here' ? spotOf(room, [i]) : +how, before }; room.pins = [...rest, pinAt(i, how === 'here' ? 'here' : 'wall', pinning.wall)];
@@ -636,7 +646,7 @@ function settlePin() {
     const why = ways.list.why, all = Object.values(why), text = (mainOf(room.items) === i ? why[wall] : all.find((t) => t.includes(its(i))) ?? all.find((t) => !/fit there/.test(t))) ?? all[0] ?? 'There’s no room for the rest'; Object.assign(room, JSON.parse(before)); ways = null; findWays();
     return sheet(`<h2>The ${its(i)} can’t go ${esc(names()[wall])}</h2><p>I tried the rest of the furniture in many places around it. The closest one still fails: ${esc(text.replace(/^(No|The|There|There’s|With|A) /, (c) => c.toLowerCase()))}.</p><p>I only go a few inches under what’s comfortable. Setting one piece aside under Rearrange may make room.</p>`);
   }
-  if (!kept) { useLayout(to.key, null, true); past[past.length - 1] = before; }
+  if (!kept) { const { set } = room; useLayout(to.key, () => set, true); /* this design, arranged anew */ past[past.length - 1] = before; }
   else { past.push(before); changed(); }
   toast(`${how === 'here' ? `The ${its(i)} stays right here` : `The ${its(i)} stays ${names()[wall]}`}${to?.note && !kept ? `. ${to.note}` : others ? '. The layouts go around it' : '. There’s no other way to arrange the rest'}`, 7000);
 }
@@ -644,15 +654,38 @@ const pinLine = () => { if (pinning) return ''; const on = (room.pins ?? []).map
 function surpriseMe() {
   const seen = sets().map((l) => l.set); let s; for (let i = 0; i < 8; i++) { s = dress(room, surprise(room.set, room.keep.filter((k) => k !== 'walls'))); if (!seen.some((q) => same(q, s))) break; }
   const others = tab === 'layouts' && !slot && !room.guest ? (ways?.list ? offered() : []).filter((l) => l.key !== room.layout && !l.note) : [];
-  if (others.length) useLayout(others[Math.floor(Math.random() * others.length)].key, s); else change(() => { room.set = s; });
+  if (others.length) useLayout(others[Math.floor(Math.random() * others.length)].key, (r) => dress(r, s)); else change(() => { room.set = s; });
 }
 
+// ---- what is tried on the page of one thing. Leaving that page asks whether to save it to this layout; if not, all is as it was before. ----
+let trial = null, answering = null; // trial: { was, past }, how the layout was when the page opened, and what undo went back to; answering: what the question on show is waiting for
+const begun = () => ({ was: { ...held(), layout: room.layout }, past: [...past] });
+/** Whether something on the open page was changed that isn't saved. */
+const untold = () => { if (!trial || !room || room.guest || asIs(room) === asIs(trial.was)) return false; const i = current(); return i ? !asSet(i) : !starting(); };
+/** The page that is open, by what it is about. */
+const pageOf = (s, { item, at, opening: o } = {}) => (['piece', 'wood'].includes(s) ? `${s} ${item?.id}` : s === 'own' ? `own ${o}` : s === 'hang' ? `hang ${at?.wall} ${placeAt(room, at.wall, at.along)?.mid}` : s);
+/** On to `next`, once it is settled what happens to the changes on this page. It doesn't come to that if they want to stay. */
+async function leavePage(next) {
+  if (!untold()) return next();
+  const i = current(), made = !i && ['mine', FIRST].includes(room.layout), name = i?.name ?? (!made && ways?.list ? layoutName() : '');
+  sheet(`<h2>Save your changes?</h2><p>${made ? 'They’re saved as a new layout.' : `They’re saved to ${name ? `“${esc(name)}”` : 'this layout'} only.`} Your other layouts stay as they are.</p><p><b>If you don’t save, your changes here are lost</b> and it all goes back to how it was.</p><button class="primary" data-do="pageSave">${made ? 'Save as a new layout' : 'Save to this layout'}</button><button class="outline" data-do="pageDrop">Don’t save</button>`, 'Keep editing');
+  const how = await new Promise((done) => { answering = done; }); if (!how) return;
+  if (how === 'save') return saveIdea(next);
+  const { was } = trial; past = trial.past; trial = null; putOn(structuredClone(was), was.layout); repin(); changed(); return next();
+}
+function answerPage(how) { const done = answering; answering = null; closeSheet(); done?.(how); }
+$('#sheet').addEventListener('close', () => { if (!$('#sheet').open) { const done = answering; answering = null; done?.(null); } });
+/** Real sizes are facts about the room, not something tried out: they stay, whatever happens to the rest. */
+function asFact(act) {
+  const more = untold(); act(); if (!trial) return; if (more) Object.assign(trial.was, startingDesign({ ...room, base: trial.was })); else trial = begun();
+}
 function drawPanel() {
   findWays();
   $('#moving').hidden = !room.items.length; $('#looking').hidden = room.guest; if (!room.items.length) setMoving(false);
   $('#madeUp').hidden = room.name !== SAMPLE.name;
   const p = $('#panel'), left = Object.fromEntries([...p.querySelectorAll('.strip')].map((e) => [e.dataset.of, [e.scrollLeft, e.scrollTop]]));
   if (slot === 'own' && !ownNow()) slot = room.openings.some((o) => o.id === covering) ? 'curtains' : null;
+  if (!slot) trial = null; else trial ??= begun();
   if (slot === 'hang') p.innerHTML = hangPanel();
   else if (slot === 'own') p.innerHTML = ownPanel();
   else if (slot === 'piece') {
@@ -689,12 +722,21 @@ beside.addEventListener('change', settle);
 { let y = null; const b = $('#bringBack'); b.addEventListener('pointerdown', (e) => { y = e.clientY; b.setPointerCapture(e.pointerId); }); b.addEventListener('pointermove', (e) => { if (y !== null && y - e.clientY > 14) { y = null; bringBack(); } }); b.addEventListener('pointerup', () => { y = null; }); }
 
 let picked = null;
-function onTap({ slot: s, item, at }) {
-  $('#tip').hidden = true; picked = item ?? null; spot = at ?? null; coloring = false;
-  slot = item ? (['chair', 'sofa', 'bench', 'plant', 'petbed', 'lamp', 'tv'].includes(item.kind) ? 'piece' : 'wood') : s;
+function onTap(tapped) {
+  const [s, o] = pageFor(tapped), same = slot && pageOf(s, { ...tapped, opening: o }) === pageOf(slot, { item: picked, at: spot, opening: covering });
+  if (same) openPage(tapped); else leavePage(() => { trial = null; openPage(tapped); });
+}
+/** Which page a tap is for, and of which opening. */
+function pageFor({ slot: s, item, at }) {
+  if (item) return [['chair', 'sofa', 'bench', 'plant', 'petbed', 'lamp', 'tv'].includes(item.kind) ? 'piece' : 'wood'];
   // A tap on something picked for this wall goes straight to it.
-  if (s === 'art' && spot) { const place = placeAt(room, spot.wall, spot.along); if (place && hungAt(room, place)?.idea) slot = 'hang'; }
-  if (s === 'curtains' && spot) { const o = openingAt(spot); if (o && !inCurtain(o)) { slot = 'own'; covering = o.id; } }
+  if (s === 'art' && at) { const place = placeAt(room, at.wall, at.along); if (place && hungAt(room, place)?.idea) return ['hang']; }
+  if (s === 'curtains' && at) { const o = openingAt(at); if (o && !inCurtain(o)) return ['own', o.id]; }
+  return [s];
+}
+function openPage(tapped) {
+  $('#tip').hidden = true; picked = tapped.item ?? null; spot = tapped.at ?? null; coloring = false;
+  const [s, o] = pageFor(tapped); slot = s; if (o) covering = o;
   drawPanel(); bringBack();
 }
 // ---- one window, or one door nobody uses, with a covering of its own ----
@@ -717,13 +759,15 @@ function ownPanel() {
   if (coloring && list.length) return `${head}<button class="tips back" data-do="kinds">${icon('back')}Change the style</button><div class="strip wrap" data-of="own.${now.kind.id}">${[...(list.some((q) => q.id === id) ? [] : [{ ...now, name: ownWords(id).split(': ')[1] }]), ...list].map((q) => `<button class="chip${q.id === id ? ' on' : ''}" data-own="${esc(q.id)}">${dye(q)}${esc(q.name)}</button>`).join('')}<label class="chip"><i class="any"><input type="color" data-any="own" value="${now.c}" aria-label="Any color"></i>Any color</label></div>`;
   const next = all.find((q) => q.at > o.at) ?? all[0], twins = o.kind === 'window' ? all.filter((q) => q.kind === 'window' && coverOn(room, q) !== id) : [], line = (d, text) => `<button class="tips" data-do="${d}">${text}${icon('next')}</button>`;
   return `${head}<div class="strip covers" data-of="own">${o.kind === 'blocked' ? mineCard('door', now.mine) : ''}${ownKinds(o).map((k) => `<button class="look${k === now.kind ? ' on' : ''}" data-own="${esc(ownAs(id, k.id))}">${ownCard(room, o, k)}<span>${k.name}</span></button>`).join('')}</div>${list.length ? `<button class="recolor" data-do="recolor"><span class="colors">${list.filter((q) => q.id !== id).slice(0, 4).map(dye).join('')}</span>Choose its color${icon('next')}</button>` : ''}${now.mine ? mineLines(now.mine, doorNote(o, now.mine)) : ''}${now.kind.why ? `<p class="where">${now.kind.why}</p>` : ''}
-    ${o.kind === 'window' && id !== 'bare' ? `<button class="switch closed" role="switch" aria-checked="${!!o.shut}" data-do="shutOne"><i></i>Always closed</button>` : ''}${twins.length ? line('ownTwins', `Same on the other window${twins.length > 1 ? 's' : ''}`) : ''}${next ? line('ownNext', next.kind === 'blocked' ? 'Go to the unused door' : `Go to the ${o.kind === 'window' ? 'other' : ''} window`.replace('  ', ' ')) : ''}${windows ? line('whole', 'Cover the whole wall instead') : ''}`;
+    ${o.kind === 'window' && id !== 'bare' ? `<button class="switch closed" role="switch" aria-checked="${isShut(room, o)}" data-do="shutOne"><i></i>Always closed</button>` : ''}${twins.length ? line('ownTwins', `Same on the other window${twins.length > 1 ? 's' : ''}`) : ''}${next ? line('ownNext', next.kind === 'blocked' ? 'Go to the unused door' : `Go to the ${o.kind === 'window' ? 'other' : ''} window`.replace('  ', ' ')) : ''}${windows ? line('whole', 'Cover the whole wall instead') : ''}`;
 }
 /** Changes what covers single openings, and moves what would then stand in the way. */
 function recover(act) {
   let moved; change(() => { act(); noteCovers(room); const t = tidy(room); if (t) { room.items = t.items; moved = t.moved; } });
   if (moved) toast(`I moved the ${moved} so everything fits`, 5000);
 }
+/** Keeps one window covered by day too, or not, in this layout. */
+const keepShut = (o, on) => { if (on === !!o.shut) delete room.set[shutKey(o)]; else room.set[shutKey(o)] = on ? '1' : '0'; };
 const splitWall = (wall) => { for (const o of room.openings) if (o.wall === wall && coverable(o) && !coverOn(room, o)) room.set[coverKey(o)] = 'bare'; };
 /** From curtains over the whole wall: each opening behind them starts in the same color. */
 const seeOwn = () => { const o = ownNow(); if (o) studio?.lookAt(o.wall, o.at + o.width / 2, 55); };
@@ -866,7 +910,7 @@ function choose(k, id) {
 function toggleKeep(k) {
   const r = draft ?? room, on = !r.keep.includes(k), act = () => { r.keep = on ? [...r.keep, k] : r.keep.filter((q) => q !== k); };
   if (draft) { act(); return drawAsk(); }
-  if (k === 'own') { const o = ownNow(); return change(() => { room.set[coverKey(o)] ??= 'bare'; keepCover(room, o); }); }
+  if (k === 'own') { const o = ownNow(); if (trial) trial.was.set[coverKey(o)] ??= 'bare'; /* a lock changes nothing that shows */ return change(() => { room.set[coverKey(o)] ??= 'bare'; keepCover(room, o); }); }
   change(() => {
     act(); if (!on) return;
     if (k !== 'walls' || !room.now.walls) room.now[k] = room.set[k]; // what is there now, unless we know the real walls
@@ -894,7 +938,7 @@ function tools() {
   const r = plan.room, item = r.items.find((i) => i.id === plan.picked), o = r.openings.find((q) => q.id === plan.picked), off = r.aside?.find((i) => i.id === plan.picked), t = $('#tools');
   if (off) { t.innerHTML = `<div class="two"><button class="act" data-do="putBack">${icon('up')}Put it back</button><button class="act" data-do="bin">${icon('bin')}Delete</button></div>`; return; }
   if (item) t.innerHTML = `${item.kind === 'bed' ? `<div class="two">${Object.entries(BEDS).map(([k, b]) => `<button data-bedsize="${k}" class="${item.bed === k ? 'on' : ''}">${b.name}</button>`).join('')}</div>` : `<div class="two">${counter('item.w', 'Wide', `${Math.round(item.w)}″`)}${counter('item.d', 'Deep', `${Math.round(item.d)}″`)}</div>`}<div class="two">${scannable && item.kind !== 'tv' ? `<button data-measure="${item.kind}">Measure</button>` : ''}<button class="act" data-do="turn">${icon('turn')}Turn</button><button data-do="setAside">Set aside</button></div>`;
-  else if (o) t.innerHTML = `${['door', 'blocked'].includes(o.kind) ? useDoor(o, r) : ''}<div class="two">${Object.entries(OPENINGS).filter(([k]) => !['door', 'blocked'].includes(o.kind) || ['closet', 'window'].includes(k)).map(([k]) => `<button data-kind="${k}" class="${(o.shut ? 'blocked' : o.kind) === k ? 'on' : ''}">${{ door: 'Door', closet: 'Closet', window: 'Window', blocked: o.kind === 'window' ? 'Always covered' : 'Never used' }[k]}</button>`).join('')}</div><div class="two">${counter('open.width', 'Wide', `${o.taped === o.width ? '' : '~'}${inches(o.width)}`)}<button class="act" data-do="remove">${icon('bin')}Remove</button></div><div class="two">${bareWalls(r, o.wall).filter((b) => b.left === o || b.right === o).map((b) => { const q = b.left === o ? b.right : b.left; return `<button data-bare="${b.wall}.${b.n}">${b.sure && !b.photo ? '' : '~'}${inches(b.size)}<small>of wall to ${nextTo(q)}</small></button>`; }).join('')}</div>`;
+  else if (o) t.innerHTML = `${['door', 'blocked'].includes(o.kind) ? useDoor(o, r) : ''}<div class="two">${Object.entries(OPENINGS).filter(([k]) => !['door', 'blocked'].includes(o.kind) || ['closet', 'window'].includes(k)).map(([k]) => `<button data-kind="${k}" class="${(isShut(r, o) ? 'blocked' : o.kind) === k ? 'on' : ''}">${{ door: 'Door', closet: 'Closet', window: 'Window', blocked: o.kind === 'window' ? 'Always covered' : 'Never used' }[k]}</button>`).join('')}</div><div class="two">${counter('open.width', 'Wide', `${o.taped === o.width ? '' : '~'}${inches(o.width)}`)}<button class="act" data-do="remove">${icon('bin')}Remove</button></div><div class="two">${bareWalls(r, o.wall).filter((b) => b.left === o || b.right === o).map((b) => { const q = b.left === o ? b.right : b.left; return `<button data-bare="${b.wall}.${b.n}">${b.sure && !b.photo ? '' : '~'}${inches(b.size)}<small>of wall to ${nextTo(q)}</small></button>`; }).join('')}</div>`;
   else t.innerHTML = `<div class="two">${r.items.length ? `<button class="act" data-do="layout">${icon('dice')}Try another layout</button>` : ''}<button data-do="add">+ Add something</button></div>`;
 }
 const redraw = () => { plan.draw(); status(); tools(); };
@@ -902,7 +946,7 @@ function finishPlan() {
   const { done } = plan; plan.done = null; plan.picked = null; done?.();
 }
 function moveThings() {
-  const before = snapshot(), all = () => JSON.stringify([room.items, room.openings, room.size, room.taped, room.casing ?? null, room.aside ?? []]), start = all();
+  const before = snapshot(), all = () => JSON.stringify([room.items, room.openings, room.size, room.taped, room.casing ?? null, room.aside ?? [], room.set]), start = all();
   planScreen({ title: 'Rearrange', text: 'Drag anything. What stays in the strip is left out of the room. ~ is a guess.', room, aside: true, button: 'Done', done: () => {
     if (start !== all()) { past.push(before); room.edited = Date.now(); const t = tidy(room); if (t) { room.items = t.items; if (t.moved) toastSoon = `I moved the ${t.moved} so everything fits`; } }
     repin(); go('studio', true); slot = null; show(start === all()); drawPanel(); keep.saveRoom(room).catch(() => {}); if (toastSoon) toast(toastSoon, 7000); toastSoon = '';
@@ -960,19 +1004,19 @@ const design = () => structuredClone({ set: room.set, items: room.items, aside: 
 const another = (name) => { let t = name; for (let n = 2; room.saved.some((i) => i.name.toLowerCase() === t.toLowerCase()); n++) t = `${name.slice(0, 36)} ${n}`; return t; };
 const layoutName = () => { const n = ways?.list?.findIndex((l) => l.key === room.layout) ?? -1; return n < 0 ? 'My layout' : namesOf(room, ways.list.map((l) => l.items), ways.list[0].items)[n].filter(Boolean).join(', ').slice(0, 60); };
 /** Puts what is on show in `i`. Steps that can be undone, back to where this layout came on show, belong to it from now on. */
-async function keepAs(i, text) {
-  const was = [room.layout, room.on ?? null]; Object.assign(i, design()); if (!room.saved.includes(i)) room.saved.unshift(i); room.on = i.id; room.layout = keyOf(i); seen();
+async function keepAs(i, text, next) {
+  const was = [room.layout, room.on ?? null]; trial = null; Object.assign(i, design()); if (!room.saved.includes(i)) room.saved.unshift(i); room.on = i.id; room.layout = keyOf(i); seen();
   for (let n = past.length - 1; n >= 0; n--) { const p = JSON.parse(past[n]); if (p.layout !== was[0] || (p.on ?? null) !== was[1]) break; past[n] = JSON.stringify({ ...p, layout: room.layout, on: room.on }); }
   if (ways && was[0] !== room.layout) delete ways.kept[was[0]];
   const stored = keep.saveRoom(room).catch(() => {}); await keep.savePicture(i.id, await studio.small()).catch(() => {}); if (i.layout === 'start') await keepPicture(); await stored; closeSheet(); drawPanel();
-  if (was[0] !== room.layout) $('#panel [data-of=layouts] .on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); await saveOut(room, text);
+  if (was[0] !== room.layout) $('#panel [data-of=layouts] .on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); const r = room; await next?.(); await saveOut(r, text);
 }
-/** Save this: the layout on show is from now on as it is now. Nothing else is made of it. */
-async function saveIdea() {
+/** Save this: the layout on show is from now on as it is now. Nothing else is made of it. `next`: what to go on to once it is kept here. */
+async function saveIdea(next) {
   if (room.guest) return savePick(); const i = current();
-  if (i) return asSet(i) ? toast('Already saved') : keepAs(i, 'Saved');
+  if (i) return asSet(i) ? toast('Already saved') : keepAs(i, 'Saved', next);
   if (starting()) return toast('This is the starting design. Change something first');
-  await keepAs(['mine', FIRST].includes(room.layout) ? { id: newId(), name: another('My layout') } : { id: newId(), name: layoutName(), layout: room.layout }, 'Saved');
+  await keepAs(['mine', FIRST].includes(room.layout) ? { id: newId(), name: another('My layout') } : { id: newId(), name: layoutName(), layout: room.layout }, 'Saved', next);
 }
 /** The one it came from stays as it was. */
 function saveNew() { nameSheet(null, another(isOwn(room.layout) ? current()?.name ?? 'My layout' : layoutName())); }
@@ -985,7 +1029,7 @@ async function layoutNamed() {
 async function forget(id) {
   const i = room.saved.find((q) => q.id === id); if (!i) return; const key = keyOf(i), on = !room.guest && ways?.list && current() === i; if (on) room.on = id;
   const before = on && JSON.stringify({ ...JSON.parse(snapshot()), back: i }); room.saved = room.saved.filter((q) => q !== i); if (ways) delete ways.kept[key];
-  if (on) { if (isOwn(key)) useLayout('start'); else useLayout(key, key === 'start' ? null : { ...room.base.set }, true); past[past.length - 1] = before; delete ways.kept[key]; drawPanel(); }
+  if (on) { if (isOwn(key)) useLayout('start'); else useLayout(key, null, true); past[past.length - 1] = before; delete ways.kept[key]; drawPanel(); }
   if (room.on === id) room.on = null; keep.deletePicture(id).catch(() => {}); await keep.saveRoom(room); return on;
 }
 /** Someone the room was sent to picks what they love: each is one more. */
@@ -1168,7 +1212,7 @@ function answerSheet() {
 /** Shows a look in the room. One of Claude's may come with another layout, always one of those the app has checked. */
 function tryLook(l) {
   if ($('#sheet').open) closeSheet(); const to = layoutOf(l);
-  if (to) useLayout(to.key, l.set); else change(() => { room.set = l.set; });
+  if (to) useLayout(to.key, (r) => worn(r, l.look)); else change(() => { room.set = l.set; });
   const state = `${room.id} ${room.keep}`; if (tryLook.told !== state && keptBy(l.look).length) { tryLook.told = state; lockToast(l.look); } else if (heldBack) { heldBack = null; $('#toast').hidden = true; } // said once, not at every look
 }
 /** Why Claude suggests what is on show. */
@@ -1241,7 +1285,7 @@ async function openLink() {
   const mine = rooms.find((r) => r.id === got.room.id);
   if (got.kind === 'pick') {
     const r = mine ?? got.room; for (const i of got.room.saved) { const known = r.saved.find((q) => q.id === i.id || same(q.set, i.set)); if (known) known.loved = true; else r.saved.unshift({ ...i, loved: true }); }
-    await keep.saveRoom(r); await open(r); const first = r.saved.find((i) => i.loved); if (first) change(() => { Object.assign(room, asSaved(first), { layout: keyOf(first) }); loosen(); seen(); }); if (!room.items.length) ideas(); else { slot = null; tab = 'layouts'; drawPanel(); toast('What they love is under Layouts, with a heart', 7000); } return true;
+    await keep.saveRoom(r); await open(r); const first = r.saved.find((i) => i.loved); if (first) change(() => { putOn(asSaved(first), keyOf(first)); loosen(); seen(); }); if (!room.items.length) ideas(); else { slot = null; tab = 'layouts'; drawPanel(); toast('What they love is under Layouts, with a heart', 7000); } return true;
   }
   // `own` marks a room made for the person who opens it; otherwise it is someone else's, shown to pick from.
   const own = /[?&]own\b/.test(location.search);
@@ -1268,17 +1312,17 @@ addEventListener('keydown', (e) => {
 const actions = {
   scan: startScan, type: () => { begin(); ask('size'); },
   sample: async () => open(await sampleRoom(), true),
-  askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave, undo: () => { pinning = null; const p = past.pop(); if (p) { const { back, ...was } = JSON.parse(p); if (back && !room.saved.some((i) => i.id === back.id)) room.saved.unshift(back); Object.assign(room, was); changed(); } },
+  askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave, undo: () => { pinning = null; const p = past.pop(); if (trial && past.length < trial.past.length) trial = null; if (p) { const { back, ...was } = JSON.parse(p); if (back && !room.saved.some((i) => i.id === back.id)) room.saved.unshift(back); Object.assign(room, was); changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); },
-  moveFurniture, measurements, measurePhotos, drawers, shut: () => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') { if (on) o.shut = true; else delete o.shut; } show(); drawPanel(); keep.saveRoom(room).catch(() => {}); }, recolor: () => { coloring = true; drawPanel(); }, kinds: () => { coloring = false; drawPanel(); }, rotate: () => studio.rotate(), rotateLeft: () => studio.rotate(-1), bringBack, share: shareSheet, closeSlot: () => { slot = null; drawPanel(); }, closeSheet,
+  moveFurniture, measurements, measurePhotos, drawers, shut: () => change(() => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') keepShut(o, on); }), recolor: () => { coloring = true; drawPanel(); }, kinds: () => { coloring = false; drawPanel(); }, rotate: () => studio.rotate(), rotateLeft: () => studio.rotate(-1), bringBack, share: shareSheet, closeSlot: () => leavePage(() => { trial = null; slot = null; drawPanel(); }), pageSave: () => answerPage('save'), pageDrop: () => answerPage('drop'), closeSheet,
   surprise: surpriseMe,
-  move: moveThings, ideas, save: saveIdea, saveNew, layoutNamed, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend, askHere, answer: answerSheet, keySheet: () => keySheet(), newKey: () => { keySheet(' '); $('#sheet .oops').remove(); }, saveKey, removeKey: () => { claude.removeKey(); drawPanel(); closeSheet(); toast('Key removed from this browser'); },
-  pin: pinSheet, unpin: () => change(() => { room.pins = []; }), restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) { if (ways?.list) ways.kept[room.layout] = held(); change(() => { Object.assign(room, structuredClone(room.base), { layout: 'start', dropped: [], on: null }); loosen(); }); } },
+  move: moveThings, ideas, save: () => saveIdea(), saveNew, layoutNamed, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend, askHere, answer: answerSheet, keySheet: () => keySheet(), newKey: () => { keySheet(' '); $('#sheet .oops').remove(); }, saveKey, removeKey: () => { claude.removeKey(); drawPanel(); closeSheet(); toast('Key removed from this browser'); },
+  pin: pinSheet, unpin: () => change(() => { room.pins = []; }), restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) { if (ways?.list) ways.kept[room.layout] = held(); change(() => { putOn({ ...structuredClone(room.base), dropped: [], on: null }, 'start'); loosen(); }); } },
   hang: () => { slot = 'hang'; const place = placeAt(room, spot.wall, spot.along), best = hangIdeas(room, place)[0]; if (best && !hungAt(room, place) && dressed(room, place.wall) < 2) hang(best.id); else drawPanel(); }, whyHang,
   bare: () => { const i = piece(); bareSheet(wallBehind(room, i), i); }, trimSize: () => bareSheet(null), useBare, barePhoto: () => bareInPhoto('size'), trimPhoto: () => bareInPhoto('trim'),
   pickMine: () => $('#mineFile').click(), pasteMine, mineSize, mineTurn, dropMine: () => { closeSheet(); putMine(mining.of, mining.n, null); },
-  split, whole: () => { const o = ownNow(); spot = { wall: o.wall, along: o.at + o.width / 2 }; slot = 'curtains'; coloring = false; const stay = coverStays(room, o); recover(() => { for (const q of [o, ...besideOf(o)]) delete room.set[coverKey(q)]; if (stay && !room.keep.includes('curtains')) { room.keep.push('curtains'); room.now.curtains = room.set.curtains; } }); }, ownNext: () => { const o = ownNow(), all = besideOf(o); covering = (all.find((q) => q.at > o.at) ?? all[0]).id; coloring = false; drawPanel(); seeOwn(); },
-  ownTwins: () => { const o = ownNow(), id = coverOn(room, o); recover(() => { for (const q of besideOf(o)) if (q.kind === 'window') room.set[coverKey(q)] = id; }); }, shutOne: () => { const o = ownNow(); if (o.shut) delete o.shut; else o.shut = true; show(); drawPanel(); keep.saveRoom(room).catch(() => {}); },
+  split, whole: () => { const o = ownNow(); spot = { wall: o.wall, along: o.at + o.width / 2 }; slot = 'curtains'; coloring = false; const stay = coverStays(room, o); recover(() => { for (const q of [o, ...besideOf(o)]) delete room.set[coverKey(q)]; if (stay && !room.keep.includes('curtains')) { room.keep.push('curtains'); room.now.curtains = room.set.curtains; } }); }, ownNext: () => { const o = ownNow(), all = besideOf(o), to = (all.find((q) => q.at > o.at) ?? all[0]).id; return leavePage(() => { trial = null; covering = to; coloring = false; drawPanel(); seeOwn(); }); },
+  ownTwins: () => { const o = ownNow(), id = coverOn(room, o); recover(() => { for (const q of besideOf(o)) if (q.kind === 'window') room.set[coverKey(q)] = id; }); }, shutOne: () => { const o = ownNow(); change(() => keepShut(o, !isShut(room, o))); },
   unlockHeld, tips: tipSheet, realSize, again, useSize, notes: notesSheet, addNote, noteIt, inspo: inspoSheet, pickPhoto: () => { addPhotos.of = 'room'; $('#photo').click(); }, pasteInspo, addInspo, usePasted: () => { if (!addText($('#pasted').innerText)) toast('There’s no picture, link or color code in that'); }, install: async () => { const p = install; install = null; await p?.prompt(); inspoSheet(); }, paste, useAnswer: () => { if (takeIdeas($('#answer').value)) closeSheet(); else toast('There’s no idea link in that. Copy the whole answer'); },
   planDone: finishPlan, layout, add: addSheet, roomSize: sizeSheet, taped: () => { plan.room.taped = ['w', 'd', 'h']; closeSheet(); toast('Got it. These are your own measurements'); }, remove: () => { const r = plan.room; if (r.items.some((i) => i.id === plan.picked)) return actions.setAside(); if (r.aside?.some((i) => i.id === plan.picked)) return actions.bin(); r.openings = r.openings.filter((o) => o.id !== plan.picked); plan.picked = null; redraw(); },
   setAside: () => place(setAside(plan.room, plan.picked)), putBack: () => { const next = putBack(plan.room, plan.picked); if (next) place(next); else toast('There’s no free spot for it. Move something first'); }, bin: () => place({ aside: plan.room.aside.filter((i) => i.id !== plan.picked) }),
@@ -1298,7 +1342,7 @@ document.addEventListener('click', async (e) => {
     else if (d.hang) hang(d.hang); else if (d.scheme) hang(hungAt(room, placeAt(room, spot.wall, spot.along)).idea.id, d.scheme); else if (d.pin) pin(d.pin); else if (d.layout) { const back = here === 'layouts'; enter(); if (back && d.layout === room.layout) { show(); drawPanel(); } else useLayout(d.layout); } else if (d.tab) { tab = d.tab; drawPanel(); } else if (d.look) tryLook(sets().find((q) => q.key === d.look)); else if (d.own) coverWith(d.own); else if (d.kindof) choose(d.kindof, kindAs(d.kindof, room.set[d.kindof], d.to)); else if (d.choice) choose(d.slot, d.choice); else if (d.keep) toggleKeep(d.keep);
     else if (d.less) step(d.less, -1); else if (d.more) step(d.more, 1); else if (d.name) nameIt(d.name); else if (d.bed) { draft.bed = d.bed === 'none' ? null : d.bed; drawAsk(); } else if (d.measure) await measurePiece(d.measure); else if (d.type) { draft.typing = draft.typing === d.type ? null : d.type; if (draft.typing) draft.sizes[d.type] ??= { w: ITEMS[d.type].w, d: ITEMS[d.type].d, h: ITEMS[d.type].h }; drawAsk(); } else if (d.bedsize) { const i = plan.room.items.find((q) => q.id === plan.picked); Object.assign(i, { bed: d.bedsize, w: BEDS[d.bedsize].w + 6, d: BEDS[d.bedsize].l + 6 }); place(carry(plan.room, i.id, middle(i))); }
     else if (d.bare) { const [w, n] = d.bare.split('.').map(Number), b = bareWalls(plan.room, w)[n], i = plan.room.items.find((q) => { const s = wallBehind(plan.room, q); return s?.wall === w && s.n === n; }); bareSheet(b, i); }
-    else if (d.kind) { const o = plan.room.openings.find((q) => q.id === plan.picked); delete o.shut; if (o.kind === 'window' && d.kind === 'blocked') { o.shut = true; return redraw(); } // still a window, just always covered
+    else if (d.kind) { const o = plan.room.openings.find((q) => q.id === plan.picked); delete o.shut; delete plan.room.set?.[shutKey(o)]; if (o.kind === 'window' && d.kind === 'blocked') { o.shut = true; return redraw(); } // still a window, just always covered
       o.kind = d.kind; if (d.kind === 'window' && !o.bottom) o.bottom = 36; if (d.kind !== 'window') { o.bottom = 0; o.top = Math.max(o.top, 78); } redraw(); }
     else if (d.add) addItem(d.add); else if (d.hole) addHole(d.hole); else if (d.word) { const w = $('#wish'); w.value = w.value.trim() ? `${w.value.trim()}, ${d.word.toLowerCase()}` : d.word; }
     else if (d.try) { const { set } = tipSheet.list[d.try]; closeSheet(); change(() => { Object.assign(room.set, set); }); toast('Not for you? Tap undo at the top', 5000); }
@@ -1309,7 +1353,7 @@ document.addEventListener('click', async (e) => {
     else if (d.note) { await takeNote(); noteSheet(d.note); } else if (d.unnote) { await takeNote(); room.notes = room.notes.filter((i) => i.id !== d.unnote); await keep.saveRoom(room); noted = room; const at = $('#sheet').scrollTop; notesSheet(); $('#sheet').scrollTop = at; }
     else if (d.uninspo) { room.inspo = room.inspo.filter((i) => i.id !== d.uninspo); keep.deletePicture(d.uninspo).catch(() => {}); await keep.saveRoom(room); inspoSheet(); }
     else if (d.along) { if (along().some((i) => i.id === d.along)) without.add(d.along); else without.delete(d.along); wish = $('#wish').value; const at = $('.along').scrollLeft; aiSheet(); $('.along').scrollLeft = at; aiPicture(); }
-    else if (d.idea) { const i = room.saved.find((q) => q.id === d.idea); closeSheet(); enter(); if (ways?.list) ways.kept[room.layout] = held(); change(() => { Object.assign(room, asSaved(i), { layout: keyOf(i) }); loosen(); seen(); }); }
+    else if (d.idea) { const i = room.saved.find((q) => q.id === d.idea); closeSheet(); enter(); if (ways?.list) ways.kept[room.layout] = held(); change(() => { putOn(asSaved(i), keyOf(i)); loosen(); seen(); }); }
     else if (d.retitle) { const i = room.saved.find((q) => q.id === d.retitle); nameSheet(i, i.name); }
     else if (d.unsave) { await forget(d.unsave); drawPanel(); if (here === 'layouts') drawLayouts(); if (room.saved.length) ideas(); else closeSheet(); }
     else if (d.forget) { const own = isOwn(keyOf(room.saved.find((i) => i.id === d.forget))); await forget(d.forget); $('#panel [data-of=layouts] .on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); toast(`${own ? 'Layout deleted' : 'Your changes are deleted'}. Undo at the top brings ${own ? 'it' : 'them'} back`, 6000); }

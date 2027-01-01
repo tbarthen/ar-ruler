@@ -2,7 +2,7 @@
 import { choice, ownCover, SLOTS } from './style.js';
 import { mineOf } from './mine.js';
 import { standing } from './wallart.js';
-import { coverOn, footprint, oneByOne, onWall } from './plan.js';
+import { coverOn, footprint, isShut, oneByOne, onWall } from './plan.js';
 
 const shade = (hex, k) => `#${[1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('')}`;
 const LEAVES = [[14, 10, 40], [22, 22, -30], [12, 34, 40], [24, 46, -30], [44, 8, -30], [36, 20, 40], [46, 32, -30], [34, 44, 40], [66, 12, 40], [76, 24, -30], [64, 36, 40], [96, 10, -30], [88, 22, 40], [98, 34, -30], [118, 12, 40], [126, 26, -30]];
@@ -73,7 +73,7 @@ export function kindCard(room, slot, o) {
 export function planCard(room, items, set) {
   const { w, d } = room.size, of = (k) => choice(k, set[k]), wood = of('wood').c, b = of('bedding'), r = (x, y, a, e, fill, more = '') => `<rect x="${x}" y="${y}" width="${a}" height="${e}" fill="${fill}"${more}/>`, line = ` stroke="${shade(wood, 0.6)}" stroke-width="1.5"`;
   let s = r(-5, -5, w + 10, d + 10, '#57463a') + r(0, 0, w, d, shade(of('floor').c, 1.12));
-  for (const o of room.openings) { const p = onWall(room, o.wall, o.at, -5), q = onWall(room, o.wall, o.at + o.width, 0); s += r(Math.min(p[0], q[0]), d - Math.max(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), coverOn({ ...room, set }, o) ? ownCover(coverOn({ ...room, set }, o)).c ?? '#fffaf2' : (o.shut || o.kind === 'blocked') && !oneByOne({ ...room, set }, o.wall) ? of('curtains').c : o.kind === 'blocked' ? '#fffaf2' : { door: '#fffaf2', closet: '#cbb79c', window: '#a9c6d6' }[o.kind]); }
+  for (const o of room.openings) { const p = onWall(room, o.wall, o.at, -5), q = onWall(room, o.wall, o.at + o.width, 0); s += r(Math.min(p[0], q[0]), d - Math.max(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), coverOn({ ...room, set }, o) ? ownCover(coverOn({ ...room, set }, o)).c ?? '#fffaf2' : (isShut({ ...room, set }, o) || o.kind === 'blocked') && !oneByOne({ ...room, set }, o.wall) ? of('curtains').c : o.kind === 'blocked' ? '#fffaf2' : { door: '#fffaf2', closet: '#cbb79c', window: '#a9c6d6' }[o.kind]); }
   for (const i of items) {
     const f = footprint(i), a = f.x1 - f.x0, e = f.y1 - f.y0, x = f.x0, y = d - f.y1; if (i.kind === 'table') { const up = i.turn % 2 === 0, W = i.w, D = i.d; s += `<g transform="translate(${x + a / 2} ${y + e / 2}) rotate(${up ? 0 : 90}) translate(${-W / 2} ${-D / 2})">${[W / 4, W * 3 / 4].map((u) => [1, D - 16].map((v) => r(u - 9, v, 18, 15, '#b99a78', ' rx="3"' + line)).join('')).join('')}${r(0, 12, W, D - 24, wood, ' rx="2"' + line)}</g>`; continue; }
     if (i.kind !== 'bed') { s += i.kind === 'plant' ? `<circle cx="${x + a / 2}" cy="${y + e / 2}" r="${a / 2}" fill="#7f9a6c"/>` : r(x, y, a, e, i.kind === 'petbed' ? '#e2d3bb' : ['chair', 'bench', 'sofa'].includes(i.kind) ? '#b99a78' : i.kind === 'lamp' ? '#ffe2b0' : wood, `${i.kind === 'petbed' ? ' rx="8"' : ' rx="1.5"'}${line}`); continue; }
