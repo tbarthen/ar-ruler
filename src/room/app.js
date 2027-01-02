@@ -46,7 +46,9 @@ function go(name, replace) {
   if ((name === 'home' || name === 'layouts') && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (name !== 'studio') studio?.stop(); if (name !== 'layouts') $('#layoutList').innerHTML = $('#layoutMore').innerHTML = '';
 }
+let erased = -1e9; // when Backspace was last pressed
 addEventListener('popstate', (e) => {
+  if (performance.now() - erased < 500) { history.pushState({ screen: here, over: e.state?.screen }, ''); return; } // some browsers go back at Backspace
   if ($('#sheet').open) { $('#sheet').close(); history.pushState({ screen: here }, ''); return; }
   if (here === 'plan' && plan.done && !draft) { finishPlan(); return; }
   if (here === 'ask' && draft && draft.step > 0) { history.pushState({ screen: here }, ''); askBack(); return; }
@@ -333,9 +335,15 @@ let toastTimer;
 let heldBack = null; // what the message on show offers to unlock
 function toast(text, ms = 3500) { heldBack = null; const t = $('#toast'); t.textContent = text; t.hidden = false; if (t.showPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms); }
 function tip(text, ms = 5000) { const t = $('#tip'); t.textContent = text; t.hidden = false; clearTimeout(tipTimer); tipTimer = setTimeout(() => { t.hidden = true; }, ms); }
-function sheet(html, close = 'Close') { offering = null; const s = $('#sheet'); s.innerHTML = `${html}<button class="outline" data-do="closeSheet">${close}</button>`; if (!s.open) { $('#toast').hidden = true; s.showModal(); s.focus(); } s.scrollTop = 0; }
+function sheet(html, close = 'Close') { offering = null; const s = $('#sheet'); s.innerHTML = `${html}<button class="outline" data-do="closeSheet">${close}</button>`; if (!s.open) { $('#toast').hidden = true; s.showModal(); s.focus(); } s.scrollTop = 0; typeHere(); }
 const closeSheet = () => $('#sheet').close();
-$('#sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget && !asking) closeSheet(); });
+// A press beside the dialog closes it. Not one that began in it, such as marking text with the mouse and letting go further out, nor one on its own margin.
+const outside = (e) => { const r = $('#sheet').getBoundingClientRect(); return e.target === $('#sheet') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+let pressed = false; $('#sheet').addEventListener('pointerdown', (e) => { pressed = outside(e); }); $('#sheet').addEventListener('click', (e) => { if (pressed && outside(e) && !asking) closeSheet(); pressed = false; });
+/** Whether something is typed into, so that every key belongs to it. */
+const TYPED = 'textarea, input:not([type=color], [type=file]), [contenteditable=true]', typing = (e) => !!e.target.closest?.(TYPED);
+/** With a mouse there is a keyboard too: the cursor goes in the dialog's text box. On a phone that would only bring up its keyboard. */
+function typeHere() { const box = matchMedia('(hover: hover) and (pointer: fine)').matches && $('#sheet').querySelector(TYPED); if (!box) return; box.focus({ preventScroll: true }); if (box.value !== undefined) box.setSelectionRange(box.value.length, box.value.length); }
 
 // ---- a new room, one question at a time ----
 const SHOWN = ['nightstand', 'low', 'tall', 'wide', 'shelf', 'desk', 'sofa', 'coffee', 'table', 'chair', 'bench', 'tv', 'lamp', 'plant', 'petbed'];
@@ -1308,7 +1316,7 @@ function pickWord(b) {
   const w = b.dataset.word, box = $('#wish'), had = box.value.trim(), list = b.closest('[data-list]');
   if (isPicked(w, had)) { const at = had.toLowerCase().lastIndexOf(w.toLowerCase()); tapWords.delete(w); box.value = (had.slice(0, at) + had.slice(at + w.length).replace(/^[.,]?\s*/, '')).trim().replace(/,$/, ''); }
   else { tapWords.add(w); box.value = !had ? w : list ? `${had}, ${w.toLowerCase()}` : `${had}${/[.?!]$/.test(had) ? '' : '.'} ${w}`; }
-  drawPicked(); $('#sheet').scrollTo({ top: 0, behavior: 'smooth' }); box.classList.remove('filled'); void box.offsetWidth; box.classList.add('filled');
+  drawPicked(); $('#sheet').scrollTo({ top: 0, behavior: 'smooth' }); typeHere(); box.classList.remove('filled'); void box.offsetWidth; box.classList.add('filled');
 }
 /** `shop`: they come for something to buy. */
 function aiSheet(shop = false) {
@@ -1450,9 +1458,14 @@ async function openLink() {
 }
 
 // ---- zoom and keys ----
+// Backspace takes away letters and never leaves the page. Pressed beside a text box it goes on in the box, like Delete.
+addEventListener('keydown', (e) => {
+  if (!['Backspace', 'Delete'].includes(e.key) || e.altKey) return; if (e.key === 'Backspace') erased = performance.now(); if (typing(e)) return;
+  if (e.key === 'Backspace') e.preventDefault(); if ($('#sheet').open) typeHere();
+}, true);
 const zoom = (k) => (here === 'plan' ? plan.zoomBy(k) : studio?.glide(k));
 addEventListener('keydown', (e) => {
-  if ($('#sheet').open || /INPUT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || !['studio', 'plan'].includes(here)) return;
+  if (document.querySelector('dialog[open]') || typing(e) || e.altKey || e.ctrlKey || e.metaKey || !['studio', 'plan'].includes(here)) return;
   const look = { ArrowLeft: [0.12, 0], ArrowRight: [-0.12, 0], ArrowUp: [0, 0.09], ArrowDown: [0, -0.09] }[e.key];
   if (e.key === '+' || e.key === '=') zoom(1.35); else if (e.key === '-') zoom(1 / 1.35); else if (look && here === 'studio' && studio) studio.turnBy(look[0] / studio.zoom, look[1] / studio.zoom); else if (e.key === 'Escape' && here === 'studio' && cornerOpen()) setCorner(false); else if (e.key === 'Escape' && here === 'studio' && (slot || moving || measuring)) { if (slot) actions.closeSlot(); else if (moving) moveFurniture(); else measurements(); } else if (e.key === 'Delete' && here === 'plan' && plan.picked) actions.remove(); else return;
   e.preventDefault();
@@ -1518,7 +1531,7 @@ document.addEventListener('change', async (e) => {
   if (e.target.id === 'mineFile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; try { await takeMine(f); } catch (err) { console.warn(err); toast(err.message, 6000); } }
   if (e.target.id === 'file' && e.target.files[0]) { try { await takeFile(e.target.files[0], { always: fileMain }); } catch (err) { toast(err.message); } e.target.value = ''; }
 });
-document.addEventListener('input', (e) => { if (e.target.id === 'wish') drawPicked(); if (e.target.id === 'roomName') draft.name = e.target.value.trim() || 'My bedroom'; });
+document.addEventListener('input', (e) => { if (e.target.id === 'wish') { wish = e.target.value; drawPicked(); } if (e.target.id === 'roomName') draft.name = e.target.value.trim() || 'My bedroom'; });
 document.addEventListener('visibilitychange', () => { if (document.hidden && here === 'studio' && room) keepPicture(); if (!document.hidden && here === 'home' && !$('#sheet').open) syncNow(); });
 
 history.replaceState({ screen: 'home' }, '');
