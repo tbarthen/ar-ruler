@@ -149,6 +149,9 @@ export const SLOTS = {
   trim: { object: 10, name: 'Ceiling and trim', list: TRIMS },
   wood: { object: 11, name: 'Furniture wood', list: WOODS },
 };
+/** Small things on the nightstands that make a room look lived in. `key` in `room.set` is '1' once one was taken away; `stand`: on which nightstand it is. */
+export const SMALL = { vase: { object: 12, key: 'no_vase', stand: 0, name: 'Flowers', back: 'Put the flowers back' }, books: { object: 13, key: 'no_books', stand: 1, name: 'Books', back: 'Put the books back' } };
+export const hasSmall = (room, k) => room.set?.[SMALL[k].key] !== '1';
 /** A choice by id. An id may carry its own colours, as in 'navy-26344f': that is how any colour at all can be asked for. */
 export function choice(slot, id = '') {
   const mine = slot === 'rug' && mineOf(id); if (mine) return { id, name: 'Your own rug', c: mine.c, mine };

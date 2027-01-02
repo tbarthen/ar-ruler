@@ -141,7 +141,8 @@ dialog textarea, #pasted { width: 100%; font: inherit; color: inherit; border: 2
 #roomName { width: 100%; margin-top: 12px; min-height: 56px; border: 2px solid var(--line); border-radius: 18px; padding: 10px 16px; background: var(--card); }
 #rooms h2 { font-size: 20px; margin-top: 6px; }
 .two > * { min-width: 0; } #tools .count { gap: 4px; padding: 4px 4px 4px 12px; } #tools .count button { width: 44px; min-height: 44px; }
-.head h3 { white-space: nowrap; }
+.head h3 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head .off { flex: none; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 14px 6px 10px; border-radius: 999px; background: var(--card); color: var(--go); font-size: 15px; font-weight: 700; } .head .off svg { width: 20px; height: 20px; }
 .link { display: grid; place-items: center; text-decoration: none; font-weight: 600; margin: 14px 0 10px; }
 dialog h3 { font-size: 17px; margin: 18px 0 0; } .words .on, .segments .on { background: var(--go); color: #fff; }
 .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 18px; background: var(--line); } .segments button { background: none; padding: 8px 4px; min-height: 46px; border-radius: 14px; } .segments button.on { background: var(--go); }

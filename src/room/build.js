@@ -1,7 +1,7 @@
 // Turns a room and its choices into shapes, materials and lamps.
 import { Shapes, dice, smooth } from './shapes.js';
 import { FLAG } from './light.js';
-import { ARTS, choice, ownCover, rgb, SLOTS, PAINTS } from './style.js';
+import { ARTS, choice, hasSmall, ownCover, rgb, SLOTS, SMALL, PAINTS } from './style.js';
 import { hanging, lookArt } from './wallart.js';
 import { inksFrom } from './colors.js';
 import { onWall, drawerRows, openDrawers, trimOf, wallLength, coverOn, coverSpan, curtainOn, oneByOne, daylight, isShut, horizontal, mainOf, rugPlace } from './plan.js';
@@ -604,12 +604,12 @@ export function build(room, open = new Set()) {
 
   // ---- small things that make it lived in ----
   const stand = room.items.filter((i) => i.kind === 'nightstand');
-  if (stand[0]) s.as({ object: O.lamps, group: goes(stand[0]) }, () => s.at(stand[0].x, stand[0].y, stand[0].turn * 90, () => {
+  if (stand[0] && hasSmall(room, 'vase')) s.as({ object: SMALL.vase.object, group: goes(stand[0]) }, () => s.at(stand[0].x, stand[0].y, stand[0].turn * 90, () => {
     const { w, h: z } = stand[0], x = w / 2 - 4, y = 5, r = dice(3);
     s.lathe(x, y, [[0, z], [1.5, z], [2.2, z + 2], [1.8, z + 4.8], [0.95, z + 6.4], [1.15, z + 7.2]], M.ceramic(), { n: 20 });
     for (let k = 0; k < 8; k++) { const a = r() * 6.28, t = 0.12 + r() * 0.26, l = 8 + r() * 5, e = [x + Math.cos(a) * t * l, y + Math.abs(Math.sin(a)) * t * l, z + 7 + l]; s.tube([[x, y, z + 6.5], e], 0.06, M.stem(), { n: 4, detail: 0.2 }); for (let q = 0; q < 7; q++) { const f = 0.42 + q * 0.09; s.ball(x + (e[0] - x) * f + (r() - 0.5) * 1.1, y + (e[1] - y) * f + (r() - 0.5) * 1.1, z + 6.5 + (e[2] - z - 6.5) * f, 0.4, M.bloom(), { n: 6 }); } }
   }));
-  if (stand[1]) s.as({ object: O.lamps, group: goes(stand[1]) }, () => s.at(stand[1].x, stand[1].y, stand[1].turn * 90, () => {
+  if (stand[1] && hasSmall(room, 'books')) s.as({ object: SMALL.books.object, group: goes(stand[1]) }, () => s.at(stand[1].x, stand[1].y, stand[1].turn * 90, () => {
     const { w, d, h } = stand[1]; let z = h; [[7.4, 5.2, 1, '#8c6a4c'], [6.8, 4.9, 0.9, '#e3d8c4'], [6, 4.4, 0.8, pick.bedding.front]].forEach(([a, b, t, c], i) => { const x = w / 2 - 5 + i * 0.2; strip(x - a / 2, x + a / 2, d - b - 1 + i * 0.2, d - 1 - i * 0.1, z, z + t, mat(`book${c}`, () => ({ colour: rgb(c), rough: 0.75 })), { r: 0.08 }); z += t; });
   }));
 

@@ -1,7 +1,7 @@
 // The room on screen: looking around, tapping things, and the light settling in.
 import { Painter } from './light.js';
 import { build, loadDuvet, ITEM, HUNG } from './build.js';
-import { SLOTS, choice } from './style.js';
+import { SLOTS, SMALL, choice } from './style.js';
 import { footprint, horizontal, onWall, veils } from './plan.js';
 import { carry, judge, middle } from './moving.js';
 import { pictures } from './wallart.js';
@@ -151,7 +151,7 @@ export class Studio {
     if (this.on.onPress?.() || !this.painter.rounds) return;
     const r = this.canvas.getBoundingClientRect(), { object } = this.painter.find(this.camera(), (x - r.x) / r.width, (y - r.y) / r.height);
     this.dirty = true;
-    const slot = Object.keys(SLOTS).find((k) => SLOTS[k].object === object), item = this.room.items[object - ITEM];
+    const slot = Object.entries({ ...SLOTS, ...SMALL }).find(([, s]) => s.object === object)?.[0], item = this.room.items[object - ITEM];
     if (!slot && !item) return;
     this.highlight(object); this.on.onTap?.({ slot, item, at: ['walls', 'feature', 'art', 'curtains'].includes(slot) ? this.wallAt((x - r.x) / r.width, (y - r.y) / r.height) : null });
   }
