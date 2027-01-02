@@ -1,7 +1,7 @@
 // Each visit asks one question first: is this file, with its CACHE name, still the newest? If so, everything comes straight from the
 // cache. If not, everything comes from the network, so updates arrive at once. So: a new CACHE name with every change to the app.
 // Without signal, or with too little of it, the cache is used as well.
-const CACHE = 'ar-ruler-v95';
+const CACHE = 'ar-ruler-v96';
 const FILES = ['./', 'ruler.html', 'css/app.css', 'css/room.css', 'css/photo.css', 'assets/duvet.bin', 'assets/hero.jpg', ...['linen', 'burlap', 'velvet', 'teddy', 'plaster', 'pile', 'wood', 'boards', 'planks', 'garden'].map((n) => `assets/${n}.webp`), 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['app', 'ar', 'accuracy', 'flat', 'math', 'pane', 'path', 'photo', 'renderer', 'ruler', 'stereo', 'stereo-worker', 'still', 'store', 'surface', 'units'].map((n) => `src/${n}.js`),
   ...['app', 'build', 'claude', 'colors', 'cutout', 'drive', 'floor', 'harmony', 'images', 'inspire', 'keep', 'layouts', 'light', 'look', 'measure', 'mine', 'moving', 'own', 'plan', 'remove', 'scan', 'shapes', 'shopping', 'sight', 'sizes', 'studio', 'style', 'swatch', 'textures', 'textures-worker', 'tips', 'wallart', 'walls', 'warm'].map((n) => `src/room/${n}.js`)];

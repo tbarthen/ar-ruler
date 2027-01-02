@@ -3,7 +3,7 @@
 
 import { apart, colorName, fromLab, inksFrom, toLab } from './colors.js';
 import { mineOf } from './mine.js';
-import { coverStays, coverKey, coverOn, curtainOn, heldCovers, oneByOne, unlock } from './plan.js';
+import { modelOf, coverStays, coverKey, coverOn, curtainOn, heldCovers, oneByOne, unlock } from './plan.js';
 
 /** '#rrggbb' to the linear colours light works with. */
 export const rgb = (hex) => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -16,9 +16,12 @@ export const PAINTS = [
   paint('slate', 'Slate blue', '#6d8093'), paint('navy', 'Navy', '#2f3f5c'), paint('mocha', 'Mocha', '#8b6a51'), paint('cocoa', 'Deep brown', '#5a4032'), paint('plum', 'Plum', '#6b4a55'),
 ];
 
+/** The wood of one piece: a model's own, else the one picked for this piece alone (`wood_` and its id in `set`), else what all the furniture has. */
+export const woodKey = (item) => `wood_${item.id}`, woodOf = (set, item) => choice('wood', modelOf(item)?.wood ?? set[woodKey(item)] ?? set.wood);
+
 const wood = (id, name, c, c2) => ({ id, name, c, c2 });
 export const WOODS = [
-  wood('walnut', 'Dark walnut', '#472c22', '#331d16'), wood('chestnut', 'Chestnut', '#6f452c', '#57331f'), wood('oak', 'Honey oak', '#ad7d4c', '#94643a'),
+  wood('walnut', 'Dark walnut', '#472c22', '#331d16'), wood('espresso', 'Espresso', '#2a211d', '#1d1714'), wood('chestnut', 'Chestnut', '#6f452c', '#57331f'), wood('oak', 'Honey oak', '#ad7d4c', '#94643a'),
   wood('pale', 'Pale oak', '#cdb08a', '#b99a72'), wood('white', 'Painted white', '#e9e4d9', '#e9e4d9'), wood('black', 'Black', '#2a2724', '#211e1c'),
 ];
 export const FLOORS = [

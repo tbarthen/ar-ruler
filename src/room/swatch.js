@@ -1,5 +1,5 @@
 // Small pictures of looks and choices, drawn as SVG and CSS so they show at once.
-import { choice, ownCover, SLOTS } from './style.js';
+import { choice, ownCover, SLOTS, woodOf } from './style.js';
 import { mineOf } from './mine.js';
 import { standing } from './wallart.js';
 import { coverOn, footprint, isShut, oneByOne, onWall } from './plan.js';
@@ -76,7 +76,7 @@ export function planCard(room, items, set) {
   for (const o of room.openings) { const p = onWall(room, o.wall, o.at, -5), q = onWall(room, o.wall, o.at + o.width, 0); s += r(Math.min(p[0], q[0]), d - Math.max(p[1], q[1]), Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), coverOn({ ...room, set }, o) ? ownCover(coverOn({ ...room, set }, o)).c ?? '#fffaf2' : (isShut({ ...room, set }, o) || o.kind === 'blocked') && !oneByOne({ ...room, set }, o.wall) ? of('curtains').c : o.kind === 'blocked' ? '#fffaf2' : { door: '#fffaf2', closet: '#cbb79c', window: '#a9c6d6' }[o.kind]); }
   for (const i of items) {
     const f = footprint(i), a = f.x1 - f.x0, e = f.y1 - f.y0, x = f.x0, y = d - f.y1; if (i.kind === 'table') { const up = i.turn % 2 === 0, W = i.w, D = i.d; s += `<g transform="translate(${x + a / 2} ${y + e / 2}) rotate(${up ? 0 : 90}) translate(${-W / 2} ${-D / 2})">${[W / 4, W * 3 / 4].map((u) => [1, D - 16].map((v) => r(u - 9, v, 18, 15, '#b99a78', ' rx="3"' + line)).join('')).join('')}${r(0, 12, W, D - 24, wood, ' rx="2"' + line)}</g>`; continue; }
-    if (i.kind !== 'bed') { s += i.kind === 'plant' ? `<circle cx="${x + a / 2}" cy="${y + e / 2}" r="${a / 2}" fill="#7f9a6c"/>` : r(x, y, a, e, i.kind === 'petbed' ? '#e2d3bb' : ['chair', 'bench', 'sofa'].includes(i.kind) ? '#b99a78' : i.kind === 'lamp' ? '#ffe2b0' : wood, `${i.kind === 'petbed' ? ' rx="8"' : ' rx="1.5"'}${line}`); continue; }
+    if (i.kind !== 'bed') { s += i.kind === 'plant' ? `<circle cx="${x + a / 2}" cy="${y + e / 2}" r="${a / 2}" fill="#7f9a6c"/>` : r(x, y, a, e, i.kind === 'petbed' ? '#e2d3bb' : ['chair', 'bench', 'sofa'].includes(i.kind) ? '#b99a78' : i.kind === 'lamp' ? '#ffe2b0' : woodOf(set, i).c, `${i.kind === 'petbed' ? ' rx="8"' : ' rx="1.5"'}${line}`); continue; }
     // Drawn with its head at the top, then turned to its wall.
     const W = i.w, D = i.d; s += `<g transform="translate(${x + a / 2} ${y + e / 2}) rotate(${[180, 90, 0, -90][i.turn]}) translate(${-W / 2} ${-D / 2})">${r(0, 0, W, D, '#f3ece0', line)}${r(0, 0, W, 5, wood)}${r(5, 8, W / 2 - 8, 15, b.front, ' rx="4"')}${r(W / 2 + 3, 8, W / 2 - 8, 15, b.front, ' rx="4"')}${r(0, 27, W, D - 27, b.c, ' rx="2"')}</g>`;
   }
@@ -107,7 +107,7 @@ export function lookCard(set) {
 export function wallCard(room, place, idea, colors) {
   const { h } = room.size, wall = choice('walls', room.set.walls).c, wood = choice('wood', room.set.wood).c, W = Math.max(h * 1.45, (idea?.W ?? 0) + 24), tall = W / 1.45, mid = idea?.at ?? place.mid, x = (at) => (place.wall < 2 ? mid - at : at - mid) + W / 2; // seen facing the wall
   let s = `<rect y="${h - tall}" width="${W}" height="${tall}" fill="${wall}"/><rect y="${h - 5}" width="${W}" height="5" fill="${shade(wall, 0.72)}"/>`;
-  for (const { i, a: p, b: q } of standing(room, place.wall)) { if (i.kind === 'tv') continue; const w = q - p, a = x((p + q) / 2) - w / 2; s += `<rect x="${a}" y="${h - i.h}" width="${w}" height="${i.h}" rx="1.500" fill="${['petbed', 'chair', 'plant', 'lamp'].includes(i.kind) ? shade(wall, 0.84) : wood}"/>${i.kind === 'bed' ? `<rect x="${a + 2}" y="${h - i.h + 12}" width="${w - 4}" height="${i.h - 14}" rx="4" fill="${choice('bedding', room.set.bedding).c}"/>` : ''}`; }
+  for (const { i, a: p, b: q } of standing(room, place.wall)) { if (i.kind === 'tv') continue; const w = q - p, a = x((p + q) / 2) - w / 2; s += `<rect x="${a}" y="${h - i.h}" width="${w}" height="${i.h}" rx="1.500" fill="${['petbed', 'chair', 'plant', 'lamp'].includes(i.kind) ? shade(wall, 0.84) : woodOf(room.set, i).c}"/>${i.kind === 'bed' ? `<rect x="${a + 2}" y="${h - i.h + 12}" width="${w - 4}" height="${i.h - 14}" rx="4" fill="${choice('bedding', room.set.bedding).c}"/>` : ''}`; }
   for (const [n, p] of (idea?.pieces ?? []).entries()) {
     const a = x(p.at) - p.w / 2, y = h - p.z - p.h / 2, c = (k) => colors[k % colors.length], box = (g, fill) => `<rect x="${a + g}" y="${y + g}" width="${p.w - 2 * g}" height="${p.h - 2 * g}" fill="${fill}"/>`;
     const m = mineOf(p.own); if (m) { const g = idea.kind === 'own' ? 1 : Math.min(p.w, p.h) * 0.1; s += idea.kind === 'own' && !m.framed ? box(0, m.c) : `${box(0, '#8d6238')}${box(1.2, '#f3eee3')}${box(g, m.c)}`; continue; }
@@ -143,4 +143,12 @@ export function swatch(slot, o) {
   if (slot === 'light') return o.kind === 'woven' ? `background:repeating-conic-gradient(${o.c} 0 25%, ${shade(o.c, 0.72)} 0 50%) 0 0/10px 10px` : `background:radial-gradient(circle, #fffaf0 40%, ${o.c} 72%)`;
   if (o.match) return 'background:linear-gradient(135deg, #8b6a51 50%, #a9b097 50%)';
   return `background:${o.c}`;
+}
+
+/** A piece of furniture from the front, as it is and as a model: what there is to pick from. `m`: the model, or null for the plain one. */
+export function standCard(set, item, m) {
+  const c = m ? choice('wood', m.wood).c : woodOf({ ...set }, { ...item, style: undefined }).c, k = '#cfc8bd', line = `fill="none" stroke="${shade(c, c > '#555555' ? 0.75 : 2.1)}" stroke-width=".8"`, r = (x, y, w, h, more) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${more}/>`, dot = (x, y) => `<circle cx="${x}" cy="${y}" r="1.800" fill="${k}"/>`, full = `fill="${c}"`;
+  const plain = `${r(25, 15, 50, 4, full)}${r(26.5, 18, 47, 42, full)}${r(28, 58, 4, 9, full)}${r(68, 58, 4, 9, full)}${r(29, 22, 42, 16, line)}${r(29, 41, 42, 16, line)}${dot(50, 30)}${dot(50, 49)}`;
+  const door = `${r(26, 11, 48, 2.5, full)}${r(28.500, 13, 43, 47, full)}<path d="M28.500 59v9h2.500q.3-5 2-8zM71.500 59v9h-2.500q-.3-5-2-8z" ${full}/>${r(32, 15.5, 36, 14, line)}${r(32, 32.5, 36, 25, line)}${r(36, 36.5, 28, 17, line)}${dot(50, 22.5)}${dot(34, 45)}`;
+  return `<svg viewBox="0 0 100 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="78" fill="#efe6d6"/><rect y="66" width="100" height="12" fill="#dccbb0"/>${m ? door : plain}</svg>`;
 }

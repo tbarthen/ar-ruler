@@ -23,6 +23,16 @@ export const ITEMS = {
   plant: { name: 'Plant', w: 18, d: 18, h: 56, loose: true },
   petbed: { name: 'Pet bed', w: 25, d: 25, h: 7, loose: true },
 };
+/**
+ * Furniture that can be bought, drawn as it is: its true size, shape and color. A piece that is one has its key in `style`, and what it was before in `was`.
+ * It belongs to the layout it was picked in, like a color. `door`: how far its door swings out, `drawer`: how far its drawer slides out. `wood` is its color, whatever the rest of the room has.
+ */
+export const MODELS = {
+  eugene: { kind: 'nightstand', name: 'Winsome Eugene', what: 'Drawer and door', w: 18.9, d: 15, h: 25, door: 15, drawer: 10, wood: 'espresso' },
+};
+export const modelOf = (item) => { const m = MODELS[item?.style]; return m?.kind === item?.kind ? m : null; };
+/** Whether the size of a piece is known, so that nothing may make it slimmer. */
+const firm = (item) => !!(item.real || modelOf(item));
 export const OPENINGS = { door: 'Door', closet: 'Closet', window: 'Window', blocked: 'Door never used' };
 /** Whether a person entered how tall an opening is, and nothing changed it since. Links round to a tenth, hence the slack. */
 export const tallKnown = (o) => Number.isFinite(o.tall) && Math.abs(o.tall - (o.top - o.bottom)) < 0.2;
@@ -64,15 +74,16 @@ const reach = (item) => ITEMS[item.kind].front ?? 0;
 const PULL = { tall: 16, low: 16, wide: 16, nightstand: 11 }; // with an inch to spare
 export const STAND = 15; // how much more floor is comfortable for a person at an open dresser drawer
 /** How far the drawers of a piece slide out, in inches. 0 if it has none. */
-export const pullOf = (item) => Math.max(0, Math.min(PULL[item.kind] ?? 0, item.d - 2) - 1);
+export const pullOf = (item) => modelOf(item)?.door ?? Math.max(0, Math.min(PULL[item.kind] ?? 0, item.d - 2) - 1);
 const ROWS = { nightstand: [[1, 1], [1, 1]], tall: [[1.25, 1], [1.25, 1], [1.2, 1], [0.95, 2], [0.95, 2]], low: [[1, 1], [1, 1], [1, 1]], wide: [[1, 2], [1, 2], [0.8, 3]] }; // from the bottom: [share of height, number across]
 /** The rows of drawers in a piece, from the bottom: { n, z0, z1, out }. `out` is how far each comes, as a share: the lowest all the way, those above it less, so that one sees into them all. */
 export function drawerRows(item) {
+  const m = modelOf(item); if (m) return [{ n: 1, z0: 17.3, z1: 23.6, out: m.drawer / m.door }];
   const rows = ROWS[item.kind] ?? [], foot = Math.min(4.5, item.h * 0.16), all = rows.reduce((t, r) => t + r[0], 0), space = item.h - 1.3 - foot - 1.6; let z = foot + 1;
   return rows.map(([share, n], k) => { const z0 = z; z += space * share / all; return { n, z0, z1: z - 0.7, out: 1 - 0.55 * k / (rows.length - 1) }; });
 }
 export function drawersOf(item) {
-  const pull = Math.min(PULL[item.kind] ?? 0, item.d - 2); if (pull <= 0) return null; const [ix, iy] = INWARD[item.turn];
+  const m = modelOf(item), pull = m ? m.door + 1 : Math.min(PULL[item.kind] ?? 0, item.d - 2); if (pull <= 0) return null; const [ix, iy] = INWARD[item.turn];
   return footprint({ ...item, x: item.x + ix * item.d, y: item.y + iy * item.d, d: pull });
 }
 /** Whether `b` stands where the drawers of `a` slide out. A pet bed is nudged aside. */
@@ -260,7 +271,7 @@ function usualRug(room) {
  * `sure` if both sizes are real; `to` is the piece it ends at, if it is one.
  */
 export function gapsRound(room, item) {
-  const f = footprint(item), { w, d } = room.size, others = [...room.items.filter((i) => i !== item && i.kind !== 'tv' && !(item.kind === 'bed' && i.kind === 'nightstand')).map((i) => ({ ...footprint(i), sure: i.real, id: i.id })), ...curtains(room).map((c) => ({ ...c, sure: true }))];
+  const f = footprint(item), { w, d } = room.size, others = [...room.items.filter((i) => i !== item && i.kind !== 'tv' && !(item.kind === 'bed' && i.kind === 'nightstand')).map((i) => ({ ...footprint(i), sure: firm(i), id: i.id })), ...curtains(room).map((c) => ({ ...c, sure: true }))];
   return [0, 1, 2, 3].map((side) => {
     const h = horizontal(side), [p, q] = h ? [f.x0, f.x1] : [f.y0, f.y1]; let n = [f.y0, w - f.x1, d - f.y1, f.x0][side], mid = (p + q) / 2, sure = true, to = null;
     for (const o of others) {
@@ -268,13 +279,13 @@ export function gapsRound(room, item) {
       if (end - from > 1 && g > -1 && g < n) { n = g; mid = (from + end) / 2; sure = o.sure; to = o.id ?? null; }
     }
     const a = [[mid, f.y0], [f.x1, mid], [mid, f.y1], [f.x0, mid]][side], [ix, iy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][side];
-    return { side, a, b: [a[0] + ix * n, a[1] + iy * n], n, sure: !!(sure && item.real), to };
+    return { side, a, b: [a[0] + ix * n, a[1] + iy * n], n, sure: !!(sure && firm(item)), to };
   }).filter((g) => g.n > 7);
 }
 
 /** Everything wrong with where things stand, in words, with the place on the floor. */
 export function troubles(room, items = room.items, { ways = true } = {}) { // `ways`: also whether one can walk everywhere, which takes longest
-  const out = [], solid = items.filter((i) => i.kind !== 'tv'), foot = new Map(solid.map((i) => [i, footprint(i, reach(i))])), name = (i) => ITEMS[i.kind].name.toLowerCase();
+  const out = [], solid = items.filter((i) => i.kind !== 'tv'), foot = new Map(solid.map((i) => [i, footprint(i, reach(i))])), name = (i) => ITEMS[i.kind].name.toLowerCase(), opens = (i) => (modelOf(i) ? 'door' : 'drawers');
   const { w, d } = room.size;
   solid.forEach((a, k) => {
     const fa = foot.get(a);
@@ -291,8 +302,8 @@ export function troubles(room, items = room.items, { ways = true } = {}) { // `w
   });
   for (const tv of items.filter((i) => i.kind === 'tv')) { const f = footprint(tv), over = noTv(room, items).find((o) => overlap(f, o)); if (over) out.push({ kind: 'hit', items: [tv.id, ...(over.id ? [over.id] : [])], place: meet(f, over), text: `The TV hangs where the ${over.what} ${over.what === 'curtains' ? 'are' : 'is'}` }); }
   for (const a of solid) { // drawers have to open
-    if (cramped(room, a)) out.push({ kind: 'drawer', items: [a.id], place: drawersOf(a), text: `No room to open the drawers of the ${name(a)}` });
-    for (const b of solid) if (stops(a, b) && !overlap(foot.get(a), foot.get(b))) out.push({ kind: ITEMS[b.kind].loose ? 'tight' : 'drawer', items: [a.id, b.id], place: meet(drawersOf(a), foot.get(b)), text: `The ${name(b)} stops the drawers of the ${name(a)} from opening` });
+    if (cramped(room, a)) out.push({ kind: 'drawer', items: [a.id], place: drawersOf(a), text: `No room to open the ${opens(a)} of the ${name(a)}` });
+    for (const b of solid) if (stops(a, b) && !overlap(foot.get(a), foot.get(b))) out.push({ kind: ITEMS[b.kind].loose ? 'tight' : 'drawer', items: [a.id, b.id], place: meet(drawersOf(a), foot.get(b)), text: `The ${name(b)} stops the ${opens(a)} of the ${name(a)} from opening` });
   }
   for (const a of solid.filter((i) => (needs(i) || i.kind === 'shelf') && !out.some((t) => t.kind === 'drawer' && t.items[0] === i.id))) { // room to stand in front
     const { gap, thing } = frontOf(room, a, items), left = Math.max(0, Math.round(gap));
@@ -373,12 +384,20 @@ export function besideBed(room, items, { keepAll = false, stay } = {}) { // `sta
   const bed = items.find((i) => i.kind === 'bed'), stands = items.filter((i) => i.kind === 'nightstand' && !stay?.has(i.id));
   if (!bed) return items;
   const [ix, iy] = INWARD[bed.turn], placed = [];
-  const spots = [1, -1].map((s) => (item) => { const o = s * (bed.w / 2 + item.w / 2 + 2); return { ...item, turn: bed.turn, x: bed.x + (ix ? 0 : o), y: bed.y + (iy ? 0 : o) }; });
+  const axis = ix ? 'y' : 'x', end = ix ? room.size.d : room.size.w;
+  const spots = [1, -1].map((s) => (item) => {
+    const p = { ...item, turn: bed.turn, x: bed.x, y: bed.y }; p[axis] += s * (bed.w / 2 + item.w / 2 + 2);
+    const over = Math.max(0, p[axis] + item.w / 2 - end) - Math.max(0, item.w / 2 - p[axis]); if (firm(item) && Math.abs(over) <= 1.5) p[axis] -= over; // one that can't be slimmer goes closer to the bed before it goes into the wall
+    return p;
+  });
+  // Each keeps to the side of the bed it is on, now that the two can differ.
+  const there = stands.every((i) => i.turn === bed.turn), sides = there && stands.length === 2 ? [...stands].sort((a, b) => b[axis] - a[axis]) : there && keepAll && stands.length === 1 ? (stands[0][axis] < bed[axis] ? [null, stands[0]] : stands) : [], own = new Map(sides.map((i, n) => [i?.id, spots[n]]));
   const rest = items.filter((i) => !stands.includes(i)), others = rest.map((i) => footprint(i, reach(i))), clear = offLimits(room), open = (p) => !cramped(room, p) && !inTheWay(p, rest);
   for (let stand of stands) {
     // A slimmer one, if that is what fits, unless this is the size of the real one.
     const free = (item) => spots.some((spot) => { const f = footprint(spot(item)); return open(spot(item)) && f.x0 > -0.5 && f.y0 > -0.5 && f.x1 < room.size.w + 0.5 && f.y1 < room.size.d + 0.5 && ![...others, ...clear].some((o) => overlap(f, o)); });
-    for (let w = stand.w; w >= (stand.real ? stand.w : 14); w--) if (free({ ...stand, w })) { stand = { ...stand, w }; break; }
+    const mine = own.get(stand.id); if (mine && spots.length > 1 && spots.includes(mine)) spots.sort((a, b) => (b === mine) - (a === mine));
+    for (let w = stand.w; w >= (firm(stand) ? stand.w : 14); w--) if (free({ ...stand, w })) { stand = { ...stand, w }; break; }
     const k = spots.findIndex((spot) => { const f = footprint(spot(stand)); return open(spot(stand)) && f.x0 > -0.5 && f.y0 > -0.5 && f.x1 < room.size.w + 0.5 && f.y1 < room.size.d + 0.5 && ![...others, ...clear].some((o) => overlap(f, o)); });
     if (k >= 0) placed.push(spots.splice(k, 1)[0](stand)); else if (keepAll) { // no room for it: as near as it goes, for the user to sort out
       const p = spots.length ? spots.shift()(stand) : { ...stand }, f = footprint(p); p.x += Math.max(0, -f.x0) - Math.max(0, f.x1 - room.size.w); p.y += Math.max(0, -f.y0) - Math.max(0, f.y1 - room.size.d); placed.push(p);
@@ -541,10 +560,10 @@ export const bedSize = (w) => Object.keys(BEDS).reduce((a, b) => (Math.abs(BEDS[
  * little along its wall, else on another wall. The bed never changes walls. { items, moved, how, trouble }, where `how`
  * is 'stay', 'slide', 'wall' or 'tight', `moved` is in inches and `trouble` says in words what is now too tight.
  */
-export function giveSize(room, id, size) {
-  const it = room.items.find((i) => i.id === id), pair = (i) => i.id === id || (it.kind === 'nightstand' && i.kind === 'nightstand');
+export function giveSize(room, id, size, { as } = {}) { // `as`: what the piece becomes, without a word on the real size of any
+  const it = room.items.find((i) => i.id === id), pair = (i) => i.id === id || (!as && it.kind === 'nightstand' && i.kind === 'nightstand' && !modelOf(i));
   const bed = room.items.find((i) => i.kind === 'bed'), sided = bed && (it === bed || it.kind === 'nightstand') && room.items.some((i) => i.kind === 'nightstand' && i.turn === bed.turn);
-  const sized = room.items.map((i) => (pair(i) ? { ...i, ...size, real: true, ...(i.kind === 'bed' ? { bed: bedSize(size.w) } : {}) } : { ...i }));
+  const sized = room.items.map((i) => (as && i.id === id ? { ...as } : pair(i) ? { ...i, ...size, real: true, ...(i.kind === 'bed' ? { bed: bedSize(size.w) } : {}) } : { ...i }));
   const found = (items, ways = true) => troubles(room, items, { ways }).filter((t) => t.items.some((k) => k === id || (sided && items.find((i) => i.id === k)?.kind === 'nightstand')) || t.kind === 'tight'), count = (items, ways) => found(items, ways).reduce((n, t) => n + (['tight', 'path'].includes(t.kind) ? 1 : 100), 0), before = Math.min(99, count(room.items)); // what cannot be always counts for more than what is tight
   const L = wallLength(room, it.turn), h = horizontal(it.turn), was = h ? it.x : it.y, w = size.w ?? it.w;
   const put = (along) => { const items = sized.map((i) => (i.id === id ? { ...i, [h ? 'x' : 'y']: along } : i)); return sided ? besideBed(room, items, { keepAll: true }) : items; };
@@ -557,6 +576,13 @@ export function giveSize(room, id, size) {
   if (it !== bed && it.kind !== 'nightstand') { const rest = sized.filter((i) => i.id !== id), spot = fitIn({ ...room, items: rest }, sized.find((i) => i.id === id)), items = spot && sized.map((i) => (i.id === id ? spot : i)); if (items && count(items) <= before) return { items, moved: 0, how: 'wall' }; }
   const all = tidy({ ...room, items: best }); if (all && count(all.items) <= before) return { items: all.items, moved: 0, how: 'all' };
   return { items: best, moved: 0, how: 'tight', trouble: found(best).sort((a, b) => ['tight', 'path'].includes(a.kind) - ['tight', 'path'].includes(b.kind))[0]?.text };
+}
+
+/** Makes one piece a model that can be bought, or with null what it was before. The same answer as `giveSize`. */
+export function giveStyle(room, id, style) {
+  const it = room.items.find((i) => i.id === id), { style: old, was, w, d, h, real, hand, ...rest } = it, before = modelOf(it) ? was ?? makeItem(it.kind) : { w, d, h, real, hand }, m = MODELS[style];
+  const size = (o) => ({ w: o.w, d: o.d, h: o.h, ...(o.real ? { real: true } : {}), ...(o.hand ? { hand: o.hand } : {}) });
+  const as = m ? { ...rest, style, was: size(before), w: m.w, d: m.d, h: m.h } : { ...rest, ...size(before) }; return giveSize(room, id, size(as), { as });
 }
 
 /** What cannot be, as against what is only tight. */
@@ -615,7 +641,8 @@ export const makeBed = (bedSize) => ({ ...makeItem('bed'), bed: bedSize, w: BEDS
 export function startingDesign(room) {
   const { base } = room, r = { ...room, set: { ...base.set }, items: structuredClone(base.items), hung: structuredClone(base.hung) };
   r.aside = structuredClone(base.aside ?? []); const out = room.aside ?? [];
-  for (const i of [...room.items, ...out].filter((q) => q.real)) { // a real piece is never lost: what has no place in this design is kept aside
+  for (const i of [...room.items, ...out].filter((q) => q.real && !modelOf(q))) { // a real piece is never lost: what has no place in this design is kept aside
+    const model = [...r.items, ...r.aside].find((q) => q.id === i.id && modelOf(q)); if (model) { model.was = { w: i.w, d: i.d, h: i.h, real: true, ...(i.hand ? { hand: i.hand } : {}) }; continue; } // what it is instead here keeps its own size
     const kept = r.aside.find((q) => q.id === i.id); if (kept) { Object.assign(kept, { w: i.w, d: i.d, h: i.h, real: true, hand: i.hand, ...(i.top ? { top: i.top } : {}), ...(i.bed ? { bed: i.bed } : {}) }); continue; }
     const was = r.items.find((q) => q.id === i.id); if (!was) { const spot = i.kind !== 'bed' && !out.includes(i) && fitIn(r, { ...i }); if (spot) r.items.push(spot); else r.aside.push({ ...i }); continue; }
     if (!was.real || ['w', 'd', 'h', 'top'].some((k) => was[k] !== i[k])) r.items = giveSize(r, i.id, { w: i.w, d: i.d, h: i.h, hand: i.hand, ...(i.top ? { top: i.top } : {}) }).items; else was.hand = i.hand;
@@ -640,9 +667,13 @@ export function checkRoom(r) {
   });
   if (Number.isFinite(r.casing)) room.casing = n(r.casing, 0.5, 8, TRIM);
   const taped = ['w', 'd', 'h'].filter((k) => list(r.taped).includes(k)); if (taped.length) room.taped = taped; // the sides of the room a person entered; the rest are estimates
+  const model = (i) => { // a model has its own size, whatever the file says
+    const m = modelOf(i); if (!m) return null; const o = i.was ?? {}, k = ITEMS[i.kind];
+    return { w: m.w, d: m.d, h: m.h, style: i.style, was: { w: n(o.w, 6, 120, k.w), d: n(o.d, 2, 120, k.d), h: n(o.h, 4, 96, k.h), ...(o.real ? { real: true } : {}), ...(Array.isArray(o.hand) ? { hand: ['w', 'd', 'h'].filter((q) => o.hand.includes(q)) } : {}) } };
+  };
   const pieces = (l) => list(l).slice(0, 40).filter((i) => ITEMS[i?.kind]).map((i) => ({
     id: text(i.id, newId()), kind: i.kind, w: n(i.w, 6, 120, ITEMS[i.kind].w), d: n(i.d, 2, 120, ITEMS[i.kind].d), h: n(i.h, 4, 96, ITEMS[i.kind].h),
-    x: n(i.x, 0, size.w, size.w / 2), y: n(i.y, 0, size.d, size.d / 2), turn: [0, 1, 2, 3].includes(i.turn) ? i.turn : 0, ...(i.kind === 'bed' ? { bed: BEDS[i.bed] ? i.bed : 'queen', ...(Number.isFinite(i.top) ? { top: n(i.top, 14, 42, 25) } : {}) } : {}), ...(i.real ? { real: true } : {}), ...(Array.isArray(i.hand) ? { hand: ['w', 'd', 'h', 'top'].filter((k) => i.hand.includes(k)) } : {}),
+    x: n(i.x, 0, size.w, size.w / 2), y: n(i.y, 0, size.d, size.d / 2), turn: [0, 1, 2, 3].includes(i.turn) ? i.turn : 0, ...(i.kind === 'bed' ? { bed: BEDS[i.bed] ? i.bed : 'queen', ...(Number.isFinite(i.top) ? { top: n(i.top, 14, 42, 25) } : {}) } : {}), ...(i.real ? { real: true } : {}), ...(Array.isArray(i.hand) ? { hand: ['w', 'd', 'h', 'top'].filter((k) => i.hand.includes(k)) } : {}), ...model(i),
   }));
   room.items = pieces(r.items); room.aside = pieces(r.aside).filter((i) => !room.items.some((q) => q.id === i.id)); // left out of the design, but not forgotten
   for (const [k, v] of Object.entries(r.set ?? {})) if (typeof v === 'string' && /^\w+$/.test(k)) room.set[k] = v.slice(0, 48);

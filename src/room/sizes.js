@@ -1,10 +1,10 @@
 // Measurements over the room: what there is to say, and which of it fits on the screen from where one looks.
 // Nothing here draws the room or changes it. A tilde stands before whatever the app worked out; what a person entered has none.
-import { drawerRows, feet, footprint, gapsRound, horizontal, ITEMS, onWall, openDrawers, OPENINGS, tallKnown, trimOf, TV_LOW, veils, wallLength } from './plan.js';
+import { drawerRows, feet, footprint, gapsRound, horizontal, ITEMS, modelOf, onWall, openDrawers, OPENINGS, tallKnown, trimOf, TV_LOW, veils, wallLength } from './plan.js';
 import { bareWalls, inches } from './walls.js';
 
 /** Whether a person entered this side of a piece ('w', 'd' or 'h'). `hand` is kept once the camera had a part in it. */
-export const entered = (item, k) => (item.hand ? item.hand.includes(k) : !!item.real);
+export const entered = (item, k) => (modelOf(item) ? true : item.hand ? item.hand.includes(k) : !!item.real);
 /** A guess to the whole inch, since more would look surer than it is. */
 export const say = (n, sure, long) => (sure ? (long && Math.abs(n - Math.round(n)) < 0.13 ? feet(n) : inches(n)) : `~${long ? feet(n) : `${Math.round(n)}″`}`);
 
@@ -65,8 +65,8 @@ export function sizesOf(room, open = new Set()) {
   for (const i of room.items) {
     const o = open.has(i.id) && openDrawers(room, i); if (!o || o.pull < 1) continue; const front = (i.turn + 2) % 4, z = drawerRows(i)[0].z1 + 0.4, across = horizontal(i.turn) ? 0 : 1, name = ITEMS[i.kind].name;
     const edge = (s, h) => { const p = [[...o.a, h], [...o.b, h]]; for (const q of p) q[across] = (across ? i.y : i.x) + s * (i.w / 2 + 0.7); return { a: p[0], b: p[1] }; }, level = Math.max(26, ...room.items.filter((q) => ITEMS[q.kind].name.toLowerCase() === o.thing).map(frontHeight)) + 0.6;
-    add(`${i.id}.pull`, 'thing', -2, `${name}, open drawer`, o.pull, false, [edge(1, z), edge(-1, z), edge(1, 0.6), edge(-1, 0.6)], { words: ['Drawer', ''], beside: true });
-    add(`${i.id}.left`, 'space', -3, `Open drawer to the ${o.thing}`, o.left, false, [0.6, z, Math.min(level, 40)].map((h) => ({ a: [...o.b, h], b: [...o.c, h] })), { words: [`To the ${o.thing}`, ''], beside: true });
+    add(`${i.id}.pull`, 'thing', -2, `${name}, open ${modelOf(i) ? 'door' : 'drawer'}`, o.pull, false, [edge(1, z), edge(-1, z), edge(1, 0.6), edge(-1, 0.6)], { words: [modelOf(i) ? 'Door' : 'Drawer', ''], beside: true });
+    add(`${i.id}.left`, 'space', -3, `Open ${modelOf(i) ? 'door' : 'drawer'} to the ${o.thing}`, o.left, false, [0.6, z, Math.min(level, 40)].map((h) => ({ a: [...o.b, h], b: [...o.c, h] })), { words: [`To the ${o.thing}`, ''], beside: true });
     for (const g of gapsRound(room, i)) if (g.side === front) told.add([i.id, g.to ?? `wall${g.side}`].sort().join('.'));
   }
   for (const i of room.items) if (!LOOSE.includes(i.kind) && !['tv', 'nightstand', 'petbed'].includes(i.kind)) gapsRound(room, i).forEach((g, n) => {

@@ -4,7 +4,7 @@ import { cannot, middle } from './moving.js';
 
 const low = (i) => ITEMS[i.kind].name.toLowerCase().replace(/ and chairs?$/, ''), big = (items) => items.filter((i) => !['bed', 'nightstand', 'tv'].includes(i.kind) && !ITEMS[i.kind].loose).sort((a, b) => b.w * b.d - a.w * a.d);
 /** Which pieces a room is laid out for. Layouts made for others are of no use to it. */
-export const pieces = (room) => JSON.stringify([room.size, room.casing ?? null, room.openings.map(({ kind, wall, at, width }) => [kind, wall, at, width]), wayOut(room), room.pins ?? [], room.items.map((i) => [i.id, i.w, i.d, i.h]).sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
+export const pieces = (room) => JSON.stringify([room.size, room.casing ?? null, room.openings.map(({ kind, wall, at, width }) => [kind, wall, at, width]), wayOut(room), room.pins ?? [], room.items.map((i) => [i.id, i.w, i.d, i.h, ...(i.style ? [i.style] : [])]).sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
 /** How different two layouts look: about 1 for a dresser on another wall, 3 for the bed. Pieces of the same kind and size may trade places. */
 export function apart(a, b) {
   let sum = 0; const of = (items, k) => items.filter((i) => `${i.kind}${Math.round(i.w)}` === k), kinds = [...new Set(a.filter((i) => i.kind !== 'nightstand').map((i) => `${i.kind}${Math.round(i.w)}`))];

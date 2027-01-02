@@ -113,7 +113,7 @@ export function measureRoom(api, { phone = false } = {}) {
     function what(place) {
       const r = room(), p = px(place), known = boxAt(p); tapped = place; if (known) return measurePiece(known.kind, known.id, known);
       const spot = hit(now.cam, p, r), o = spot && spot.wall !== undefined && r.openings.find((q) => q.wall === spot.wall && spot.along > q.at && spot.along < q.at + q.width && spot.up < q.top && spot.up > q.bottom);
-      const all = [...r.items, ...(r.aside ?? [])], pieces = all.filter((i, n) => i.kind !== 'nightstand' || all.findIndex((q) => q.kind === 'nightstand') === n).sort((a, b) => !!a.real - !!b.real), wall = [];
+      const all = [...r.items, ...(r.aside ?? [])].filter((i) => !i.style), pieces = all.filter((i, n) => i.kind !== 'nightstand' || all.findIndex((q) => q.kind === 'nightstand') === n).sort((a, b) => !!a.real - !!b.real), wall = [];
       if (spot?.wall !== undefined && !o) {
         const L = wallLength(r, spot.wall), at = (s, z) => [...onWall(r, spot.wall, s), z], b = bareWalls(r, spot.wall).find((q) => spot.along > q.from - trimOf(r) && spot.along < q.to + trimOf(r) && q.size > 1);
         if (b) wall.push(['bare', `${b.wall}.${b.n}`, 'The bare wall here']); if (inView(at(0, r.size.h - 6), 0.02) && inView(at(L, r.size.h - 6), 0.02)) wall.push(['side', spot.wall, 'This whole wall']); if (inView(at(spot.along, r.size.h), 0.02) && inView(at(spot.along, 0), 0.02)) wall.push(['height', `${spot.wall}.${spot.along}`, 'Ceiling height']);

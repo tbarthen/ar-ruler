@@ -1,10 +1,10 @@
 // Turns a room and its choices into shapes, materials and lamps.
 import { Shapes, dice, smooth } from './shapes.js';
 import { FLAG } from './light.js';
-import { ARTS, choice, hasSmall, ownCover, rgb, SLOTS, SMALL, PAINTS } from './style.js';
+import { ARTS, choice, hasSmall, ownCover, rgb, SLOTS, SMALL, PAINTS, woodOf } from './style.js';
 import { hanging, lookArt } from './wallart.js';
 import { inksFrom } from './colors.js';
-import { onWall, drawerRows, openDrawers, trimOf, wallLength, coverOn, coverSpan, curtainOn, oneByOne, daylight, isShut, horizontal, mainOf, rugPlace } from './plan.js';
+import { modelOf, onWall, drawerRows, openDrawers, trimOf, wallLength, coverOn, coverSpan, curtainOn, oneByOne, daylight, isShut, horizontal, mainOf, rugPlace } from './plan.js';
 import { drawPaper, drawArt } from './textures.js';
 import { mineOf } from './mine.js';
 import { atSize } from './images.js';
@@ -85,7 +85,7 @@ export function build(room, open = new Set()) {
   const sheet = new Map(); // image of the person's own → where it is on the sheet, and how many dots an inch of it has
   for (const m of own) { const k = longest(own.length) / Math.max(m.w, m.h), w = Math.max(8, Math.round(m.w * k)), h = Math.max(8, Math.round(m.h * k)), image = atSize(m.image, w, h, m.shape); if (image) sheet.set(m.ref, { at: place(image, `${m.image}${m.shape ? '-shape' : ''}`, w, h), dense: k }); }
   const lamps = [], wallColour = rgb(pick.walls.c), trimColour = pick.trim.match ? times(wallColour, 1.08) : rgb('#eee8dc');
-  const wood = pick.wood, floor = pick.floor;
+  let wood = pick.wood; const floor = pick.floor; // the wood of what is being built: a piece can have its own
 
   // These three come first: the light tracer knows them as 0, 1 and 2.
   const wall = mat('wall', () => ({ colour: wallColour, scan: 'plaster', size: 84, tilt: 0.3, stain: 0.18, rough: 1 }));
@@ -94,7 +94,7 @@ export function build(room, open = new Set()) {
     : { colour: rgb(floor.c), second: rgb(floor.c2), scan: 'boards', size: 54, mixes: true, rough: 0.34 }));
   const trim = mat('trim', () => ({ colour: trimColour, rough: 0.68 }));
   const M = {
-    wood: () => mat('wood', () => ({ colour: rgb(wood.c), second: rgb(wood.c2), ...WOOD, rough: 0.36 })),
+    wood: () => mat(`wood${wood.id === pick.wood.id ? '' : wood.id}`, () => ({ colour: rgb(wood.c), second: rgb(wood.c2), ...WOOD, rough: 0.36 })),
     inside: () => mat('inside', () => ({ colour: rgb('#c9a77c'), second: rgb('#b8925f'), ...WOOD, rough: 0.7 })), hollow: () => mat('hollow', () => ({ colour: [0.012, 0.01, 0.008], rough: 1 })),
     nickel: () => mat('nickel', () => ({ colour: [0.75, 0.7, 0.63], rough: 0.28, flags: FLAG.metal })),
     brass: () => mat('brass', () => ({ colour: rgb('#c49a55'), rough: 0.3, flags: FLAG.metal })),
@@ -366,6 +366,39 @@ export function build(room, open = new Set()) {
       }
     }
   }
+  /**
+   * The Winsome Eugene: a top that reaches past the body all round, four square posts that run down into feet curving outward, a drawer with a fine line
+   * round it, and below it a door with a flat, set-in panel. Seen from the front its hinges are on the right and its knob on the left.
+   */
+  function cabinet(item) {
+    const { w, d, h } = item, m = modelOf(item), out = open.has(item.id) ? openDrawers(room, item).pull / m.door : 0, post = 1.15, a = w / 2 - 0.95, y0 = 0.55, y1 = d - 0.85, low = 2.9, top = h - 0.6, [{ z0: dz0, z1: dz1 }] = drawerRows(item), in2 = a - post, doorTop = 16.2, doorLow = 3.8;
+    const dark = (k) => ({ colour: rgb(wood.c).map((v) => v * k), second: rgb(wood.c2).map((v) => v * k), ...WOOD, rough: 0.34 }), body = mat('eugene', () => dark(0.72)), panel = mat('eugenepanel', () => dark(1.15)), groove = mat('eugeneline', () => ({ colour: rgb('#0b0807'), rough: 0.8 }));
+    s.box(-w / 2, w / 2, 0, d, top, h, body, { r: 0.24, grain: 0, light: false });
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) { // post and foot
+      const x = sx * a, y = sy > 0 ? y1 : y0, x2 = x - sx * post, y2 = y - sy * post; strip(Math.min(x, x2), Math.max(x, x2), Math.min(y, y2), Math.max(y, y2), low, top, body, { grain: 2, r: 0.06 });
+      const at = (z) => { const t = (1 - z / low) ** 2; return [[x + sx * 0.18 * t, x2 + sx * 0.45 * t], [y + sy * 0.18 * t, y2 + sy * 0.45 * t]]; }, n = 6, face = (p, side) => s.grid(1, n, (u, v) => ({ p: p(u, v * low) }), body, { side, detail: 0.6 }), q = sx * sy;
+      for (const e of [0, 1]) { const o = e ? -1 : 1; face((u, z) => { const [X, Y] = at(z); return [X[e], Y[0] + (Y[1] - Y[0]) * u, z]; }, -o * q); face((u, z) => { const [X, Y] = at(z); return [X[0] + (X[1] - X[0]) * u, Y[e], z]; }, o * q); }
+      for (const z of [top - 1, low + 0.5]) s.ball(x + sx * 0.01, y - sy * post / 2, z, 0.17, groove, { n: 8, squash: 1 }); // the caps over its screws
+    }
+    for (const sx of [-1, 1]) { // the sides: a panel set in between the posts, with a narrow rail above and below
+      const x = sx * (a - 0.35), x2 = sx * (a - 0.75), r = sx * (a - 0.12); strip(Math.min(x, x2), Math.max(x, x2), y0 + post, y1 - post, low, top, panel, { grain: 2 });
+      for (const [lo, hi] of [[low, low + 0.9], [top - 0.9, top]]) strip(Math.min(x2, r), Math.max(x2, r), y0 + post, y1 - post, lo, hi, body, { grain: 1 });
+    }
+    strip(-in2, in2, y0 + 0.1, y0 + 0.5, low, top, panel, { grain: 2 }); for (const [lo, hi] of [[low, doorLow - 0.12], [doorTop + 0.12, dz0 - 0.1], [dz1 + 0.1, top]]) strip(-in2, in2, y1 - 0.9, y1 - 0.08, lo, hi, body, { grain: 0 });
+    const shelf = (z) => strip(-in2 - 0.3, in2 + 0.3, y0 + 0.5, y1 - 0.9, z, z + 0.5, panel, { grain: 0 }); shelf(low + 0.3); shelf(doorTop + 0.2);
+    if (out) { s.block(-a, a, y0, y0 + 1.3, low, top, body); for (const sx of [-1, 1]) s.block(Math.min(sx * a, sx * (a - 1.3)), Math.max(sx * a, sx * (a - 1.3)), y0, y1, low, top, body); } else s.block(-a, a, y0, y1, low, top, body);
+    s.block(-w / 2, w / 2, 0, d, top - 0.7, h, body);
+    const knob = (x, y, z) => { s.tube([[x, y, z], [x, y + 0.8, z]], 0.24, M.nickel(), { n: 10, detail: 0.2 }); s.ball(x, y + 1.05, z, 0.62, M.nickel(), { n: 16 }); };
+    const pull = m.drawer * out, face = y1 - 0.02 + pull, l = -in2 + 0.1, r = in2 - 0.1, line = 0.95;
+    s.box(l, r, face - 0.7, face, dz0, dz1, body, { r: 0.07, grain: 0, light: false }); for (const [p, q, lo, hi] of [[l + line, r - line, dz0 + line, dz0 + line + 0.09], [l + line, r - line, dz1 - line - 0.09, dz1 - line], [l + line, l + line + 0.09, dz0 + line, dz1 - line], [r - line - 0.09, r - line, dz0 + line, dz1 - line]]) strip(p, q, face - 0.1, face + 0.012, lo, hi, groove, { detail: 0.3 });
+    knob(0, face, (dz0 + dz1) / 2);
+    if (pull > 0.5) { s.quad([in2, y1 - 0.85, dz0], [-2 * in2, 0, 0], [0, 0, dz1 - dz0], M.hollow(), { detail: 0.3 }); strip(l + 0.4, r - 0.4, y1 - 0.84, face - 0.6, dz0 + 0.3, dz0 + 0.6, panel, { grain: 1 }); for (const x of [l + 0.3, r - 0.8]) strip(x, x + 0.5, y1 - 0.84, face - 0.6, dz0 + 0.2, dz1 - 1.1, panel, { grain: 1 }); }
+    const [hx, hy] = s.world([-in2 + 0.1, y1 - 0.02, 0]), wide = 2 * (in2 - 0.1), rim = 1.45; // the door, turned on its hinges
+    s.at(hx, hy, item.turn * 90 + 90 * out, () => {
+      for (const [p, q, lo, hi, grain] of [[0, rim, doorLow, doorTop, 2], [wide - rim, wide, doorLow, doorTop, 2], [rim, wide - rim, doorLow, doorLow + rim, 0], [rim, wide - rim, doorTop - rim, doorTop, 0]]) strip(p, q, -0.75, 0, lo, hi, body, { grain, r: 0.05 });
+      strip(rim - 0.1, wide - rim + 0.1, -0.6, -0.34, doorLow + rim - 0.1, doorTop - rim + 0.1, panel, { grain: 0 }); knob(wide - rim / 2, 0, (doorLow + doorTop) / 2);
+    });
+  }
   function pillow(w, { h, t, y, z, tilt, sag }, m, x, seed) {
     const r = dice(seed), p = [r() * 6, r() * 6, r() * 6], c = Math.cos(tilt), q = Math.sin(tilt), yaw = (r() - 0.5) * 0.09, cy = Math.cos(yaw), sy = Math.sin(yaw), N = 26;
     for (const side of [1, -1]) s.grid(N, N, (u, v) => {
@@ -421,7 +454,7 @@ export function build(room, open = new Set()) {
         xs.forEach((x, i) => { const up = (p) => ({ ...p, z: p.z + lift }); pillow(pw, up(PILLOWS.back), plain('back', b.back), x, 11 + i); pillow(pw - 1.5, up(PILLOWS.front), plain('front', b.front), x * 0.98, 21 + i); });
       });
     },
-    nightstand(item) { drawers(item, M.wood()); }, tall(item) { drawers(item, M.wood()); }, low(item) { drawers(item, M.wood()); }, wide(item) { drawers(item, M.wood()); },
+    nightstand(item) { if (modelOf(item)) cabinet(item); else drawers(item, M.wood()); }, tall(item) { drawers(item, M.wood()); }, low(item) { drawers(item, M.wood()); }, wide(item) { drawers(item, M.wood()); },
     shelf({ w, d, h }) {
       const m = M.wood(), n = Math.max(2, Math.round(h / 14)), r = dice(4);
       s.box(-w / 2, -w / 2 + 0.9, 0, d, 0, h, m, { grain: 2, light: false }); s.box(w / 2 - 0.9, w / 2, 0, d, 0, h, m, { grain: 2, light: false }); strip(-w / 2, w / 2, 0, 0.4, 0, h, m, { grain: 2 });
@@ -483,7 +516,7 @@ export function build(room, open = new Set()) {
   };
 
   room.items.forEach((item, index) => {
-    s.as({ object: ITEM + index, group: index + 1 }, () => s.at(item.x, item.y, item.turn * 90, () => FURNITURE[item.kind](item)));
+    s.as({ object: ITEM + index, group: index + 1 }, () => s.at(item.x, item.y, item.turn * 90, () => { wood = woodOf(room.set, item); FURNITURE[item.kind](item); wood = pick.wood; }));
   });
 
   // ---- rug ----

@@ -3,7 +3,7 @@ import { choice, ownCover, ownWords } from './style.js';
 import { colorName } from './colors.js';
 import { hanging, named, overBed } from './wallart.js';
 import { mineOf } from './mine.js';
-import { BEDS, coverOn, coverSpan, coverStays, curtainOn, feet, ITEMS, rugPlace, wallLength } from './plan.js';
+import { BEDS, coverOn, coverSpan, coverStays, curtainOn, feet, ITEMS, MODELS, rugPlace, wallLength } from './plan.js';
 
 const upTo = (list, v) => list.find((n) => n >= v) ?? list.at(-1);
 export function shopping(room) {
@@ -45,6 +45,7 @@ export function shopping(room) {
     else if (q.kind.id === 'weave') add(name, `About ${wide}″ wide and ${tall}″ long, on a rod ${wide + 2}″ long`, `large woven wall hanging ${wide} inch wide`);
     else add(name, `${wide}″ wide and ${tall}″ tall, mounted outside the trim${o.kind === 'window' ? '' : '. Set it about 3½″ off the wall, so it clears the knob'}`, q.kind.id === 'shoji' ? `custom shoji ${what === 'window' ? 'window' : 'door'} panels` : `custom flat roman shade ${color} linen${q.c2 ? ' with border' : ''} outside mount`);
   }
+  for (const [k, m] of Object.entries(MODELS)) { const n = items.filter((i) => i.style === k).length; if (n) add(`${ITEMS[m.kind].name}: ${m.name}, ${choice('wood', m.wood).name.toLowerCase()}`, `${n}, each ${m.w}″ wide, ${m.d}″ deep and ${m.h}″ tall`, `${m.name} ${ITEMS[m.kind].name.toLowerCase()} ${m.wood}`); }
   const r = p('rug'); if (r.mine && !have.has('rug')) { const { name, fits } = rugPlace(room); add('Your own rug', `${name}${fits ? '' : '. Too large for this floor'}`, `rug ${name.replace(/[′″]/g, '').replace('×', 'x')}`); } else if (!r.none && bed && !have.has('rug')) { const place = rugPlace(room), fit = place.name; add(`Rug: ${r.name}`, r.round ? `Round, about ${feet(Math.min(place.w, place.y1 - place.y0))} across` : `${fit}, long side across the bed`, `${r.name} rug ${r.round ? 'round' : fit.replace(/′/g, '').replace('×', 'x')}`); }
   const b = p('bedding'); if (bed && !have.has('bedding')) add(`Bedding: ${b.name}`, `${BEDS[bed.bed].name} duvet cover and pillow covers`, `${b.name} duvet cover ${BEDS[bed.bed].name}`);
   const l = p('lamps'), stands = items.filter((i) => i.kind === 'nightstand').length; if (!l.none && stands && !have.has('lamps')) add(`Bedside lamps: ${l.name}`, `${stands}, with warm bulbs (2700K)`, `${l.name} bedside lamp`);
