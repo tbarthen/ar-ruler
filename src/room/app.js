@@ -43,6 +43,7 @@ function go(name, replace) {
   document.querySelectorAll('.screen').forEach((e) => { e.hidden = e.id !== name; });
   if (name !== here) history[replace ? 'replaceState' : 'pushState']({ screen: name, over: replace ? history.state?.over : here }, '', location.pathname + location.search); // `over`: what is one step back
   here = name; if (name !== 'studio') setMoving(false); scrollTo(0, 0); $('#toast').hidden = true; $('meta[name=theme-color]').content = name === 'studio' ? '#1c1714' : '#f7f0e6';
+  if ((name === 'home' || name === 'layouts') && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   if (name !== 'studio') studio?.stop(); if (name !== 'layouts') $('#layoutList').innerHTML = $('#layoutMore').innerHTML = '';
 }
 addEventListener('popstate', (e) => {
@@ -815,6 +816,12 @@ function onPress() {
   setClear(!stage.classList.contains('bare')); try { localStorage.roomClear = 3; } catch { /* private window */ } return true;
 }
 
+// ---- full screen, on a computer: all of the page, so that dialogs and messages still show. It ends with leaving the room, where its button is. ----
+const mouse = matchMedia('(hover: hover) and (pointer: fine)');
+function drawFull() { const b = $('#full'), on = !!document.fullscreenElement; b.hidden = !document.fullscreenEnabled || (!mouse.matches && !on); b.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen'); $('use', b).setAttribute('href', on ? '#i-unfull' : '#i-full'); }
+async function full() { try { await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()); } catch (e) { console.warn(e); toast('This browser didn’t allow full screen'); } }
+document.addEventListener('fullscreenchange', drawFull); mouse.addEventListener('change', drawFull); drawFull();
+
 let picked = null;
 function onTap(tapped) {
   const [s, o] = pageFor(tapped), same = slot && pageOf(s, { ...tapped, opening: o }) === pageOf(slot, { item: picked, at: spot, opening: covering });
@@ -1411,7 +1418,7 @@ const actions = {
   sample: async () => open(await sampleRoom(), true),
   askBack, askNext: () => STEPS[ORDER[draft.step]].next(), leave, undo: () => { pinning = null; const p = past.pop(); if (trial && past.length < trial.past.length) trial = null; if (p) { const { back, lost, ...was } = JSON.parse(p); if (back && !room.saved.some((i) => i.id === back.id)) room.saved.unshift(back); Object.assign(room, was); if (lost) { for (const l of lost) putAll(designs(), l); anew(lost.some((l) => l.id)); } else changed(); } },
   day: () => { room.day = !room.day; show(); keep.saveRoom(room).catch(() => {}); tip(room.day ? 'Daytime' : 'Evening', 1500); },
-  moveFurniture, measurements, measurePhotos, drawers, shut: () => change(() => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') keepShut(o, on); }), recolor: () => { coloring = true; drawPanel(); }, kinds: () => { coloring = false; drawPanel(); }, rotate: () => studio.rotate(), rotateLeft: () => studio.rotate(-1), corner: () => setCorner(!cornerOpen()), grip: () => { if (pulled) pulled = false; else if (isDown()) raise(); else putAway(); }, share: shareSheet, closeSlot: () => leavePage(() => { trial = null; slot = null; drawPanel(); }), pageSave: () => answerPage('save'), pageDrop: () => answerPage('drop'), closeSheet,
+  full, moveFurniture, measurements, measurePhotos, drawers, shut: () => change(() => { const on = daylight(room); for (const o of room.openings) if (o.kind === 'window') keepShut(o, on); }), recolor: () => { coloring = true; drawPanel(); }, kinds: () => { coloring = false; drawPanel(); }, rotate: () => studio.rotate(), rotateLeft: () => studio.rotate(-1), corner: () => setCorner(!cornerOpen()), grip: () => { if (pulled) pulled = false; else if (isDown()) raise(); else putAway(); }, share: shareSheet, closeSlot: () => leavePage(() => { trial = null; slot = null; drawPanel(); }), pageSave: () => answerPage('save'), pageDrop: () => answerPage('drop'), closeSheet,
   surprise: surpriseMe,
   move: moveThings, ideas, save: () => saveIdea(), saveNew, layoutNamed, ai: () => { aiSheet(); aiPicture.room = null; aiPicture(); }, aiSend, askHere, answer: answerSheet, keySheet: () => keySheet(), newKey: () => { keySheet(' '); $('#sheet .oops').remove(); }, saveKey, removeKey: () => { claude.removeKey(); drawPanel(); closeSheet(); toast('Key removed from this browser'); },
   pin: pinSheet, unpin: () => change(() => { room.pins = []; }), restart: () => { closeSheet(); if (here === 'layouts') { enter(); show(); drawPanel(); } if (!starting()) { if (ways?.list) ways.kept[room.layout] = held(); change(() => { putOn({ ...structuredClone(room.base), dropped: [], on: null }, 'start'); loosen(); }); } },

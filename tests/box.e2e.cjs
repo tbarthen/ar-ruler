@@ -43,10 +43,16 @@ const { start, server, out, PHONE } = require('./phone.cjs');
       await page.touchscreen.tap(...await middle('#grip')); await still(); assert.ok(await page.isHidden('#panel')); await page.touchscreen.tap(...await middle('#grip')); await still(); assert.ok(await seen('#panel'));
       await page.focus('#grip'); await page.keyboard.press('Enter'); await still(); assert.ok(await page.isHidden('#panel')); await page.keyboard.press('Enter'); await still(); assert.ok(await seen('#panel')); assert.equal(await state(), items);
       await page.click('#grip'); await still(); await tap(); await page.goBack(); await page.waitForSelector('#layouts:not([hidden])'); await page.click('#layoutList [data-layout]'); await wait(600); assert.deepEqual(await covered(), [true, true], 'a room opens with everything there'); assert.ok(await seen('#panel'));
+      assert.ok(await page.isHidden('#full'), 'full screen is for computers');
       await context.close();
     }
     for (const [name, options] of Object.entries({ sideways: { viewport: { width: 860, height: 412 }, hasTouch: true, userAgent: PHONE, deviceScaleFactor: +process.env.SCALE || 1 }, computer: { viewport: { width: 1280, height: 800 } } }).filter(([k]) => !process.env.ONLY || k === process.env.ONLY)) {
       const { context, page, wait, seen } = await open(name, options); await shot('room'); assert.ok(await seen('#panel') && await seen('#grip'));
+      if (name === 'computer') {
+        const on = () => page.evaluate(() => !!document.fullscreenElement), until = (v) => page.waitForFunction((w) => !!document.fullscreenElement === w && document.querySelector('#full').getAttribute('aria-label') === (w ? 'Leave full screen' : 'Full screen'), v);
+        await page.click('#full'); await until(true); await wait(300); await shot('full'); await page.click('.top [data-do=share]'); assert.ok(await seen('#sheet'), 'dialogs show in full screen'); await page.click('#sheet [data-do=closeSheet]'); await page.click('#full'); await until(false);
+        await page.click('#full'); await until(true); await page.click('[data-do=move]'); await wait(300); assert.ok(await on(), 'it stays while rearranging'); await page.click('[data-do=planDone]'); await page.click('.top [data-do=leave]'); await until(false); await page.click('#layoutList [data-layout]'); await wait(600);
+      }
       if (name === 'computer') { for (const b of ['#turns', '#measuring', '#moving', '#studio .zoom']) assert.ok(await seen(b), b); assert.ok(await page.isHidden('#corner') && await page.isHidden('#nearer')); }
       else { await page.click('#corner'); await wait(200); await shot('menu'); assert.ok(await seen('#moving')); await page.click('#corner'); }
       

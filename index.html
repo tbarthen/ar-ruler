@@ -59,6 +59,8 @@
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
   <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
+  <symbol id="i-unfull" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
@@ -110,6 +112,7 @@
     <button class="round" data-do="undo" aria-label="Undo" hidden><svg><use href="#i-undo"/></svg></button>
     <button class="round" data-do="day" aria-label="Day or evening"><svg><use href="#i-sun"/></svg></button>
     <button class="round" data-do="share" aria-label="Share"><svg><use href="#i-share"/></svg></button>
+    <button class="round" id="full" data-do="full" aria-label="Full screen" hidden><svg><use href="#i-full"/></svg></button>
   </nav>
   <p id="tip" hidden></p>
   <canvas id="sizes" role="img" hidden></canvas>
