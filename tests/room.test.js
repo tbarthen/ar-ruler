@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { arrange, checkRoom, fitIn, makeItem, curtainOn, footprint, keepClear, makeRoom, overlap, troubles, rugPlace, giveSize, bedSize } from '../src/room/plan.js';
 import { fitRoom, heightAbove, INCH, onLevel, onWalls, opening, steady, toRoom, toWorld, bedFrom } from '../src/room/measure.js';
-import { problem, readAnswer } from '../src/room/claude.js';
+import { problem, readAnswer, readFinds } from '../src/room/claude.js';
 import { askText, choice, dress, LOOKS, ORDER, readIdeas, SLOTS, surprise, writeIdea } from '../src/room/style.js';
 import { fromLink, toLink } from '../src/room/keep.js';
 import { colorName, paletteLooks, paletteOf, readPalette, tint, toLab } from '../src/room/colors.js';
 import { tipsFor } from '../src/room/tips.js';
 import { PILLOWS } from '../src/room/build.js';
-import { shopping } from '../src/room/shopping.js';
+import { fitFacts, shopping } from '../src/room/shopping.js';
 import { lookCard, swatch } from '../src/room/swatch.js';
 
 const NOW = { walls: 'cream', floor: 'oak', wood: 'walnut', trim: 'white' };
@@ -171,6 +171,15 @@ test('Claude’s answer becomes ideas the app can show, whatever it says', () =>
   assert.deepEqual([a.layout, a.set.curtains, a.set.bedding, a.set.light, a.set.trim], ['start', 'linen-8fa3b8', 'white-aabbcc-ddeeff', 'none', 'match']);
   assert.ok(!('layout' in b), 'only layouts that were offered'); assert.equal(b.set.art, 'none', 'a patterned wall is its own picture'); assert.ok(!('rug' in b.set));
   for (const i of ideas) assert.doesNotMatch(lookCard({ ...NOW, ...LOOKS[0].set, ...i.set }), /undefined|NaN/); assert.deepEqual(readAnswer(null), { reply: '', ideas: [] });
+});
+test('only things to buy that the search really found are shown', () => {
+  const hit = (url) => ({ type: 'web_search_tool_result', content: [{ type: 'web_search_result', url, title: 'x' }] }), f = (url, more) => ({ name: ' A  stand ', store: 'Shop', price: '$1', size: '', why: 'Fits.', url, ...more });
+  const content = [{ type: 'text', text: 'https://made.example/up' }, { type: 'server_tool_use', input: { query: 'https://made.example/up' } }, hit('https://shop.example/a?x=1&y=2'), hit('http://plain.example/b'), { type: 'code_execution_tool_result', content: { stdout: 'found\nhttps://shop.example/c\n' } }];
+  const { finds, lost } = readFinds({ finds: [f('https://shop.example/a?x=1&y=2'), f('https://shop.example/a?x=1&y=2'), f('https://shop.example/c'), f('https://made.example/up'), f('http://plain.example/b'), f('javascript:alert(1)'), f('https://shop.example/a', { name: '' }), null] }, content);
+  assert.deepEqual(finds.map((i) => i.url), ['https://shop.example/a?x=1&y=2', 'https://shop.example/c']); assert.equal(finds[0].name, 'A stand'); assert.ok(lost); assert.deepEqual(readFinds(null), { finds: [], lost: false });
+  // What it has to fit into: every piece with its size and the floor round it. Here the bed has 37 inches on one side.
+  const r = makeRoom({ size: { w: 140, d: 150, h: 96 }, things: ['nightstand', 'nightstand', 'low'], openings: [{ kind: 'window', wall: 3, at: 40, width: 48, bottom: 36, top: 80 }], set: { ...NOW, ...LOOKS[0].set } }), said = fitFacts(r);
+  assert.match(said, /Window: 48 wide, 44 high, 36 above the floor/); assert.match(said, /- Bed \(Queen mattress/); assert.match(said, /as if the nightstands weren’t there/); assert.doesNotMatch(said, /undefined|NaN|\[object/); assert.equal(said.match(/free floor to its left/g).length, r.items.length);
 });
 test('what goes wrong with Claude is told apart', () => {
   const kind = (status, message, error_code) => problem(status, { error: { message, ...(error_code ? { details: { error_code } } : {}) } }).kind;

@@ -3,7 +3,7 @@ import { choice, ownCover, ownWords } from './style.js';
 import { colorName } from './colors.js';
 import { hanging, named, overBed } from './wallart.js';
 import { mineOf } from './mine.js';
-import { BEDS, coverOn, coverSpan, coverStays, curtainOn, feet, ITEMS, MODELS, rugPlace, wallLength } from './plan.js';
+import { BEDS, coverOn, coverSpan, coverStays, curtainOn, feet, gapsRound, ITEMS, modelOf, MODELS, rugPlace, wallLength } from './plan.js';
 
 const upTo = (list, v) => list.find((n) => n >= v) ?? list.at(-1);
 export function shopping(room) {
@@ -58,4 +58,18 @@ export function shopping(room) {
     add(`${idea.name} ${over}`, `${idea.what}${idea.id === 'gallery' ? `: ${sizes.map(([k, c]) => `${c} of ${k}″`).join(', ')}` : ''}${['mirror', 'lights'].includes(idea.kind) ? '' : own ? `, ${own} with ${own > 1 ? 'images' : 'an image'} of your own` : `. Colors: ${n.toLowerCase()}`}`, idea.kind === 'lights' ? 'plug-in wall sconce set of 2' : idea.kind === 'mirror' ? idea.what.replace(/, starting.*/, '') : idea.kind === 'cloth' ? `woven wall hanging ${idea.size}` : idea.kind === 'ledge' ? `picture ledge shelf ${Math.round(idea.W)} inch` : idea.id === 'gallery' ? `gallery wall frame set of ${idea.pieces.length}` : `framed wall art ${sizes[0]?.[0] ?? idea.what.match(/\d+ × \d+/)[0]} ${idea.pieces.length > 1 ? `set of ${idea.pieces.length} ` : ''}${n}`);
   }
   return out;
+}
+
+/** What a thing to buy has to fit into, for Claude: the furniture's sizes, the free floor round each piece, the windows and doors, and the sizes on the shopping list. Inches. */
+export function fitFacts(room) {
+  const n = (v) => +v.toFixed(1), name = (i) => ITEMS[i.kind].name.toLowerCase(), sides = (i) => {
+    const gaps = gapsRound(room, i), free = (side) => { const g = gaps.find((q) => q.side === side % 4), to = g?.to && room.items.find((q) => q.id === g.to); return g ? `${n(g.n)} to the ${to ? name(to) : 'wall or curtain'}` : 'under 7'; };
+    return `free floor to its left ${free(i.turn + 1)}, to its right ${free(i.turn + 3)}, in front ${free(i.turn + 2)}${i.kind === 'bed' && room.items.some((q) => q.kind === 'nightstand') ? ' (as if the nightstands weren’t there)' : ''}`;
+  };
+  const list = shopping(room);
+  return `Sizes in inches, for anything to buy. Left and right are as seen from in front of a piece.
+${room.items.map((i) => `- ${ITEMS[i.kind].name}${i.bed ? ` (${BEDS[i.bed].name} mattress; the size is the whole frame)` : ''}: ${n(i.w)} wide, ${n(i.d)} deep, ${n(i.h)} high${i.real || modelOf(i) ? '' : ' (a usual size, not measured)'}${i.kind === 'tv' ? '' : `; ${sides(i)}`}`).join('\n')}
+${room.openings.map((o) => `- ${{ window: 'Window', closet: 'Closet', blocked: 'Door never used' }[o.kind] ?? 'Door'}: ${n(o.width)} wide, ${n(o.top - o.bottom)} high${o.bottom > 0 ? `, ${n(o.bottom)} above the floor` : ''}`).join('\n')}${list.length ? `
+Sizes the app worked out for this design:
+${list.map((l) => `- ${l.what}: ${l.size}`).join('\n')}` : ''}`;
 }

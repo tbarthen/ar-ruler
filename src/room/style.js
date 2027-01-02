@@ -412,7 +412,7 @@ export const COLOR_RULES = `- What stays comes first: the furniture, floor, wall
 export function brief({ wish, about, keep = [], inspo = [], photosAt, now }) {
   const photos = inspo.filter((i) => i.photo), what = (i) => `for ${i.of === 'room' ? 'the whole room' : `the ${ABOUT[i.of].toLowerCase()}`}: ${{ color: 'use only its colors, not its style', feel: 'follow its look and feel (style, shapes, materials, mood), not its colors', both: 'follow both its look and feel and its colors' }[i.by]}${i.by !== 'feel' && i.palette?.length ? ` (${i.palette.join(' ')})` : ''}`;
   const liked = inspo.length ? `Things that inspire me${photos.length ? `, with the photos numbered ${photosAt}` : ''}. Every idea should clearly follow them, in different ways:\n${photos.map((i, n) => `- Photo ${n + 1}, ${what(i)}${i.url ? `. From ${i.url}` : ''}`).concat(inspo.filter((i) => !i.photo).map((i) => (i.url && i.by !== 'color' ? `- This page, ${what(i)}: ${i.url} (if you can’t open it, say so)` : `- A color palette, ${what(i)}`))).join('\n')}\n` : '';
-  return `What I’d like: ${wish || (inspo.length ? 'ideas that follow my inspiration' : 'fresh ideas that suit this room')}
+  return `What I’d like, or want to know: ${wish || (inspo.length ? 'ideas that follow my inspiration' : 'fresh ideas that suit this room')}
 ${liked}${about}
 ${keep.some((k) => SLOTS[k]) ? `These stay exactly as they are, so repeat their ids: ${keep.filter((k) => SLOTS[k]).map((k) => SLOTS[k].name.toLowerCase()).join(', ')}.${keep.includes('walls') ? ' I don’t want to paint the whole room. Paint, wood or wallpaper on just the wall behind the bed (“feature”) is welcome.' : ''}\n` : ''}It looks like this now: ${now}`;
 }
@@ -426,7 +426,7 @@ No building work: never add, move or remove a window or door. The ideas change o
 Colors:
 ${COLOR_RULES}
 
-Give me 4 different ideas. Keep words to one short line each. Then put them all in ONE link that I can tap to see them in my room, in exactly this form:
+If I only asked a question, just answer it plainly and leave out the ideas and the link. Otherwise give me 4 different ideas. Keep words to one short line each. Then put them all in ONE link that I can tap to see them in my room, in exactly this form:
 ${address}#ideas=First_name:${ORDER.join('.')}/Second_name:${ORDER.join('.')}
 
 Replace each word after the : with one id from its list below, in that order. Use _ for spaces in names. For any other color, add - and a hex code after an id, such as linen-a4b0b8 for curtains, or same-c9a58f for the wall behind the bed. Bedding takes up to three: cover, front pillows, back pillows. Art takes up to five.
