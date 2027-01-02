@@ -14,7 +14,7 @@ const { start, server, out, PHONE } = require('./phone.cjs');
     return { context, page, wait: (ms) => page.waitForTimeout(ms), seen: (s) => page.isVisible(s) };
   };
   try {
-    for (const [name, viewport] of Object.entries({ phone: { width: 412, height: 860 }, small: { width: 360, height: 640 } })) {
+    for (const [name, viewport] of Object.entries({ phone: { width: 412, height: 860 }, small: { width: 360, height: 640 } }).filter(([k]) => !process.env.ONLY || k === process.env.ONLY)) {
       const { context, page, wait, seen } = await open(name, { viewport, hasTouch: true, userAgent: PHONE, deviceScaleFactor: +process.env.SCALE || 1 }), { width, height } = viewport;
       const cdp = await context.newCDPSession(page), touch = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y], id) => ({ x, y, id })) });
       const middle = (s) => page.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, s), top = () => page.evaluate(() => document.querySelector('#box').getBoundingClientRect().top);
@@ -45,11 +45,23 @@ const { start, server, out, PHONE } = require('./phone.cjs');
       await page.click('#grip'); await still(); await tap(); await page.goBack(); await page.waitForSelector('#layouts:not([hidden])'); await page.click('#layoutList [data-layout]'); await wait(600); assert.deepEqual(await covered(), [true, true], 'a room opens with everything there'); assert.ok(await seen('#panel'));
       await context.close();
     }
-    for (const [name, options] of Object.entries({ sideways: { viewport: { width: 860, height: 412 }, hasTouch: true, userAgent: PHONE, deviceScaleFactor: +process.env.SCALE || 1 }, computer: { viewport: { width: 1280, height: 800 } } })) {
-      const { context, page, wait, seen } = await open(name, options); await shot('room'); assert.ok(await seen('#panel') && await page.isHidden('#grip'));
+    for (const [name, options] of Object.entries({ sideways: { viewport: { width: 860, height: 412 }, hasTouch: true, userAgent: PHONE, deviceScaleFactor: +process.env.SCALE || 1 }, computer: { viewport: { width: 1280, height: 800 } } }).filter(([k]) => !process.env.ONLY || k === process.env.ONLY)) {
+      const { context, page, wait, seen } = await open(name, options); await shot('room'); assert.ok(await seen('#panel') && await seen('#grip'));
       if (name === 'computer') { for (const b of ['#turns', '#measuring', '#moving', '#studio .zoom']) assert.ok(await seen(b), b); assert.ok(await page.isHidden('#corner') && await page.isHidden('#nearer')); }
       else { await page.click('#corner'); await wait(200); await shot('menu'); assert.ok(await seen('#moving')); await page.click('#corner'); }
-      await page.mouse.click(300, 200); await wait(400); assert.ok(await seen('[data-do=closeSlot]'), 'beside the room, a tap always edits'); await context.close();
+      
+      // Beside the room the box goes off to the right, by a click or a pull, and the room gets all of the screen.
+      const { width, height } = options.viewport, at = () => page.evaluate(() => document.querySelector('#box').getBoundingClientRect().left), wide = () => page.evaluate(() => view.canvas.clientWidth), still = async () => { await wait(150); await page.waitForFunction(() => { const s = document.querySelector('#studio').classList; return !document.querySelector('#box').getAnimations().length && !s.contains('pulling') && (s.contains('away') || !s.contains('free')); }); await wait(200); }, { mouse } = page;
+      const pull = async (by, during = () => {}) => { const r = await page.locator('#grip').boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2; await mouse.move(x, y); await mouse.down(); await mouse.move(x + by, y, { steps: 8 }); await wait(200); await during(); await mouse.up(); await still(); };
+      const first = await at(), room = await wide(), back = async () => { assert.ok(Math.abs(await at() - first) < 1); assert.ok(await seen('#panel')); assert.equal(await wide(), room); }, clicked = async () => { await mouse.click(300, 200); await wait(300); await page.waitForFunction(() => ['.top', '#modes', '#studio .zoom'].every((q) => !document.querySelector(q).getAnimations().length)); await wait(200); };
+      await page.click('#grip'); await still(); assert.ok(Math.abs(await at() - width) < 1, `off the screen: ${await at()}`); assert.ok(await page.isHidden('#panel')); assert.ok(await wide() >= width, 'the room has it all'); assert.match(await page.textContent('#grip'), /Ideas/); assert.match(await page.textContent('#tip'), /the room to hide/); await shot('away');
+      const tab = await page.locator('#grip').boundingBox(); assert.ok(tab.x >= 0 && tab.x + tab.width <= width + 1 && tab.height < height / 2, 'the handle stays'); for (const b of ['share']) { const r = await page.locator(`.top [data-do=${b}]`).boundingBox(); assert.ok(r.x + r.width <= width, `${b} is on the screen`); }
+      await clicked(); assert.ok(await page.isHidden('.top [data-do=leave]') && await page.isHidden('#moving') && await page.isHidden('#studio .zoom') && await seen('#grip')); await shot('clear'); await clicked(); assert.ok(await seen('.top [data-do=leave]')); assert.ok(await page.isHidden('#panel'));
+      await page.click('#grip'); await still(); await back(); await pull(30); await back();
+      await pull(200, async () => { await shot('pulling'); assert.ok(Math.abs(await at() - first - 200) < 3, `under the mouse: ${await at()}`); }); assert.ok(await page.isHidden('#panel')); await pull(-250); await back();
+      if (name === 'computer') { await page.click('#measuring'); await wait(400); assert.ok(await seen('#panel'), 'it goes only by hand'); await page.click('#grip'); await still(); await shot('measurements'); await page.click('#grip'); await still(); await page.click('#measuring'); }
+      await page.focus('#grip'); await page.keyboard.press('Enter'); await still(); assert.ok(await page.isHidden('#panel')); await page.setViewportSize({ width: 412, height: 860 }); await wait(400); assert.ok(await seen('#panel'), 'turned upright it is back'); await page.setViewportSize(options.viewport); await wait(600); await back();
+      await clicked(); assert.ok(await seen('[data-do=closeSlot]'), 'with the box there, a click edits'); await context.close();
     }
     assert.deepEqual(errors, []); console.log('The box and the clear view work.');
   } catch (e) { await shot('failed').catch(() => {}); console.error(e, errors); process.exitCode = 1; } finally { await browser.close(); server.close(); }

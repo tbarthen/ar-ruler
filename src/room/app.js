@@ -706,28 +706,30 @@ function drawPanel() {
   fillMine(p);
   for (const strip of p.querySelectorAll('.strip')) if (left[strip.dataset.of]) [strip.scrollLeft, strip.scrollTop] = left[strip.dataset.of]; else { const on = $('.on', strip); if (on) { strip.scrollLeft = on.offsetLeft + on.offsetWidth <= strip.clientWidth ? 0 : on.offsetLeft - 80; strip.scrollTop = on.offsetTop - strip.offsetTop - 60; } }
 }
-// ---- on a phone the panel is in a box at the bottom, which is pulled down and up by its handle. Nothing else raises or lowers it, but for turning on something that is about the room itself. ----
-// Up, a tap on the room changes what was tapped. Down, it hides or shows everything that lies over the room.
-const beside = matchMedia('(orientation: landscape) and (min-width: 640px)'); // there the panel is not over the room
+// ---- the panel is in a box, at the bottom of a phone or beside the room, which is pulled out of the way and back by its handle. Nothing else raises or lowers it, but for turning on something that is about the room itself. ----
+// Up, a tap on the room changes what was tapped. Down (or off to the side), it hides or shows everything that lies over the room.
+const beside = matchMedia('(orientation: landscape) and (min-width: 640px)'); // there the box is on the right, and the room gets wider as it goes; else it lies over the room
 const stage = $('#studio'), box = $('#box'), grip = $('#grip'), isDown = () => stage.classList.contains('away');
 let settling, pulled = false; // pulled: the handle was just dragged, so what follows is no tap on it
 const PEEK = () => parseFloat(getComputedStyle(grip).getPropertyValue('--peek')) + (parseFloat(getComputedStyle(box).paddingBottom) || 0); // how much of it stays on the screen
+const long = () => (beside.matches ? box.offsetWidth : box.offsetHeight), least = () => (beside.matches ? 0 : PEEK()), slide = (...a) => { if (!beside.matches) studio?.slide(...a); };
 const shownAt = (px) => stage.style.setProperty('--shown', `${px}px`);
-/** Lays the box over the room, which then reaches down to the edge of the screen. Gives its height. */
+/** Lays the box over the room, which then reaches down to the edge of the screen. Gives its height, or beside the room its width. */
 function float() {
-  clearTimeout(settling); const tall = box.offsetHeight;
-  if (!stage.classList.contains('free')) { shownAt(tall); stage.classList.add('free'); studio?.slide(tall - 20, 0, 0); box.offsetHeight; } // laid out before it moves
+  clearTimeout(settling); const tall = long();
+  if (!stage.classList.contains('free')) { shownAt(tall); stage.classList.add('free'); slide(tall - 20, 0, 0); box.offsetHeight; } // laid out before it moves
   return tall;
 }
-function lower() {
-  if (beside.matches || isDown()) return;
+/** `byHand`: beside the room it isn't in the way, so there it goes only when asked. */
+function lower(byHand) {
+  if (isDown() || (beside.matches && !byHand)) return;
   const tall = float(), name = !slot ? 'Ideas' : slot === 'hang' ? 'For this wall' : slot === 'own' ? ownName(ownNow()) : picked && ['piece', 'wood'].includes(slot) ? ITEMS[picked.kind].name : SLOTS[slot].name;
   $('span', grip).textContent = name; grip.setAttribute('aria-label', `Show the box: ${name}`); grip.setAttribute('aria-expanded', false);
-  stage.classList.add('away'); shownAt(PEEK()); studio?.slide(tall - 20, 1, studio.free);
+  stage.classList.add('away'); shownAt(least()); slide(tall - 20, 1, studio.free);
 }
 function raise() {
   if (!stage.classList.contains('free')) return; const tall = float();
-  isUp(); shownAt(tall); studio?.slide(tall - 20, 0, studio.free); settling = setTimeout(settle, 420);
+  isUp(); shownAt(tall); slide(tall - 20, 0, studio.free); settling = setTimeout(settle, 420);
 }
 function isUp() { stage.classList.remove('away'); setClear(false); grip.setAttribute('aria-label', 'Hide the box'); grip.setAttribute('aria-expanded', true); }
 /** The box in its own place, with the room above it. */
@@ -735,21 +737,21 @@ function settle() { clearTimeout(settling); isUp(); stage.classList.remove('free
 beside.addEventListener('change', settle);
 /** Lowered by hand. */
 function putAway() {
-  lower(); let n = 3; try { n = +localStorage.roomClear || 0; if (n < 3) localStorage.roomClear = n + 1; } catch { /* private window */ } // told until it was done once, and three times at most
-  if (n < 3 && !moving) tip('Tap the room to hide the controls', 5000);
+  lower(true); let n = 3; try { n = +localStorage.roomClear || 0; if (n < 3) localStorage.roomClear = n + 1; } catch { /* private window */ } // told until it was done once, and three times at most
+  if (n < 3 && !moving) tip(`${keep.onPhone() ? 'Tap' : 'Click'} the room to hide the controls`, 5000);
 }
 {
-  let from = null; // where the finger came down: { y, shown, tall, peek, last }
-  grip.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.button) return; pulled = false; const peek = PEEK(), tall = box.offsetHeight; from = { y: e.clientY, peek, tall, shown: isDown() ? peek : tall, down: isDown(), last: [[e.clientY, e.timeStamp]] }; grip.setPointerCapture(e.pointerId); });
+  let from = null; const at = (e) => (beside.matches ? e.clientX : e.clientY); // where the finger came down: { y, shown, tall, peek, last }
+  grip.addEventListener('pointerdown', (e) => { if (!e.isPrimary || e.button) return; pulled = false; const peek = least(), tall = long(); from = { y: at(e), peek, tall, shown: isDown() ? peek : tall, down: isDown(), last: [[at(e), e.timeStamp]] }; grip.setPointerCapture(e.pointerId); });
   grip.addEventListener('pointermove', (e) => {
-    if (!from || !e.isPrimary) return; if (!pulled) { if (Math.abs(e.clientY - from.y) < 7) return; pulled = true; float(); stage.classList.add('pulling'); }
-    from.last = [...from.last, [e.clientY, e.timeStamp]].slice(-4); const shown = Math.max(from.peek, Math.min(from.tall, from.shown + from.y - e.clientY)), f = (from.tall - shown) / Math.max(1, from.tall - from.peek);
-    shownAt(shown); studio?.slide(from.tall - 20, f, f); from.part = f;
+    if (!from || !e.isPrimary) return; if (!pulled) { if (Math.abs(at(e) - from.y) < 7) return; pulled = true; float(); stage.classList.add('pulling'); }
+    from.last = [...from.last, [at(e), e.timeStamp]].slice(-4); const shown = Math.max(from.peek, Math.min(from.tall, from.shown + from.y - at(e))), f = (from.tall - shown) / Math.max(1, from.tall - from.peek);
+    shownAt(shown); slide(from.tall - 20, f, f); from.part = f;
   });
   const end = (e) => {
-    if (!from || !e.isPrimary) return; const f = from, [y, t] = f.last[0], speed = (e.clientY - y) / Math.max(1, e.timeStamp - t); from = null; if (!pulled) return; setTimeout(() => { pulled = false; }, 350);
+    if (!from || !e.isPrimary) return; const f = from, [y, t] = f.last[0], speed = (at(e) - y) / Math.max(1, e.timeStamp - t); from = null; if (!pulled) return; setTimeout(() => { pulled = false; }, 350);
     stage.classList.remove('pulling'); const down = e.type === 'pointercancel' ? f.down : Math.abs(speed) > 0.35 ? speed > 0 : f.part > (f.down ? 0.75 : 0.25); // a flick, or a good part of the way
-    if (!down) raise(); else if (f.down) { shownAt(f.peek); studio?.slide(f.tall - 20, 1, studio.free); } else putAway();
+    if (!down) raise(); else if (f.down) { shownAt(f.peek); slide(f.tall - 20, 1, studio.free); } else putAway();
   };
   for (const e of ['pointerup', 'pointercancel']) grip.addEventListener(e, end);
   stage.addEventListener('transitionend', (e) => { if (studio && (e.target === box || e.target.id === 'modes')) studio.dirty = true; }); // the measurements keep clear of where these are now
@@ -894,7 +896,7 @@ function onMoved(next, v) {
 
 // ---- measurements over the room, for as long as their button is lit ----
 let measuring = false, sizes = null; const over = () => (sizes ??= new Sizes($('#sizes')));
-const covers = () => [...document.querySelectorAll('.top button:not([hidden]), #madeUp:not([hidden]), #modes > :not([hidden]), #modes.open, #studio .zoom button, #tip:not([hidden]), #box, #panel')].filter((e) => !stage.classList.contains('bare') || e === box).map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+const covers = () => [...document.querySelectorAll('.top button:not([hidden]), #madeUp:not([hidden]), #modes > :not([hidden]), #modes.open, #studio .zoom button, #tip:not([hidden]), #box, #grip')].filter((e) => !stage.classList.contains('bare') || e === box || e === grip).map((e) => e.getBoundingClientRect()).filter((r) => r.width);
 const covered = () => { const c = studio.canvas.getBoundingClientRect(); return covers().map((r) => ({ x0: r.left - c.left, x1: r.right - c.left, y0: r.top - c.top, y1: r.bottom - c.top })); };
 /** Draws them anew, whenever the view or the room did. */
 function drawSizes() {
