@@ -2,7 +2,7 @@
 import { arrange, BEDS, bedSize, besideBed, feet, fitIn, ITEMS, makeBed, makeItem, makeRoom, newId, OPENINGS, onWall, wallLength, giveSize, spotAt, tidy, CHECKED, startingDesign, daylight, atExit, mainOf, spotOf, troubles, wayOut, trimOf, drawersMeet, openDrawers, pullOf, STAND, NOTES, coverable, coverKey, coverOn, coverStays, curtainOn, isShut, keepCover, nowHere, noteCovers, shutKey, mineSpan, oneByOne, ownCovers, rugPlace, setTall, tallKnown, unlock, withCovers } from './plan.js';
 import { ABOUT, askText, choice, coversStay, dress, dye, LIKED, lockedOut, lockedWords, LOOKS, readIdeas, SLOTS, SMALL, hasSmall, surprise, KINDS, kindAs, kindColors, kindOf, kindSample, ownAs, ownColors, ownCover, ownFrom, ownIn, ownKinds, ownWords, seenSet } from './style.js';
 import { lookCard, ownCard, ownDye, planCard, swatch, wallCard, kindCard } from './swatch.js';
-import { apart, findLayouts, keepsPins, namesOf, pieces, wallNames } from './layouts.js';
+import { apart, findLayouts, keepsPins, latestFirst, namesOf, pieces, savedWhen, wallNames } from './layouts.js';
 import { bareWhy, framesOf, hangIdeas, hangUp, dressed, hungAt, inShort, named, ownIdea, placeAt, schemes, startWith, whereTo } from './wallart.js';
 import { measureInPhoto } from '../photo.js';
 import { measureRoom } from './look.js';
@@ -515,7 +515,7 @@ async function open(r, fresh) {
     // Curtains that already hide a door nobody uses are there to hide the wall, so they stay closed.
     for (const o of room.openings) if (o.kind === 'window' && room.openings.some((q) => q.kind === 'blocked' && q.wall === o.wall)) o.shut = true;
     room.checked = CHECKED; putRight(); keep.saveRoom(room).catch(() => {}); } // made before the rules it should follow
-  startOver(fresh); renew(room);
+  startOver(fresh); renew(room); worked = {}; lastSeen = { layout: room.layout, as: asIs(room) };
   const asked = here === 'ask' || here === 'plan', under = hasLayouts() && here !== 'studio'; if (under) go('layouts', asked); go('studio', asked && !under); drawPanel();
   if (fresh) await keep.saveRoom(room).catch(() => toast('This phone won’t let the app save. Free up some space'));
   if (!studio) {
@@ -537,12 +537,16 @@ function trouble() { $('#cover').classList.remove('gone'); $('#cover').innerHTML
 function show(stay = true) { if (!studio) return; studio.show(room, { stay }); $('[data-do=undo]').hidden = !past.length; $('[data-do=day] use').setAttribute('href', room.day ? '#i-moon' : '#i-sun'); $('[data-do=day]').hidden = !daylight(room); $('[data-do=day]').setAttribute('aria-label', room.day ? 'Show it in the evening' : 'Show it by day'); }
 const snapshot = () => JSON.stringify({ set: room.set, items: room.items, aside: room.aside ?? [], keep: room.keep, now: room.now, hung: room.hung ?? [], layout: room.layout, dropped: room.dropped ?? [], pins: room.pins ?? [], on: room.on ?? null });
 function change(action, stay) { past.push(snapshot()); if (past.length > 60) past.shift(); action(); changed(stay); }
-function changed(stay = true) { room.edited = Date.now(); show(stay); drawPanel(); keep.saveRoom(room).catch(() => {}); }
+function changed(stay = true) { room.edited = Date.now(); noteWork(); show(stay); drawPanel(); keep.saveRoom(room).catch(() => {}); }
 async function keepPicture() { const r = room; if (!opening() || ajar().size) return; try { if (studio?.painter.rounds) await keep.savePicture(r.id, await studio.first()); } catch { /* the old picture will do */ } }
 const same = (a, b) => ['walls', 'feature', 'curtains', 'bedding', 'rug', 'lamps', 'light', 'art', ...Object.keys(ownCovers({ ...a, ...b }))].every((k) => a[k] === b[k]);
 const sets = () => [...(room.fresh ?? []).map((i, n) => ({ ...i, key: `fresh.${n}` })), ...LOOKS.map((l) => ({ name: l.name, set: l.set, key: `look.${l.id}` }))].map((l) => { const { set, notes } = wear(room, l), more = l.why !== undefined && notesWords(room, notes, set); return { ...l, look: l, set, ...(more ? { why: `${l.why} ${more}` } : {}) }; });
 
 // ---- the ways the room can be set up. Each keeps its own colors and pictures, and whatever was moved in it. ----
+// The layout worked on last comes first. A saved one carries the time it was saved (`at`); what was changed since, saved or not, counts while the room is open. Only looking at one is no change.
+let worked = {}, lastSeen = {}; // worked: { layout's key: when }; lastSeen: the layout on show and how it looked
+const noteWork = () => { const as = asIs(room); if (lastSeen.layout === room.layout && lastSeen.as !== as) worked[room.layout] = Date.now(); lastSeen = { layout: room.layout, as }; };
+const workedAt = (key) => Math.max(worked[key] ?? 0, savedWhen(room.saved, room.saved.findIndex((i) => keyOf(i) === key)));
 let ways = null, tab = 'layouts'; // ways: { id, of, list, kept, base, aside, pins, seen }
 /** The pieces to lay out: all in the room, and those only this layout had no place for. */
 const wanted = () => ({ ...room, items: [...room.items, ...(room.aside ?? []).filter((i) => room.dropped?.includes(i.id))] });
@@ -564,6 +568,10 @@ function findWays() {
 }
 /** Which layout the room is in now. What was moved a little is still the same one; anything else is their own. */
 function follow() {
+  const was = room.layout; whichLayout(); if (!ways.list || was === room.layout) return;
+  if (worked[was]) { worked[room.layout] = worked[was]; delete worked[was]; } lastSeen.layout = room.layout; // the change made it another one
+}
+function whichLayout() {
   if (!ways.list) return; const own = room.saved.find((i) => i.id === room.on); if (own) { room.layout = keyOf(own); return seen(); } // whatever is changed in a saved one is a change to that one
   if (room.layout === FIRST && revised()) return;
   const now = ways.list.find((l) => l.key === room.layout); if (now && apart(now.items.filter((i) => !room.dropped?.includes(i.id)), room.items) < 0.9) return; // what was taken out of this one alone doesn't make it another
@@ -597,7 +605,7 @@ function useLayout(key, paint, anew) {
   if (!next && (key === FIRST || (key === 'start' && ways.base))) next = { ...structuredClone(ways.base ?? startingDesign(room)), dropped: [], on: null };
   if (!next) { const has = new Set([...l.items, ...l.aside].map((i) => i.id)), known = isOwn(room.layout) || room.layout === FIRST ? [...ways.aside, ...[...room.items, ...(room.aside ?? [])].filter((i) => i.real && !ways.aside.some((q) => q.id === i.id))] : (room.aside ?? []).filter((i) => !room.dropped?.includes(i.id)), aside = known.filter((i) => !has.has(i.id)), one = structuredClone({ items: l.items, aside: [...aside, ...l.aside], dropped: l.aside.map((i) => i.id), set: plainSet() }); next = { ...one, hung: startWith({ ...room, ...one }), on: null }; }
   if (paint) { const r = { ...room, ...next }; next.set = { ...paint({ ...r, now: nowHere(r) }) }; }
-  change(() => { putOn(next, key); const t = (own || Object.keys(ownCovers(room.set)).length) && tidy(room); if (t) room.items = t.items; if (!isOwn(key)) room.pins = structuredClone(ways.pins); loosen(); seen(); if (made) shown = asIs(room); }); if (next.dropped.length) { const n = ITEMS[next.aside.find((i) => next.dropped.includes(i.id)).kind].name.toLowerCase(); tip(made ? `No room for the ${n} in this one` : `The ${n} isn’t in this one`, 4000); }
+  change(() => { putOn(next, key); const t = (own || Object.keys(ownCovers(room.set)).length) && tidy(room); if (t) room.items = t.items; if (!isOwn(key)) room.pins = structuredClone(ways.pins); loosen(); seen(); if (made) shown = asIs(room); }); if (paint) worked[key] = Date.now(); if (next.dropped.length) { const n = ITEMS[next.aside.find((i) => next.dropped.includes(i.id)).kind].name.toLowerCase(); tip(made ? `No room for the ${n} in this one` : `The ${n} isn’t in this one`, 4000); }
 }
 // Layouts come in plans: one for each place of the main piece, such as the bed, with a few ways to set up the rest in each.
 // Every plan has a card that stays where it is, whichever is picked. The ways of the picked one are in a row of their own below.
@@ -606,19 +614,19 @@ const its = (i) => ITEMS[i.kind].name.toLowerCase().replace(/ and chairs?$/, '')
 const offered = () => ways.list.filter((l) => l.key === room.layout || !ways.pins.length || keepsPins({ ...room, pins: ways.pins }, (keptOf(l.key) ?? l).items)); // what must stay does, in all but the one on show
 function layoutCards() {
   waysRow = '';
-  const loved = (key) => room.saved.some((i) => i.loved && keyOf(i) === key), card = (l, name, small) => `<button class="look${l.key === room.layout ? ' on' : ''}" data-layout="${l.key}">${planCard(room, l.items, l.set)}<span>${esc(name)}${small ? `<small>${esc(small)}</small>` : ''}${loved(l.key) ? '<small class="heart">♥ Loved</small>' : ''}</span></button>`, put = (key, l, ...text) => card({ ...(key === room.layout ? held() : l()), key }, ...text);
-  const own = (ways ? room.saved.filter((i) => isOwn(keyOf(i))).reverse() : []).map((i) => put(keyOf(i), () => keptOf(keyOf(i)), i.name)).join('');
-  if (!ways?.list) return `${isOwn(room.layout) ? '' : `<button class="look on">${planCard(room, room.items, room.set)}<span>This one</span></button>`}${own}<p class="where finding">Finding other ways it all fits…</p>`;
+  const loved = (key) => room.saved.some((i) => i.loved && keyOf(i) === key), card = (l, name, small) => `<button class="look${l.key === room.layout ? ' on' : ''}" data-layout="${l.key}">${planCard(room, l.items, l.set)}<span>${esc(name)}${small ? `<small>${esc(small)}</small>` : ''}${loved(l.key) ? '<small class="heart">♥ Loved</small>' : ''}</span></button>`, put = (key, l, ...text) => ({ at: workedAt(key), html: card({ ...(key === room.layout ? held() : l()), key }, ...text) }), inOrder = (cards) => latestFirst(cards, (c) => c.at).map((c) => c.html).join('');
+  const own = (ways ? room.saved.filter((i) => isOwn(keyOf(i))) : []).map((i) => put(keyOf(i), () => keptOf(keyOf(i)), i.name));
+  if (!ways?.list) return `${isOwn(room.layout) ? '' : `<button class="look on">${planCard(room, room.items, room.set)}<span>This one</span></button>`}${inOrder(own)}<p class="where finding">Finding other ways it all fits…</p>`;
   const list = [...(room.layout === 'mine' || ways.kept.mine ? [{ key: 'mine' }] : []), ...offered()].map((l) => ({ ...l, ...(l.key === room.layout ? held() : keptOf(l.key) ?? { set: plainSet() }) })), names = namesOf(room, list.map((l) => l.items), ways.list[0].items).map((q, n) => (list[n].key === 'mine' ? ['Your own', ''] : q));
-  const first = revised() ? put(FIRST, () => ways.kept[FIRST] ?? ways.base ?? room.base, 'Starting design', 'As it first was') : '', only = list.length < 2 && !own ? `<p class="where finding">${room.pins?.length ? 'This is the only way with what stays.' : 'This is the only way it all fits.'}</p>` : '', tight = (l) => (l.note ? 'A little tight' : '');
+  const first = revised() ? put(FIRST, () => ways.kept[FIRST] ?? ways.base ?? room.base, 'Starting design', 'As it first was') : null, only = list.length < 2 && !own.length ? `<p class="where finding">${room.pins?.length ? 'This is the only way with what stays.' : 'This is the only way it all fits.'}</p>` : '', tight = (l) => (l.note ? 'A little tight' : '');
   const lead = list.map((l) => mainOf(l.items)).find(Boolean), spot = (l) => (l.key === 'mine' || !l.items ? 'mine' : spotOf(room, l.items)), spots = lead ? [...new Set(list.map(spot))] : [];
   // The saved one on show can be deleted right here. For one of the app's own that goes back to how the app made it.
   const it = current(), mineNow = it && isOwn(keyOf(it)), acts = it ? `${asSet(it) ? '' : `<button data-idea="${esc(it.id)}">${icon('undo')}Back to saved</button>`}${mineNow ? `<button data-retitle="${esc(it.id)}">${icon('pen')}Rename</button>` : ''}<button data-forget="${esc(it.id)}">${icon('bin')}${mineNow ? 'Delete' : 'Delete my changes'}</button>` : '';
   if (acts) waysRow = `<div class="strip ways" data-of="acts">${acts}</div>`;
-  if (spots.filter((k) => k !== 'mine').length < 2 || spots.length === list.length) return list.map((l, n) => card(l, names[n][0], [names[n][1], tight(l)].filter(Boolean).join(', ').replace(', A', ', a'))).join('') + first + own + only;
-  const now = list.find((l) => l.key === room.layout), at = now && spot(now), here = list.filter((l) => now && spot(l) === at), shown = ways.shown ??= {}; if (now) shown[at] = now.key; // a card keeps the way that was picked in it
-  waysRow = `<div class="strip ways" data-of="ways${at}" role="group" aria-label="Ways to set up the rest">${!now ? '' : here.length > 1 ? here.map((l, n) => `<button${l === now ? ' class="on"' : ''} data-layout="${l.key}" aria-pressed="${l === now}">${esc(names[list.indexOf(l)][1] || `Way ${n + 1}`)}</button>`).join('') : `<p>${at === 'mine' ? 'Arranged by you' : `One way to set up the rest with the ${its(lead)} here`}</p>`}${acts}</div>`;
-  return spots.map((k) => { const mine = list.filter((l) => spot(l) === k), l = mine.find((q) => q.key === shown[k]) ?? mine[0]; return card(l, names[list.indexOf(l)][0], [mine.length > 1 ? `${mine.length} ways` : '', tight(l)].filter(Boolean).join(', ').replace(', A', ', a')); }).join('') + first + own;
+  if (spots.filter((k) => k !== 'mine').length < 2 || spots.length === list.length) return inOrder([...list.map((l, n) => ({ at: workedAt(l.key), html: card(l, names[n][0], [names[n][1], tight(l)].filter(Boolean).join(', ').replace(', A', ', a')) })), ...(first ? [first] : []), ...own]) + only;
+  const now = list.find((l) => l.key === room.layout), at = now && spot(now), here = latestFirst(list.filter((l) => now && spot(l) === at).map((l, n) => ({ l, n })), (q) => workedAt(q.l.key)), shown = ways.shown ??= {}; if (now) shown[at] = now.key; // a card keeps the way that was picked in it
+  waysRow = `<div class="strip ways" data-of="ways${at}" role="group" aria-label="Ways to set up the rest">${!now ? '' : here.length > 1 ? here.map(({ l, n }) => `<button${l === now ? ' class="on"' : ''} data-layout="${l.key}" aria-pressed="${l === now}">${esc(names[list.indexOf(l)][1] || `Way ${n + 1}`)}</button>`).join('') : `<p>${at === 'mine' ? 'Arranged by you' : `One way to set up the rest with the ${its(lead)} here`}</p>`}${acts}</div>`;
+  return inOrder([...spots.map((k) => { const mine = latestFirst(list.filter((l) => spot(l) === k), (l) => workedAt(l.key)), l = mine.find((q) => q.key === shown[k]) ?? mine[0]; return { at: workedAt(mine[0].key), html: card(l, names[list.indexOf(l)][0], [mine.length > 1 ? `${mine.length} ways` : '', tight(l)].filter(Boolean).join(', ').replace(', A', ', a')) }; }), ...(first ? [first] : []), ...own]);
 }
 /** What is tight in the layout on show, so that it is no surprise. */
 const tightLine = () => { const l = ways?.list?.find((q) => q.key === room.layout); return l?.note && !keptOf(l.key) ? `<p class="where">${esc(l.note)}.</p>` : ''; };
@@ -709,7 +717,7 @@ function bringSmall(k) { if (SMALL[k]) return change(() => { room.set[SMALL[k].k
 
 // ---- what is tried on the page of one thing. Leaving that page asks whether to save it to this layout; if not, all is as it was before. ----
 let trial = null, answering = null; // trial: { was, past }, how the layout was when the page opened, and what undo went back to; answering: what the question on show is waiting for
-const begun = () => ({ was: { ...held(), layout: room.layout }, past: [...past] });
+const begun = () => ({ worked: { ...worked }, was: { ...held(), layout: room.layout }, past: [...past] });
 /** Whether something on the open page was changed that isn't saved. */
 const untold = () => { if (!trial || !room || room.guest || asIs(room) === asIs(trial.was)) return false; const i = current(); return i ? !asSet(i) : !starting(); };
 /** The page that is open, by what it is about. */
@@ -721,7 +729,7 @@ async function leavePage(next) {
   sheet(`<h2>Save your changes?</h2><p>${made ? 'They’re saved as a new layout.' : `They’re saved to ${name ? `“${esc(name)}”` : 'this layout'} only.`} Your other layouts stay as they are.</p><p><b>If you don’t save, your changes here are lost</b> and it all goes back to how it was.</p><button class="primary" data-do="pageSave">${made ? 'Save as a new layout' : 'Save to this layout'}</button><button class="outline" data-do="pageDrop">Don’t save</button>`, 'Keep editing');
   const how = await new Promise((done) => { answering = done; }); if (!how) return;
   if (how === 'save') return saveIdea(next);
-  const { was } = trial; past = trial.past; trial = null; putOn(structuredClone(was), was.layout); repin(); changed(); return next();
+  const { was } = trial, before = trial.worked; past = trial.past; trial = null; putOn(structuredClone(was), was.layout); repin(); changed(); worked = before; drawPanel(); return next();
 }
 function answerPage(how) { const done = answering; answering = null; closeSheet(); done?.(how); }
 $('#sheet').addEventListener('close', () => { if (!$('#sheet').open) { const done = answering; answering = null; done?.(null); } });
@@ -1109,11 +1117,11 @@ const another = (name) => { let t = name; for (let n = 2; room.saved.some((i) =>
 const layoutName = () => { const n = ways?.list?.findIndex((l) => l.key === room.layout) ?? -1; return n < 0 ? 'My layout' : namesOf(room, ways.list.map((l) => l.items), ways.list[0].items)[n].filter(Boolean).join(', ').slice(0, 60); };
 /** Puts what is on show in `i`. Steps that can be undone, back to where this layout came on show, belong to it from now on. */
 async function keepAs(i, text, next) {
-  const was = [room.layout, room.on ?? null]; trial = null; Object.assign(i, design()); if (!room.saved.includes(i)) room.saved.unshift(i); room.on = i.id; room.layout = keyOf(i); seen();
+  const was = [room.layout, room.on ?? null]; trial = null; Object.assign(i, design(), { at: Date.now() }); if (!room.saved.includes(i)) room.saved.unshift(i); room.on = i.id; room.layout = keyOf(i); seen();
   for (let n = past.length - 1; n >= 0; n--) { const p = JSON.parse(past[n]); if (p.layout !== was[0] || (p.on ?? null) !== was[1]) break; past[n] = JSON.stringify({ ...p, layout: room.layout, on: room.on }); }
-  if (ways && was[0] !== room.layout) delete ways.kept[was[0]];
+  if (ways && was[0] !== room.layout) delete ways.kept[was[0]]; if (was[0] !== room.layout) delete worked[was[0]]; lastSeen.layout = room.layout;
   const stored = keep.saveRoom(room).catch(() => {}); await keep.savePicture(i.id, await studio.small()).catch(() => {}); if (i.layout === 'start') await keepPicture(); await stored; closeSheet(); drawPanel();
-  if (was[0] !== room.layout) $('#panel [data-of=layouts] .on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); const r = room; await next?.(); await saveOut(r, text);
+  $('#panel [data-of=layouts] .on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); const r = room; await next?.(); await saveOut(r, text);
 }
 /** Save this: the layout on show is from now on as it is now. Nothing else is made of it. `next`: what to go on to once it is kept here. */
 async function saveIdea(next) {
@@ -1133,7 +1141,7 @@ async function layoutNamed() {
 async function forget(id) {
   const i = room.saved.find((q) => q.id === id); if (!i) return; const key = keyOf(i), on = !room.guest && ways?.list && current() === i; if (on) room.on = id;
   const before = on && JSON.stringify({ ...JSON.parse(snapshot()), back: i }); room.saved = room.saved.filter((q) => q !== i); if (ways) delete ways.kept[key];
-  if (on) { if (isOwn(key)) useLayout('start'); else useLayout(key, null, true); past[past.length - 1] = before; delete ways.kept[key]; drawPanel(); }
+  if (on) { if (isOwn(key)) useLayout('start'); else useLayout(key, null, true); past[past.length - 1] = before; delete ways.kept[key]; delete worked[key]; drawPanel(); }
   if (room.on === id) room.on = null; keep.deletePicture(id).catch(() => {}); await keep.saveRoom(room); return on;
 }
 /** Someone the room was sent to picks what they love: each is one more. */
@@ -1388,7 +1396,7 @@ async function openLink() {
   let got; try { got = await keep.fromLink(hash); } catch (e) { console.warn(e); } if (!got) { toast('That link didn’t come through whole. Ask for it again', 6000); return false; }
   const mine = rooms.find((r) => r.id === got.room.id);
   if (got.kind === 'pick') {
-    const r = mine ?? got.room; for (const i of got.room.saved) { const known = r.saved.find((q) => q.id === i.id || same(q.set, i.set)); if (known) known.loved = true; else r.saved.unshift({ ...i, loved: true }); }
+    const r = mine ?? got.room; for (const i of got.room.saved) { const known = r.saved.find((q) => q.id === i.id || same(q.set, i.set)); if (known) known.loved = true; else r.saved.unshift({ ...i, loved: true, at: Date.now() }); }
     await keep.saveRoom(r); await open(r); const first = r.saved.find((i) => i.loved); if (first) change(() => { putOn(asSaved(first), keyOf(first)); loosen(); seen(); }); if (!room.items.length) ideas(); else { slot = null; tab = 'layouts'; drawPanel(); toast('What they love is under Layouts, with a heart', 7000); } return true;
   }
   // `own` marks a room made for the person who opens it; otherwise it is someone else's, shown to pick from.

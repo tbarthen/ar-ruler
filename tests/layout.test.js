@@ -408,3 +408,10 @@ test('the page asks for all of the app’s files at once, and for no others', ()
   const named = [...readFileSync(new URL('index.html', root), 'utf8').matchAll(/rel="modulepreload".*? href="(.*?)"/g)].map(([, f]) => new URL(f, root).href);
   assert.deepEqual(named.sort(), [...found].sort());
 });
+
+test('the layout saved last comes first, then older ones without a time, then those never changed', async () => {
+  const { latestFirst, savedWhen } = await import('../src/room/layouts.js'), saved = [{ id: 'new' }, { id: 'a', at: 2e12 }, { id: 'old' }, { id: 'b', at: 3e12 }];
+  assert.deepEqual(latestFirst(['start', 'old', 'a', 'way', 'b', 'new'], (id) => savedWhen(saved, saved.findIndex((i) => i.id === id))), ['b', 'a', 'new', 'old', 'start', 'way']);
+  const { checkRoom, makeRoom } = await import('../src/room/plan.js'), r = makeRoom({ name: 'T', size: { w: 160, d: 170, h: 96 }, things: [], openings: [], set: {} });
+  assert.deepEqual(checkRoom({ ...r, saved: [{ id: 'a', name: 'A', set: {}, at: 2e12 }, { id: 'b', name: 'B', set: {} }, { id: 'c', name: 'C', set: {}, at: 'x' }] }).saved.map((i) => i.at), [2e12, undefined, undefined]);
+});

@@ -73,6 +73,10 @@ function where(room, k) {
   const on = (q) => room.openings.filter((o) => o.wall === q), has = (q, kind) => on(q).some((o) => o.kind === kind && !o.shut), hidden = (q) => on(q).some((o) => o.shut || o.kind === 'blocked'), over = (k + 2) % 4;
   return hidden(k) ? 'at the covered wall' : has(k, 'window') ? 'at the window' : has(k, 'door') ? 'by the door' : has(k, 'closet') ? 'by the closet' : has(over, 'door') ? 'across from the door' : has(over, 'window') ? 'facing the window' : has(over, 'closet') ? 'facing the closet' : hidden(over) ? 'facing the covered wall' : 'on the open wall';
 }
+/** The one worked on last comes first. Those never worked on (0) follow in the order they had. */
+export const latestFirst = (list, at) => list.map((v, n) => [v, at(v), n]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([v]) => v);
+/** When the `n`th saved layout was last saved. For those from before that was kept, only their order is known, newest first: they come after the ones with a time. */
+export const savedWhen = (saved, n) => (n < 0 ? 0 : saved[n].at ?? saved.length - n);
 /** What to call each wall, told apart: for walls 0 to 3, and 4 for the middle of the room. `first`: the wall that gets the plainest name. */
 export function wallNames(room, first = 0) {
   const names = ['', '', '', '', 'in the middle'], order = [first % 4, ...[0, 1, 2, 3].filter((k) => k !== first % 4)];

@@ -18,7 +18,7 @@ const { start, server, out, PHONE } = require('./phone.cjs'), assert = require('
   };
   const look = (r) => [r.set, r.items.map((i) => [i.id, i.x, i.y, i.turn]), r.hung];
   const go = async (name, o) => {
-    const { p, wait, click, now, cards, ready, tap, asks, shot, save, other } = await device(name, o), begun = look(await now()), nth = async (n) => { await p.locator(cards).nth(n).click(); await wait(350); }, rug = async () => { await tap({ slot: 'rug' }); };
+    const { p, wait, click, now, cards, ready, tap, asks, shot, save, other } = await device(name, o), begun = look(await now()), order = await p.locator(cards).evaluateAll((l) => l.map((b) => b.dataset.layout)), nth = async (n) => { await p.locator(`#panel .look[data-layout="${order[n]}"]`).click(); await wait(350); }, rug = async () => { await tap({ slot: 'rug' }); };
     // Nothing changed: no question. A lock alone changes nothing that shows.
     await rug(); await click('#panel [data-keep=rug]'); await click('#panel [data-keep=rug]'); await click('[data-do=closeSlot]'); assert.equal(await asks(), false); assert.equal(await p.locator('#panel .tabs').count(), 1);
     // Not saved: back to how it was, and undo doesn't bring it back in pieces.
